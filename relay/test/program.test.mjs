@@ -87,10 +87,10 @@ for (const [width,height] of [[1920,1080],[480,854]]) test(`Instagram portrait c
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('liveProgramArgs uses low-CPU ultrafast cloud defaults without conflicting profile and supports Cool Mode 24fps', () => {
-  const args = liveProgramArgs({ mimeType: 'video/webm;codecs=h264,opus', width: 1280, height: 720, bitrateKbps: 1800, fps: 24, graphicFps: 2, threads: 1, audioBitrateKbps: 96 });
-  assert.equal(args[args.indexOf('-preset') + 1], 'ultrafast');
-  assert.equal(args.includes('-profile:v'), false);
+test('liveProgramArgs uses low-CPU superfast defaults, supports Cool Mode 24fps and omits profile on ultrafast', () => {
+  const args = liveProgramArgs({ mimeType: 'video/webm;codecs=vp8,opus', width: 1280, height: 720, bitrateKbps: 1800, fps: 24, graphicFps: 2, threads: 1, audioBitrateKbps: 96 });
+  assert.equal(args[args.indexOf('-preset') + 1], 'superfast');
+  assert.equal(args[args.indexOf('-profile:v') + 1], 'high');
   assert.equal(args[args.indexOf('-threads') + 1], '1');
   assert.equal(args[args.indexOf('-framerate') + 1], '2');
   assert.equal(args[args.indexOf('-g') + 1], '48');
@@ -99,7 +99,6 @@ test('liveProgramArgs uses low-CPU ultrafast cloud defaults without conflicting 
   const fc = args[args.indexOf('-filter_complex') + 1];
   assert.match(fc, /fps=24/);
   assert.match(fc, /overlay=shortest=1:format=auto/);
-  assert.equal(fc.includes('[1:v]scale='), false);
-  const superfast = liveProgramArgs({ preset: 'superfast' });
-  assert.equal(superfast[superfast.indexOf('-profile:v') + 1], 'high');
+  const ultra = liveProgramArgs({ preset: 'ultrafast' });
+  assert.equal(ultra.includes('-profile:v'), false);
 });

@@ -6,8 +6,8 @@ import { GraphicRenderer } from './graphics.mjs';
 
 // A single encoder reads the original camera/audio plus transparent graphics.
 // No camera frames, PCM history, highlights or exports are retained.
-export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 4500, width = 1920, height = 1080, preset = 'ultrafast', framing = 'fit', fps = 30, graphicFps = 30, threads = 2, filterThreads = 1, audioBitrateKbps = 128 } = {}) {
-  if (!['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(preset)) preset = 'ultrafast';
+export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 4500, width = 1920, height = 1080, preset = 'superfast', framing = 'fit', fps = 30, graphicFps = 30, threads = 2, filterThreads = 1, audioBitrateKbps = 128 } = {}) {
+  if (!['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(preset)) preset = 'superfast';
   const outFps = Math.max(15, Math.min(60, Math.round(Number(fps) || 30)));
   const gFps = Math.max(1, Math.min(30, Math.round(Number(graphicFps) || 30)));
   const gop = outFps * 2;
@@ -21,7 +21,7 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 4500, wi
     '-protocol_whitelist', 'pipe', '-thread_queue_size', '64', '-probesize', '1000000', '-analyzeduration', '500000',
     '-f', mimeType.toLowerCase().startsWith('video/webm') ? 'matroska' : 'mov', '-i', 'pipe:0',
     '-thread_queue_size', '8', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
-    '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[cam][1:v]overlay=shortest=1:format=auto,format=yuv420p[out]`,
+    '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[1:v]scale=${width}:${height}[graphic];[cam][graphic]overlay=shortest=1:format=auto,format=yuv420p[out]`,
     '-map', '[out]', '-map', '0:a:0?', '-c:v', 'libx264', '-threads', String(encThreads), '-filter_complex_threads', String(fltThreads), '-preset', preset, '-tune', 'zerolatency',
     ...(preset === 'ultrafast' ? [] : ['-profile:v', 'high']), '-level:v', '4.1', '-pix_fmt', 'yuv420p', '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
     '-b:v', `${bitrateKbps}k`, '-maxrate', `${bitrateKbps}k`, '-minrate', `${bitrateKbps}k`, '-bufsize', `${bitrateKbps * 2}k`,
@@ -77,7 +77,7 @@ export class LiveProgram extends EventEmitter {
   pump() {
     if (this.dead || this.startedAt === null || this.blocked || this.encoder.stdio[3].destroyed) return;
     if (this.encoder.stdio[3].writableLength > 2 * 1024 * 1024) return;
-    const target = (!this.realtime || this.closing) ? this.outputFrames + 3 : Math.max(1, Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000));
+    const target = (!this.realtime || this.closing) ? this.outputFrames + 3 : Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000) + 1;
     for (let i = 0; i < 4 && this.outputFrames <= target && !this.blocked; i++) {
       if (!this.current && !this.closing) {
         while (this.queue.length) { const job = this.queue.shift(); if (Date.now() - job.queuedAt > 30000) continue; this.current = { ...job, position: 0 }; break; }

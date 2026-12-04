@@ -32,10 +32,10 @@ test('1080p validation rejects portrait and lower resolution', () => {
 test('duration formatting supports long innings', () => {
   assert.equal(duration(0), '00:00:00'); assert.equal(duration(7325), '02:02:05'); assert.equal(duration(-1), '00:00:00');
 });
-test('codec negotiation prefers supported AVC and has a VP8 fallback', () => {
+test('codec negotiation prefers fragmented AVC/MP4 and VP8/WebM while avoiding broken WebM/H.264', () => {
   assert.match(chooseMime({ isTypeSupported: m => m.includes('avc1') }), /avc1/);
-  assert.equal(chooseMime({ isTypeSupported: m => m === 'video/webm;codecs=h264,opus' || m.includes('avc1') }), 'video/webm;codecs=h264,opus');
-  assert.deepEqual(supportedMimes({ isTypeSupported: m => m === 'video/webm;codecs=h264,opus' || m === 'video/webm;codecs=vp8,opus' }), ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus']);
+  assert.match(chooseMime({ isTypeSupported: m => m === 'video/webm;codecs=h264,opus' || m.includes('avc1') }), /^video\/mp4;codecs=avc1/);
+  assert.deepEqual(supportedMimes({ isTypeSupported: m => m === 'video/webm;codecs=h264,opus' || m === 'video/webm;codecs=vp8,opus' }), ['video/webm;codecs=vp8,opus']);
   assert.equal(chooseMime({ isTypeSupported: m => m === 'video/webm;codecs=vp8,opus' }), 'video/webm;codecs=vp8,opus');
   assert.throws(() => chooseMime({ isTypeSupported: () => false })); assert.throws(() => chooseMime(undefined));
 });

@@ -31,7 +31,7 @@ services:
       - key: CRICCLUBS_SCORECARD_ENABLED
         value: "true"
       - key: ENCODER_PRESET
-        value: "ultrafast"
+        value: "superfast"
       - key: ENCODER_THREADS
         value: "1"
       - key: GRAPHIC_FPS

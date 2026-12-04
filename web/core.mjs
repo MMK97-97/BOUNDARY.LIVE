@@ -19,13 +19,14 @@ export function relayOrigin(value) {
 }
 export function supportedMimes(Recorder) {
   if (!Recorder?.isTypeSupported) throw new Error('This browser does not support MediaRecorder. Try current Chrome on Android or Safari on iPhone.');
-  // Prefer streamable hardware H.264 WebM/Matroska on Chromium/Android, then AVC/MP4 (Safari/iOS), then VP8 fallback.
+  // Prefer fragmented H.264/AAC MP4 (Chrome 126+ & Safari) or VP8/Opus WebM (Android/Firefox).
+  // Never pick video/webm;codecs=h264,opus: Chrome omits SPS/PPS avcC headers in live MKV chunks, producing audio-only / blank video in FFmpeg.
   const candidates = [
-    'video/webm;codecs=h264,opus',
     'video/mp4;codecs=avc1.42E028,mp4a.40.2',
     'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
     'video/mp4;codecs=avc1.640028,mp4a.40.2',
     'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
     'video/mp4',
     'video/webm;codecs=vp8,opus',
     'video/webm'
