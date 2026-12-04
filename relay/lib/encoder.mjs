@@ -60,11 +60,11 @@ export function ingestArgs({ font, overlay = true, bitrateKbps = 6000, mimeType 
 }
 export function outputArgs(destination, env = {}) {
   const base = ['-hide_banner', '-loglevel', 'warning', '-nostats', '-progress', 'pipe:2',
-    '-probesize', '512000', '-analyzeduration', '1000000', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0?'];
+    '-probesize', '1000000', '-analyzeduration', '1000000', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0?'];
   if (destination.id === 'instagram') {
     const h = Number(env.INSTAGRAM_HEIGHT) === 1920 ? 1920 : 1280, w = h === 1920 ? 1080 : 720;
-    const bitrate = Math.max(2250, Math.min(6000, Number(env.INSTAGRAM_VIDEO_KBPS) || 3000));
-    const preset = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(env.ENCODER_PRESET) ? env.ENCODER_PRESET : 'superfast';
+    const bitrate = Math.max(2250, Math.min(6000, Number(env.INSTAGRAM_VIDEO_KBPS) || 3500));
+    const preset = ['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(env.ENCODER_PRESET) ? env.ENCODER_PRESET : 'veryfast';
     const threads = Math.max(1, Math.min(4, Number(env.ENCODER_THREADS) || 2));
     base.push('-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${w}:${h}:(ow-iw)/2:oh-ih:color=0x0b1527,setsar=1`,
       '-c:v', 'libx264', '-threads', String(threads), '-preset', preset, '-tune', 'zerolatency',

@@ -441,9 +441,9 @@ function run(ws, message, identity) {
   const isCloud = Boolean(publicOrigin || process.env.RENDER || process.env.RENDER_EXTERNAL_URL);
   const coolMode = Boolean(message.coolMode);
   const fps = coolMode ? 24 : 30;
-  const graphicFps = Math.max(1, Math.min(30, Number(process.env.GRAPHIC_FPS) || (isCloud ? 2 : 5)));
-  const preset = process.env.ENCODER_PRESET || 'superfast';
-  const threads = Math.max(1, Math.min(4, Number(process.env.ENCODER_THREADS) || (isCloud ? 1 : 2)));
+  const graphicFps = Math.max(1, Math.min(30, Number(process.env.GRAPHIC_FPS) || (isCloud ? 2 : 30)));
+  const preset = process.env.ENCODER_PRESET || (isCloud ? 'superfast' : 'veryfast');
+  const threads = Math.max(1, Math.min(4, Number(process.env.ENCODER_THREADS) || (isCloud ? 1 : 4)));
   const default1080 = Number(process.env.LANDSCAPE_VIDEO_KBPS) || (coolMode ? 3200 : 4500);
   const bitrate1080 = chosen.includes('facebook') ? Math.min(6000, default1080) : Math.max(2500, Math.min(14000, default1080));
   let mainError = '';

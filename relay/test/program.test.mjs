@@ -87,8 +87,8 @@ for (const [width,height] of [[1920,1080],[480,854]]) test(`Instagram portrait c
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('liveProgramArgs uses low-CPU superfast defaults, supports Cool Mode 24fps and omits profile on ultrafast', () => {
-  const args = liveProgramArgs({ mimeType: 'video/webm;codecs=vp8,opus', width: 1280, height: 720, bitrateKbps: 1800, fps: 24, graphicFps: 2, threads: 1, audioBitrateKbps: 96 });
+test('liveProgramArgs supports cloud superfast/ultrafast presets, low graphicFps and Cool Mode 24fps', () => {
+  const args = liveProgramArgs({ mimeType: 'video/webm;codecs=vp8,opus', width: 1280, height: 720, bitrateKbps: 1800, preset: 'superfast', fps: 24, graphicFps: 2, threads: 1, audioBitrateKbps: 96 });
   assert.equal(args[args.indexOf('-preset') + 1], 'superfast');
   assert.equal(args[args.indexOf('-profile:v') + 1], 'high');
   assert.equal(args[args.indexOf('-threads') + 1], '1');

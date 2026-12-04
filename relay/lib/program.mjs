@@ -6,8 +6,8 @@ import { GraphicRenderer } from './graphics.mjs';
 
 // A single encoder reads the original camera/audio plus transparent graphics.
 // No camera frames, PCM history, highlights or exports are retained.
-export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 4500, width = 1920, height = 1080, preset = 'superfast', framing = 'fit', fps = 30, graphicFps = 30, threads = 2, filterThreads = 1, audioBitrateKbps = 128 } = {}) {
-  if (!['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(preset)) preset = 'superfast';
+export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, width = 1920, height = 1080, preset = 'veryfast', framing = 'fit', fps = 30, graphicFps = 30, threads = 2, filterThreads = 1, audioBitrateKbps = 128 } = {}) {
+  if (!['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(preset)) preset = 'veryfast';
   const outFps = Math.max(15, Math.min(60, Math.round(Number(fps) || 30)));
   const gFps = Math.max(1, Math.min(30, Math.round(Number(graphicFps) || 30)));
   const gop = outFps * 2;
@@ -18,9 +18,9 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 4500, wi
     ? `scale=${width}:${height}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${width}:${height}`
     : `scale=w=min(iw\\,${width}):h=min(ih\\,${height}):force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-progress', 'pipe:2',
-    '-protocol_whitelist', 'pipe', '-thread_queue_size', '64', '-probesize', '1000000', '-analyzeduration', '500000',
+    '-protocol_whitelist', 'pipe', '-probesize', '1500000', '-analyzeduration', '1000000',
     '-f', mimeType.toLowerCase().startsWith('video/webm') ? 'matroska' : 'mov', '-i', 'pipe:0',
-    '-thread_queue_size', '8', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
+    '-thread_queue_size', '16', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
     '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[1:v]scale=${width}:${height}[graphic];[cam][graphic]overlay=shortest=1:format=auto,format=yuv420p[out]`,
     '-map', '[out]', '-map', '0:a:0?', '-c:v', 'libx264', '-threads', String(encThreads), '-filter_complex_threads', String(fltThreads), '-preset', preset, '-tune', 'zerolatency',
     ...(preset === 'ultrafast' ? [] : ['-profile:v', 'high']), '-level:v', '4.1', '-pix_fmt', 'yuv420p', '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
@@ -40,10 +40,9 @@ export class LiveProgram extends EventEmitter {
     this.encoder.on('error', () => this.fail('The live encoder could not start.'));
     this.encoder.stdin.on('error', () => {}); this.encoder.stdio[3].on('error', () => {});
     this.encoder.on('close', () => this.dispose());
-    const tickMs = this.realtime ? Math.max(16, Math.floor(500 / this.graphicFps)) : 16;
-    this.timer = setInterval(() => { try { this.pump(); } catch { this.fail('Live graphics could not be processed. Reconnect and try again.'); } }, tickMs);
+    this.timer = setInterval(() => { try { this.pump(); } catch { this.fail('Live graphics could not be processed. Reconnect and try again.'); } }, 16);
   }
-  startFrames() { if (this.startedAt === null) { this.startedAt = Date.now(); try { this.pump(); } catch {} } }
+  startFrames() { if (this.startedAt === null) this.startedAt = Date.now(); }
   fail(message) { if (this.dead) return; this.emit('failure', message); this.stop(false); }
   setScore(score) {
     if (score && this.score && (score.clubId !== this.score.clubId || score.matchId !== this.score.matchId || score.innings !== this.score.innings || score.batting !== this.score.batting)) {
@@ -76,8 +75,7 @@ export class LiveProgram extends EventEmitter {
   snapshot() { return { cards: this.score ? this.detector.cards(this.score) : null, current: this.current ? { type: this.current.type, remaining: Math.max(0, (this.eventFrames - this.current.position) / this.graphicFps) } : null }; }
   pump() {
     if (this.dead || this.startedAt === null || this.blocked || this.encoder.stdio[3].destroyed) return;
-    if (this.encoder.stdio[3].writableLength > 2 * 1024 * 1024) return;
-    const target = (!this.realtime || this.closing) ? this.outputFrames + 3 : Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000) + 1;
+    const target = this.realtime ? Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000) : this.outputFrames + 3;
     for (let i = 0; i < 4 && this.outputFrames <= target && !this.blocked; i++) {
       if (!this.current && !this.closing) {
         while (this.queue.length) { const job = this.queue.shift(); if (Date.now() - job.queuedAt > 30000) continue; this.current = { ...job, position: 0 }; break; }
