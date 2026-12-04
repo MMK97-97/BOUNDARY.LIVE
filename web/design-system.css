@@ -146,6 +146,7 @@ body.design-v19{
   padding:2px 13px 10px;border:1px solid var(--border-subtle);border-radius:12px;
   background:rgba(5,16,28,.65);margin-top:14px
 }
+.auth-screen #legacyConnectionDetails:not([open]){padding-bottom:2px}
 .auth-screen #legacyConnectionDetails>summary{min-height:40px;font-size:13px;font-weight:600;color:#cde8fa}
 .auth-screen.token-mode #accountPanel{display:none!important}
 .auth-screen #relayConnected,.auth-screen #savedDevicePanel{display:none}
@@ -356,9 +357,9 @@ body.design-v19{
   font-size:16px;font-weight:800;letter-spacing:-.02em;color:#fff
 }
 .match-team-preview>div:last-child .team-initial{background:linear-gradient(145deg,#4f46e5,#1e1b4b);border-color:rgba(165,180,252,.5)}
-.match-metadata{margin:12px 0;font-size:12px}
-.match-metadata>div{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid rgba(148,198,232,.10)}
-.match-metadata dt{color:var(--ink-3);font-weight:600}.match-metadata dd{margin:0;color:#eaf4fc;overflow-wrap:anywhere;font-weight:500}
+.design-v19 .match-metadata{display:grid;grid-template-columns:1fr;gap:0;margin:12px 0;font-size:12px}
+.design-v19 .match-metadata>div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,198,232,.10);align-items:baseline}
+.design-v19 .match-metadata dt{color:var(--ink-3);font-weight:600}.design-v19 .match-metadata dd{margin:0;text-align:right;color:#eaf4fc;overflow-wrap:anywhere;font-weight:500}
 .design-v19 .match-shortcuts{gap:8px;flex-wrap:wrap;margin-top:12px}
 .design-v19 .match-shortcuts button{font-size:11.5px;font-weight:650;min-height:36px;background:rgba(15,40,65,.88);border:1px solid var(--border-strong);border-radius:8px;padding:0 12px;color:#d8f1ff}
 .design-v19 .match-shortcuts button:hover{border-color:var(--cyan);background:rgba(22,56,88,.95)}
@@ -420,6 +421,9 @@ body.design-v19{
 .design-v19 .overlay-theme-card.selected::after{border-color:var(--gold);background:radial-gradient(circle,var(--gold) 44%,transparent 50%)}
 
 .design-v19 .ticker-control-box{margin:12px 0 8px;padding-top:12px;border-top:1px solid var(--border-subtle)}
+.design-v19 .ticker-control-box .input-action{flex-wrap:wrap}
+.design-v19 .ticker-control-box .input-action input{flex:1 1 180px}
+.design-v19 .ticker-control-box .input-action button{flex:1 1 90px}
 .design-v19 .director-stinger-row{margin-top:8px;gap:8px}
 .design-v19 .stinger-btn{font-weight:800;letter-spacing:.02em;border-radius:10px}
 .design-v19 .stinger-four{border-color:rgba(16,217,140,.55);background:linear-gradient(180deg,rgba(8,66,46,.85),rgba(4,36,26,.95));color:#9ef5d1}
