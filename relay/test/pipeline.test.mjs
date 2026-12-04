@@ -101,3 +101,138 @@ for (const [width, height] of [[1920,1080],[1080,1920]]) test(`${width} × ${hei
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('auto-ends stream and completes YouTube broadcast once CricClubs publishes final result, supports cancel and skips already-complete matches', { skip: !available, timeout: 90000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boundary-autoend-'));
+  let relay, ws;
+  try {
+    const clip = path.join(dir, 'camera.mp4');
+    const generated = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=0x19523b:s=1280x720:r=30',
+      '-f', 'lavfi', '-i', 'sine=sample_rate=44100', '-t', '25', '-c:v', 'libx264', '-threads', '2', '-preset', 'ultrafast',
+      '-g', '30', '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', clip], { timeout: 25000 });
+    assert.equal(generated.status, 0, generated.stderr?.toString());
+    const wrapper = path.join(dir, 'ffmpeg-test-wrapper.mjs');
+    fs.writeFileSync(wrapper, `#!${process.execPath}\nimport {spawn} from 'node:child_process';\nimport path from 'node:path';\nconst args=process.argv.slice(2);\nconst last=args.at(-1)||'';\nif(last.startsWith('rtmps://')) {\n if(!process.env.BOUNDARY_TEST_DIR) process.exit(90);\n args[args.length-1]=path.join(process.env.BOUNDARY_TEST_DIR,'youtube.flv');\n}\nconst stdio=['inherit','inherit','inherit']; if(args.includes('pipe:3'))stdio.push(3); if(args.includes('pipe:4'))stdio.push(4); const p=spawn('ffmpeg',args,{stdio});\np.on('error',()=>process.exit(91));\np.on('exit',code=>process.exit(code??1));\nprocess.on('SIGTERM',()=>p.kill());\n`, { mode: 0o700 });
+    const scoreFile = path.join(dir, 'score.json');
+    const selectedMatch = { clubId: '300', matchId: '1010' };
+    const writeScore = extra => fs.writeFileSync(scoreFile, JSON.stringify({
+      schema: 'mk97.score.v1', ...selectedMatch, batting: 'Dynamic XI', bowling: 'Another XI',
+      runs: 142, wickets: 4, overs: '18.2', status: 'live', result: '', ...extra
+    }));
+    writeScore();
+    const googleMock = path.join(dir, 'google-autoend-provider.mjs');
+    fs.writeFileSync(googleMock, `import fs from 'node:fs';\nimport {youtubeProvider} from ${JSON.stringify(new URL('../support/youtube-provider.mjs', import.meta.url).href)};\nconst mock=youtubeProvider(), native=globalThis.fetch;\nglobalThis.fetch=(url,options)=>{\n  const h=new URL(url).hostname;\n  if(h==='score.example.test') return Promise.resolve(new Response(fs.readFileSync(${JSON.stringify(scoreFile)},'utf8')));\n  if(['oauth2.googleapis.com','www.googleapis.com'].includes(h)) return mock.fetchFn(url,options);\n  return native(url,options);\n};\n`);
+    const origin = 'https://example.github.io', token = 'autoend-test-secret-longer-than-thirty-two-characters';
+    relay = spawn(process.execPath, ['--import', googleMock, fileURLToPath(new URL('../server.mjs', import.meta.url))], { env: {
+      ...process.env, PORT: '0', HOST: '127.0.0.1', RELAY_TOKEN: token, ALLOWED_ORIGINS: origin,
+      FFMPEG_PATH: wrapper, BOUNDARY_TEST_DIR: dir, MATCH_END_GRACE_MS: '1200',
+      SCORE_URL_TEMPLATE: 'https://score.example.test/{clubId}/{matchId}',
+      YOUTUBE_SERVER: '', YOUTUBE_KEY: '', GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'test-client-secret-not-real', YOUTUBE_REDIRECT_URI: origin + '/youtube-callback.html',
+      FACEBOOK_SERVER: '', FACEBOOK_KEY: '', INSTAGRAM_KEY: '', INSTAGRAM_SERVER: ''
+    }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const base = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Startup timeout')), 10000);
+      relay.stdout.on('data', c => { const m = c.toString().match(/MK97 relay: (http:\/\/[^\s]+)/); if (m) { clearTimeout(timer); resolve(m[1]); } });
+    });
+    const call = async (route, credential, value = {}) => {
+      const r = await fetch(base + route, { method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+      assert.ok(r.ok, `${route} failed with ${r.status}`); return r.json();
+    };
+    const info = async credential => (await fetch(base + '/api/info', { headers: { Origin: origin, Authorization: `Bearer ${credential}` } })).json();
+    const { sessionToken } = await call('/api/session', token);
+    await call('/api/match', sessionToken, selectedMatch);
+    const flow = await call('/api/youtube/auth/start', sessionToken);
+    await call('/api/youtube/auth/complete', sessionToken, { state: flow.state, code: 'test-authorization-code' });
+    await call('/api/youtube/setup', sessionToken, { requestId: 'autoend-setup-request-001', title: 'Auto-end test', privacy: 'unlisted', description: '', madeForKids: false, scheduledStartTime: new Date(Date.now() + 300000).toISOString() });
+    const bytes = fs.readFileSync(clip);
+    const openSession = async () => {
+      const { ticket } = await call('/api/ticket', sessionToken);
+      const socket = new WebSocket(base.replace('http:', 'ws:') + '/ingest', { origin });
+      ws = socket;
+      const msgs = [];
+      let feedTimer = null;
+      await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('ready timeout')), 15000);
+        socket.on('error', reject);
+        socket.on('open', () => socket.send(JSON.stringify({ type: 'start', ticket, width: 1280, height: 720, resolution: '720', mimeType: 'video/mp4', overlay: true, match: selectedMatch, destinations: ['youtube'], automation: { autoEndOnResult: true } })));
+        socket.on('message', raw => {
+          const m = JSON.parse(raw.toString());
+          msgs.push(m);
+          if (m.type === 'ready') {
+            assert.equal(m.autoEndSupported, true);
+            clearTimeout(t);
+            let offset = 0;
+            const firstChunk = Math.min(bytes.length, 32768);
+            const step = Math.max(2048, Math.ceil(Math.max(0, bytes.length - firstChunk) / 60));
+            const push = (size = step) => {
+              if (socket.readyState !== WebSocket.OPEN) return;
+              const end = Math.min(bytes.length, offset + size);
+              if (offset < end) { socket.send(bytes.subarray(offset, end)); offset = end; }
+            };
+            push(firstChunk);
+            feedTimer = setInterval(() => push(step), 300);
+            resolve();
+          }
+        });
+        socket.on('close', () => clearInterval(feedTimer));
+      });
+      const waitFor = (pred, ms = 20000) => new Promise((resolve, reject) => {
+        const hit = msgs.find(pred); if (hit) return resolve(hit);
+        const timer = setTimeout(() => reject(new Error('Timeout waiting for WS message; got: ' + JSON.stringify(msgs.map(m => m.type)))), ms);
+        const onMsg = raw => { const m = JSON.parse(raw.toString()); if (pred(m)) { clearTimeout(timer); socket.off('message', onMsg); resolve(m); } };
+        socket.on('message', onMsg);
+      });
+      return { socket, msgs, waitFor, stopFeed: () => clearInterval(feedTimer) };
+    };
+
+    // 1. Cancel path: live -> complete with result -> operator cancels -> stays live until manual stop.
+    const s1 = await openSession();
+    writeScore({ status: 'complete', result: 'Dynamic XI won by 5 wickets' });
+    const ended1 = await s1.waitFor(m => m.type === 'match_ended', 12000);
+    assert.equal(ended1.result, 'Dynamic XI won by 5 wickets');
+    s1.socket.send(JSON.stringify({ type: 'cancelAutoEnd' }));
+    await s1.waitFor(m => m.type === 'auto_end_cancelled', 5000);
+    await new Promise(r => setTimeout(r, 1800));
+    assert.equal((await info(sessionToken)).busy, true, 'Cancelled auto-end must keep broadcast running');
+    s1.stopFeed();
+    s1.socket.send(JSON.stringify({ type: 'stop' }));
+    const stopped1 = await s1.waitFor(m => m.type === 'stopped', 15000);
+    assert.equal(stopped1.reason, undefined);
+
+    // 2. Already-complete guard: starting when result is already published must NOT auto-end.
+    const s2 = await openSession();
+    await new Promise(r => setTimeout(r, 2000));
+    assert.equal(s2.msgs.some(m => m.type === 'match_ended'), false, 'Stream started on already-complete match must not auto-end');
+    assert.equal((await info(sessionToken)).busy, true);
+    s2.stopFeed();
+    s2.socket.send(JSON.stringify({ type: 'stop' }));
+    await s2.waitFor(m => m.type === 'stopped', 15000);
+
+    // 3. Full auto-end path: live -> complete without result (waits) -> result published -> auto-completes YouTube & stops stream.
+    writeScore({ status: 'live', result: '' });
+    await new Promise(r => setTimeout(r, 5200));
+    const reloaded = await call('/api/match', sessionToken, selectedMatch);
+    assert.equal(reloaded.score.status, 'live');
+    const s3 = await openSession();
+    await s3.waitFor(m => m.type === 'destination' && m.id === 'youtube' && m.state === 'sending', 15000);
+    await call('/api/youtube/transition', sessionToken, { state: 'testing' });
+    await call('/api/youtube/transition', sessionToken, { state: 'live' });
+    writeScore({ status: 'complete', result: '' });
+    await new Promise(r => setTimeout(r, 5800));
+    assert.equal(s3.msgs.some(m => m.type === 'match_ended'), false, 'Must wait until CricClubs publishes the result text');
+    writeScore({ status: 'complete', result: 'Dynamic XI won by 6 wickets' });
+    const ended3 = await s3.waitFor(m => m.type === 'match_ended', 12000);
+    assert.equal(ended3.result, 'Dynamic XI won by 6 wickets');
+    const stopped3 = await s3.waitFor(m => m.type === 'stopped', 15000);
+    s3.stopFeed();
+    assert.equal(stopped3.reason, 'match_ended');
+    assert.equal(stopped3.result, 'Dynamic XI won by 6 wickets');
+    const finalInfo = await info(sessionToken);
+    assert.equal(finalInfo.busy, false);
+    assert.equal(finalInfo.youtube.broadcast.state, 'complete');
+  } finally {
+    ws?.terminate();
+    if (relay && relay.exitCode === null) { relay.kill(); await new Promise(resolve => relay.once('exit', resolve)); }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

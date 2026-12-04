@@ -13,6 +13,7 @@ import { installMatchSelection } from './match-setup.mjs';
 import { installSavedStudio } from './saved-studio.mjs';
 import { installStudioAccount } from './studio-account.mjs';
 import { calculateEquation } from './score-graphic.mjs';
+import { isMatchResultPublished } from './score-data.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -30,7 +31,7 @@ const state = { stream: null, camera: null, zoom: null, recorder: null, socket: 
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
+  coolMode: false, autoDim: false, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -41,8 +42,10 @@ state.overlayStyle = saved('overlayStyle') || 'gold';
 state.overlayTicker = saved('ticker') || '';
 state.coolMode = saved('coolMode') === '1';
 state.autoDim = saved('autoDim') === '1';
+state.autoEndOnResult = saved('autoEndOnResult') !== '0';
 if ($('coolModeToggle')) $('coolModeToggle').checked = state.coolMode;
 if ($('autoDimBattery')) $('autoDimBattery').checked = state.autoDim;
+if ($('autoEndOnResult')) $('autoEndOnResult').checked = state.autoEndOnResult;
 let noticeTimer = null;
 function notice(message, type = 'info') {
   clearTimeout(noticeTimer); noticeTimer = null;
@@ -82,7 +85,7 @@ function updateControls() {
   for (const id of ['qualitySelect', 'overlayToggle', 'relayUrl', 'relayToken', 'connectRelay', 'disconnectRelay', 'matchInput', 'clubInput', 'loadMatch']) $(id).disabled = locked || Boolean(state.destinationBusy);
   $('connectRelay').disabled = locked || state.connecting || Boolean(state.destinationBusy);
   $('overlayToggle').disabled = locked && (!state.live || !state.programEnabled);
-  for (const id of ['autoMilestones', 'autoCards', 'autoStingers']) if ($(id)) $(id).disabled = locked;
+  for (const id of ['autoMilestones', 'autoCards', 'autoStingers', 'autoEndOnResult']) if ($(id)) $(id).disabled = locked;
   if ($('torchToggle')) {
     $('torchToggle').disabled = !state.stream || !state.torchSupported;
     $('torchToggle').setAttribute('aria-pressed', String(state.torchOn));
@@ -216,6 +219,8 @@ $('disconnectRelay').addEventListener('click', disconnect);
 $('clearLocalData')?.addEventListener('click', async () => {
   if (state.live || state.starting || state.stopping) return notice('Stop the active stream before clearing browser data.', 'error');
   wipeBrowserStorage(true);
+  state.autoEndOnResult = true;
+  if ($('autoEndOnResult')) $('autoEndOnResult').checked = true;
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -293,6 +298,25 @@ function renderScore(result) {
   $('dimScore').textContent = eq.isScheduled ? `${s.batting} vs ${s.bowling} · Scheduled` : `${s.batting} ${s.runs}/${s.wickets} (${s.overs})${delayed ? ' · delayed' : ''}`;
   ui?.score(s);
   health('score', delayed ? 'Score delayed' : eq.isScheduled ? 'Match scheduled · auto-live' : s.status === 'complete' ? 'Match complete' : 'Score connected', delayed ? 'warning' : 'good');
+  if (state.live && !state.stopping && !state.relayAutoEndSupported && !state.startedMatchComplete && !state.autoEndCancelled && !state.clientAutoEndTimer && Boolean($('autoEndOnResult')?.checked ?? true) && isMatchResultPublished(s)) {
+    const resultText = s.result;
+    const delayMs = 20000;
+    if (state.programEnabled && $('overlayToggle')?.checked) { try { sendControl({ type: 'card', kind: 'summary' }); } catch {} }
+    showAutoEndCountdown(resultText, delayMs);
+    notice(`Match ended on CricClubs (${resultText}). Ending stream in 20s…`, 'warning');
+    state.clientAutoEndTimer = setTimeout(async () => {
+      state.clientAutoEndTimer = null;
+      if (!state.live || state.stopping || state.autoEndCancelled) return;
+      state.autoEndStoppedResult = resultText;
+      const ytState = state.info?.youtube?.broadcast?.state;
+      if ($('dest-youtube')?.checked && state.info?.youtube?.connected && ytState && !['complete', 'revoked'].includes(ytState)) {
+        try { await api('/api/youtube/transition', { method: 'POST', body: JSON.stringify({ state: 'complete' }) }); } catch {}
+      }
+      if (state.live && !state.stopping && !state.autoEndCancelled) {
+        stopStream();
+      }
+    }, delayMs);
+  }
   updateControls();
   renderScheduleLists();
 }
@@ -715,7 +739,29 @@ async function wakeLock(silent = false) {
   try { if (!state.wake) { state.wake = await navigator.wakeLock.request('screen'); state.wake.addEventListener('release', () => { state.wake = null; }); } }
   catch { if (!silent) notice('Screen wake lock is unavailable. Keep the phone unlocked and this page visible.'); }
 }
+function clearAutoEnd() {
+  clearInterval(state.autoEndCountdownTimer); state.autoEndCountdownTimer = null;
+  clearTimeout(state.clientAutoEndTimer); state.clientAutoEndTimer = null;
+  state.autoEndDeadline = 0;
+  if ($('autoEndBanner')) $('autoEndBanner').hidden = true;
+}
+function showAutoEndCountdown(resultText, delayMs) {
+  clearInterval(state.autoEndCountdownTimer); state.autoEndCountdownTimer = null;
+  state.autoEndDeadline = Date.now() + Math.max(0, Number(delayMs) || 0);
+  exitBattery();
+  const renderTick = () => {
+    const left = Math.max(0, Math.ceil((state.autoEndDeadline - Date.now()) / 1000));
+    if ($('autoEndTitle')) $('autoEndTitle').textContent = 'Match ended on CricClubs';
+    if ($('autoEndText')) $('autoEndText').textContent = `${resultText} · Ending stream in ${left}s…`;
+    if ($('autoEndBanner')) $('autoEndBanner').hidden = false;
+    if (left <= 0) { clearInterval(state.autoEndCountdownTimer); state.autoEndCountdownTimer = null; }
+  };
+  renderTick();
+  state.autoEndCountdownTimer = setInterval(renderTick, 500);
+}
 function cleanupStream() {
+  clearAutoEnd();
+  state.startedMatchComplete = false; state.relayAutoEndSupported = false; state.autoEndCancelled = false; state.autoEndStoppedResult = '';
   ui?.graphic(null); state.graphics = { cards: null, current: null }; ui?.graphics(state.graphics);
   clearInterval(state.heartbeat); state.heartbeat = null; clearTimeout(autoDimTimer); autoDimTimer = null;
   if (state.recorder) {
@@ -790,6 +836,11 @@ async function startStream() {
   stopAudioMeter();
   const capture = { ...state.camera };
   state.programCanvas = programSize(capture);
+  state.startedMatchComplete = isMatchResultPublished(state.score);
+  state.relayAutoEndSupported = false;
+  state.autoEndCancelled = false;
+  state.autoEndStoppedResult = '';
+  clearAutoEnd();
   state.starting = true; state.closedByUser = false; updateControls();
   notice('Connecting to cloud studio and starting live encoder…', 'info');
   let ws;
@@ -809,7 +860,7 @@ async function startStream() {
       ws.send(JSON.stringify({ type: 'start', ticket, destinations: currentDestinations(), mimeType: recorder.mimeType || mimeType,
         width: capture.width, height: capture.height, resolution: state.captureResolution, coolMode: Boolean(state.coolMode), framing: state.framing || 'fit', overlay: $('overlayToggle').checked, overlayStyle: state.overlayStyle || 'gold', ticker: state.overlayTicker || '',
         match: state.score ? { clubId: state.score.clubId, matchId: state.score.matchId } : null,
-        automation: { milestones: $('autoMilestones').checked, cards: $('autoCards').checked, stingers: Boolean($('autoStingers')?.checked ?? true) } }));
+        automation: { milestones: $('autoMilestones').checked, cards: $('autoCards').checked, stingers: Boolean($('autoStingers')?.checked ?? true), autoEndOnResult: Boolean($('autoEndOnResult')?.checked ?? true) } }));
     };
     recorder.ondataavailable = event => {
       if (!event.data.size || state.socket !== ws) return;
@@ -828,6 +879,7 @@ async function startStream() {
       state.lastServerMessage = Date.now();
       if (message.type === 'ready') {
         state.programEnabled = message.program;
+        state.relayAutoEndSupported = Boolean(message.autoEndSupported);
         if (ready) return; ready = true; clearTimeout(readyTimer);
         try { recorder.start(1000); } catch (e) { return abortStream(`This browser could not start live encoding${e?.message ? ' (' + e.message + ')' : ''}. Reopen the camera and try again.`); }
         state.startedAt = Date.now(); state.uploaded = 0; state.lastBytes = 0; state.lastStat = Date.now(); state.live = true; state.starting = false;
@@ -841,7 +893,26 @@ async function startStream() {
       } else if (message.type === 'error') abortStream(message.message);
       else if (message.type === 'warning') notice(message.message);
       else if (message.type === 'graphic') ui?.graphic(message.graphic);
-      else if (message.type === 'stopped') { cleanupStream(); notice('Stream ended. Check that the broadcast has ended on each platform.'); }
+      else if (message.type === 'match_ended') {
+        const resultText = message.result || state.score?.result || 'Result published';
+        const delayMs = typeof message.delayMs === 'number' ? message.delayMs : (Number(message.countdownSeconds) || 20) * 1000;
+        showAutoEndCountdown(resultText, delayMs);
+        notice(message.message || `Match ended on CricClubs (${resultText}). Ending stream shortly…`, 'warning');
+      } else if (message.type === 'auto_end_cancelled') {
+        state.autoEndCancelled = true;
+        clearAutoEnd();
+        notice(message.message || 'Auto-end cancelled. Broadcast will continue until you press Stop.', 'info');
+      } else if (message.type === 'stopped') {
+        const autoEnded = message.reason === 'match_ended' || Boolean(state.autoEndStoppedResult);
+        const resultText = message.result || state.autoEndStoppedResult || state.score?.result || '';
+        cleanupStream();
+        if (autoEnded) {
+          notice(`Match ended on CricClubs${resultText ? ` (${resultText})` : ''}. Stream ended automatically.`, 'success');
+          refreshInfo().catch(() => {});
+        } else {
+          notice('Stream ended. Check that the broadcast has ended on each platform.');
+        }
+      }
       else if (message.type === 'destination' && DESTS.includes(message.id)) {
         $(message.id + 'Status').textContent = message.message;
         $(message.id + 'Status').className = `destination-status ${message.state === 'failed' ? 'bad' : message.state === 'sending' ? 'good' : ''}`;
@@ -862,14 +933,22 @@ async function startStream() {
     ws.onclose = () => {
       clearTimeout(readyTimer);
       if (state.socket === ws) {
-        const expected = state.stopping; cleanupStream();
-        notice(expected ? 'Camera upload stopped. Confirm the broadcast ended on each platform.' : 'Upload disconnected. Check the network and start a new stream.', expected ? 'info' : 'error');
+        const expected = state.stopping;
+        const autoResult = state.autoEndStoppedResult;
+        cleanupStream();
+        if (autoResult) {
+          notice(`Match ended on CricClubs (${autoResult}). Stream ended automatically.`, 'success');
+          refreshInfo().catch(() => {});
+        } else {
+          notice(expected ? 'Camera upload stopped. Confirm the broadcast ended on each platform.' : 'Upload disconnected. Check the network and start a new stream.', expected ? 'info' : 'error');
+        }
       }
     };
   } catch (error) { if (!ws || state.socket === ws) abortStream(error.message); }
 }
 function stopStream() {
   if (!state.live || state.stopping) return;
+  clearAutoEnd();
   state.stopping = true; state.live = false; $('stopConfirm').hidden = true; updateControls();
   try {
     if (state.recorder?.state !== 'inactive') state.recorder.stop();
@@ -881,6 +960,19 @@ function stopStream() {
 $('goLive').addEventListener('click', startStream);
 $('stopLive').addEventListener('click', () => { $('stopConfirm').hidden = false; $('confirmStop').focus(); });
 $('confirmStop').addEventListener('click', stopStream); $('cancelStop').addEventListener('click', () => { $('stopConfirm').hidden = true; $('stopLive').focus(); });
+$('autoEndOnResult')?.addEventListener('change', () => {
+  state.autoEndOnResult = Boolean($('autoEndOnResult').checked);
+  save('autoEndOnResult', state.autoEndOnResult ? '1' : '0');
+  updateControls();
+});
+$('cancelAutoEnd')?.addEventListener('click', () => {
+  state.autoEndCancelled = true;
+  clearAutoEnd();
+  if (state.live && state.relayAutoEndSupported && state.socket?.readyState === WebSocket.OPEN) {
+    sendControl({ type: 'cancelAutoEnd' });
+  }
+  notice('Auto-end cancelled. Broadcast will continue until you press Stop.', 'info');
+});
 let autoDimTimer = null;
 function openBatteryScreen() {
   if (!state.live) return;

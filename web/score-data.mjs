@@ -195,6 +195,12 @@ export function normalizeScore(raw, ids, now = Date.now()) {
 }
 function normalPlayer(p) { p ||= {}; return { id: clean(p.id, 30), name: clean(p.name, 120), runs: clean(p.runs, 5), balls: clean(p.balls, 5), fours: clean(p.fours, 4), sixes: clean(p.sixes, 4), status: clean(p.status, 200), strikeRate: clean(p.strikeRate, 8) }; }
 function normalBowler(p) { p ||= {}; return { id: clean(p.id, 30), name: clean(p.name, 120), overs: clean(p.overs, 6), maidens: clean(p.maidens, 4), runs: clean(p.runs, 5), wickets: clean(p.wickets, 3), economy: clean(p.economy, 8) }; }
+export function isMatchResultPublished(score) {
+  if (!score || score.stale || score.status !== 'complete') return false;
+  const result = clean(score.result, 100);
+  if (!result || /^(?:null|undefined|none|n\/a|pending|in\s*progress|live|-+|—+)$/i.test(result)) return false;
+  return true;
+}
 export function scoreLines(score, now = Date.now()) {
   if (!score) return ['MK97  |  CRICKET', 'Waiting for score feed'];
   const delayed = score.stale || now - score.fetchedAt > 30000;

@@ -1,7 +1,7 @@
 import { clean, validateIds, normalizeScore, scheduledScore } from '../../web/score-data.mjs';
 import { enrichCricClubsScore, parseCricClubsScorecard } from './cricclubs-parser.mjs';
 import { CRICCLUBS_LEAGUES, validateLeague } from '../../web/cricclubs-reference.mjs';
-export { clean, validateIds, normalizeScore, scheduledScore, scoreLines } from '../../web/score-data.mjs';
+export { clean, validateIds, normalizeScore, scheduledScore, scoreLines, isMatchResultPublished } from '../../web/score-data.mjs';
 export class ScoreService {
   constructor({ template, headerName, headerValue, pollSeconds = 5, fetchFn = fetch, scorecardScraper = null, scorecardClubId = '300', scorecardLeague = 'FWCWL' } = {}) {
     this.template = template || 'https://cricclubs.com/liveScoreOverlayData.do?clubId={clubId}&matchId={matchId}';

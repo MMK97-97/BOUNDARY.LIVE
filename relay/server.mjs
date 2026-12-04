@@ -6,7 +6,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { WebSocketServer, WebSocket } from 'ws';
-import { ScoreService, scoreLines, validateIds, startScorePolling } from './lib/score.mjs';
+import { ScoreService, scoreLines, validateIds, startScorePolling, isMatchResultPublished } from './lib/score.mjs';
 import { ScoreStream } from './lib/score-stream.mjs';
 import { CricClubsScraper } from './lib/cricclubs.mjs';
 import { DESTINATIONS, destinationConfig, findFont, probeEncoder, outputArgs } from './lib/encoder.mjs';
@@ -71,6 +71,8 @@ const scores = new ScoreService({ template: process.env.SCORE_URL_TEMPLATE, head
   scorecardScraper: process.env.CRICCLUBS_SCORECARD_ENABLED === 'false' ? null : new CricClubsScraper(),
   scorecardClubId: process.env.CRICCLUBS_CLUB_ID || '300', scorecardLeague: process.env.CRICCLUBS_LEAGUE || 'FWCWL' });
 let active = null;
+const parsedAutoEndGrace = Number(process.env.MATCH_END_GRACE_MS);
+const AUTO_END_DELAY_MS = process.env.MATCH_END_GRACE_MS !== undefined && Number.isFinite(parsedAutoEndGrace) ? Math.max(0, Math.min(120000, parsedAutoEndGrace)) : 20000;
 const scoreStream = new ScoreStream({ snapshot: () => scores.snapshot(), validSession: (id, origin) => {
   const session = sessions.get(id, origin); return Boolean(session && (!session.deviceId || devices?.valid(session.deviceId)));
 } });
@@ -410,19 +412,55 @@ function writeText(dir, name, text) {
   // Same-directory rename keeps FFmpeg reloads atomic, including on Windows.
   const next = path.join(dir, name + '.next'); fs.writeFileSync(next, text, 'utf8'); fs.renameSync(next, path.join(dir, name));
 }
+function maybeAutoEnd(score) {
+  const session = active;
+  if (!session || !session.ready || session.ending || !session.autoEndOnResult || session.startedMatchComplete || session.autoEndCancelled || session.autoEndTriggered || session.autoEndTimer) return;
+  if (!isMatchResultPublished(score)) return;
+  session.autoEndTriggered = true;
+  const result = score.result;
+  const countdownSeconds = Math.max(0, Math.round(AUTO_END_DELAY_MS / 1000));
+  if (session.program?.showOverlay) { try { session.program.cards('summary'); } catch {} }
+  send(session.ws, {
+    type: 'match_ended',
+    result,
+    countdownSeconds,
+    delayMs: AUTO_END_DELAY_MS,
+    message: countdownSeconds > 0
+      ? `Match ended on CricClubs (${result}). Ending stream in ${countdownSeconds}s…`
+      : `Match ended on CricClubs (${result}). Ending stream now…`
+  });
+  session.autoEndTimer = setTimeout(async () => {
+    session.autoEndTimer = null;
+    if (active !== session || session.ending || session.autoEndCancelled) return;
+    session.stopReason = 'match_ended';
+    session.stopResult = result;
+    if (session.outputs.has('youtube') && youtube.connections.get(session.owner)?.ready) {
+      const ytBroadcast = youtube.status(session.owner)?.broadcast;
+      if (ytBroadcast && !['complete', 'revoked'].includes(ytBroadcast.state)) {
+        try {
+          await youtube.transition(session.owner, 'complete');
+          send(session.ws, { type: 'destination', id: 'youtube', state: 'ended', message: 'YouTube broadcast ended automatically after match result.' });
+        } catch {}
+      }
+    }
+    if (active !== session || session.ending || session.autoEndCancelled) return;
+    finish(session, true);
+  }, AUTO_END_DELAY_MS);
+  session.autoEndTimer.unref?.();
+}
 function updateOverlay() {
   if (!active || active.ending || !fs.existsSync(active.dir)) return false;
   const selected = active.match, current = scores.snapshot();
   const score = selected && selected.clubId === current.ids?.clubId && selected.matchId === current.ids?.matchId ? current.score : null;
-  if (active.program) { active.program.setScore(score); return true; }
+  if (active.program) { active.program.setScore(score); maybeAutoEnd(score); return true; }
   const [main, detail] = scoreLines(score);
   try {
     writeText(active.dir, 'score-main.txt', main); writeText(active.dir, 'score-detail.txt', detail);
     if (active.overlayWarning) send(active.ws, { type: 'warning', message: 'Score overlay updates recovered.' });
-    active.overlayWarning = false; return true;
+    active.overlayWarning = false; maybeAutoEnd(score); return true;
   } catch {
     if (!active.overlayWarning) send(active.ws, { type: 'warning', message: 'Score overlay text could not be updated on the server. Last video overlay may be delayed; check server storage.' });
-    active.overlayWarning = true; return false;
+    active.overlayWarning = true; maybeAutoEnd(score); return false;
   }
 }
 function redactStreamUrls(text) {
@@ -456,7 +494,8 @@ function run(ws, message, identity) {
   if (message.overlay !== false && !selected) throw new Error('Reload your selected Match ID before starting the score overlay.');
   if (message.overlay !== false && !scores.snapshot().score) throw new Error('Connect a valid score feed, or turn off the score overlay before streaming.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boundary-live-'));
-  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), pausedSince: 0, started: Date.now(), frames: 0, timer: null };
+  const initialScore = selected && selected.clubId === scores.ids?.clubId && selected.matchId === scores.ids?.matchId ? scores.snapshot().score : null;
+  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, ready: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), pausedSince: 0, started: Date.now(), frames: 0, timer: null, autoEndOnResult: Boolean(selected) && message.automation?.autoEndOnResult !== false, startedMatchComplete: isMatchResultPublished(initialScore), autoEndTriggered: false, autoEndTimer: null, autoEndCancelled: false, stopReason: null, stopResult: '' };
   active = session;
   if (!updateOverlay()) {
     active = null; fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
@@ -539,12 +578,13 @@ function run(ws, message, identity) {
     if (!sessions.sessions.has(session.sessionId) || session.deviceId && !devices?.valid(session.deviceId) || Date.now() - session.started > 8 * 3600_000) { send(ws, { type: 'error', message: 'Session expired. Reconnect the relay.' }); finish(session, false); return; }
     send(ws, { type: 'stats', bytes: session.bytes, frames: session.frames, elapsed: Math.floor((Date.now() - session.started) / 1000), graphics: session.program?.snapshot() });
   }, 2000);
-  send(ws, { type: 'ready', bitrateKbps: targetBitrate, program: Boolean(session.program), message: 'Relay is ready for camera data.' });
+  session.ready = true;
+  send(ws, { type: 'ready', bitrateKbps: targetBitrate, program: Boolean(session.program), autoEndSupported: true, autoEndDelaySeconds: Math.round(AUTO_END_DELAY_MS / 1000), message: 'Relay is ready for camera data.' });
   return session;
 }
 function finish(session, graceful) {
   if (!session || session.ending) return;
-  session.ending = true; clearInterval(session.timer);
+  session.ending = true; clearInterval(session.timer); if (session.autoEndTimer) { clearTimeout(session.autoEndTimer); session.autoEndTimer = null; }
   if (session.program) session.program.stop(graceful);
   else if (graceful) session.main?.stdin.end();
   else session.main?.kill();
@@ -556,7 +596,7 @@ function finish(session, graceful) {
     for (const out of session.outputs.values()) out.process.kill();
     if (active === session) active = null;
     fs.rm(session.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
-    send(session.ws, { type: 'stopped' });
+    send(session.ws, { type: 'stopped', ...(session.stopReason ? { reason: session.stopReason, result: session.stopResult } : {}) });
     if (session.ws.readyState === WebSocket.OPEN) session.ws.close(1000, 'Session stopped');
   };
   if (graceful) {
@@ -609,6 +649,11 @@ wss.on('connection', (ws, req) => {
         const message = safeJsonParse(data.toString());
         if (message.type === 'stop') finish(session, true);
         else if (message.type === 'ping') send(ws, { type: 'pong', at: message.at });
+        else if (message.type === 'cancelAutoEnd' && session && !session.ending) {
+          if (session.autoEndTimer) { clearTimeout(session.autoEndTimer); session.autoEndTimer = null; }
+          session.autoEndCancelled = true;
+          send(ws, { type: 'auto_end_cancelled', message: 'Auto-end cancelled. Broadcast will continue until you press Stop.' });
+        }
         else if (session && !session.ending && session.program) {
           try {
             if (message.type === 'card') session.program.cards(message.kind);

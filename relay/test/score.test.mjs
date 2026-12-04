@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeScore, scoreLines, clean, ScoreService } from '../lib/score.mjs';
+import { normalizeScore, scoreLines, clean, ScoreService, isMatchResultPublished } from '../lib/score.mjs';
 const ids = { clubId: '123', matchId: '986' };
 const first = { view: 1, isSecondInningsStarted: false, values: { matchId: '986', t1Name: 'TEAM A', t2Name: 'TEAM B',
   t1Total: '142', t1Wickets: '3', t1Overs: '16.2', t1RR: '8.69', t2Total: '0', t2Wickets: '0', t2Overs: '0', isMatchEnded: '0' }, balls: ['1', '4', 'W'] };
@@ -98,4 +98,21 @@ test('extracts extended CricClubs telemetry including team run rates, DLS par sc
   assert.equal(s.stats.remainingOvers, '6.0');
   assert.equal(s.stats.oppositeTeamSummary, 'TEAM A: 142/3 (16.2 ov)');
   assert.equal(s.stats.scoreNeededText, 'TEAM B need 33 runs in 36 balls');
+});
+test('isMatchResultPublished requires non-stale complete status with a real published result', () => {
+  const live = normalizeScore(first, ids);
+  assert.equal(isMatchResultPublished(null), false);
+  assert.equal(isMatchResultPublished(live), false);
+  assert.equal(isMatchResultPublished({ ...live, result: 'TEAM A ahead' }), false);
+  const endedNoResult = normalizeScore({ ...first, values: { ...first.values, isMatchEnded: '1', result: '' } }, ids);
+  assert.equal(isMatchResultPublished(endedNoResult), false);
+  for (const placeholder of ['-', '—', 'null', 'N/A', 'Pending', 'In Progress', 'live']) {
+    assert.equal(isMatchResultPublished({ ...endedNoResult, result: placeholder }), false, placeholder);
+  }
+  const published = normalizeScore({ ...first, values: { ...first.values, isMatchEnded: '1', shortResult: 'TEAM B won by 8 wickets' } }, ids);
+  assert.equal(isMatchResultPublished(published), true);
+  assert.equal(isMatchResultPublished({ ...published, stale: true }), false);
+  assert.equal(isMatchResultPublished({ ...published, result: 'Match Tied' }), true);
+  assert.equal(isMatchResultPublished({ ...published, result: 'No Result' }), true);
+  assert.equal(isMatchResultPublished({ ...published, result: 'Match Abandoned' }), true);
 });

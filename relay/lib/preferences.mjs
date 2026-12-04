@@ -1,5 +1,5 @@
 import { selectedReference } from '../../web/cricclubs-reference.mjs';
-const allowed = new Set(['match', 'destinations', 'resolution', 'quality', 'overlay', 'milestones', 'cards', 'watchUrl']);
+const allowed = new Set(['match', 'destinations', 'resolution', 'quality', 'overlay', 'milestones', 'cards', 'autoEndOnResult', 'watchUrl']);
 export function validatePreferences(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.has(key))) throw new Error('Unsupported saved studio preference.');
   const result = {};
@@ -10,7 +10,7 @@ export function validatePreferences(value) {
   }
   if (Object.hasOwn(value, 'resolution')) { if (!['auto', '1080', '720', '480'].includes(value.resolution)) throw new Error('Unsupported capture resolution.'); result.resolution = value.resolution; }
   if (Object.hasOwn(value, 'quality')) { if (!['balanced', 'detail'].includes(value.quality)) throw new Error('Unsupported quality profile.'); result.quality = value.quality; }
-  for (const name of ['overlay', 'milestones', 'cards']) if (Object.hasOwn(value, name)) { if (typeof value[name] !== 'boolean') throw new Error('Use a boolean preference.'); result[name] = value[name]; }
+  for (const name of ['overlay', 'milestones', 'cards', 'autoEndOnResult']) if (Object.hasOwn(value, name)) { if (typeof value[name] !== 'boolean') throw new Error('Use a boolean preference.'); result[name] = value[name]; }
   if (Object.hasOwn(value, 'watchUrl')) {
     if (value.watchUrl === '') result.watchUrl = '';
     else {
