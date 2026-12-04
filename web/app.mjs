@@ -120,7 +120,7 @@ async function api(path, options = {}, authToken = state.session) {
   const deviceRequest = ['/api/device/restore', '/api/device/link','/api/account/status','/api/account/login','/api/account/register','/api/account/recover'].includes(path);
   if (!state.relay || !authToken && !deviceRequest) throw new Error('Connect the relay first.');
   let response;
-  const { timeoutMs = 12000, ...requestOptions } = options;
+  const { timeoutMs = 20000, ...requestOptions } = options;
   try {
     response = await fetch(state.relay + path, { ...requestOptions, cache: 'no-store', credentials: state.relay === location.origin ? 'same-origin' : 'omit',
       redirect: 'error', signal: AbortSignal.timeout(Math.max(1000, Math.min(60000, timeoutMs))),
@@ -169,6 +169,7 @@ async function connectIdentity(identity, quiet = false) {
   if (!Array.isArray(preferences.destinations)) { const first = info.destinations.find(d=>d.configured); if (first) $('dest-'+first.id).checked = true; }
   renderRelay(); savedUI?.synced();
   if (!quiet) notice(info.encoder.ready ? identity.remembered ? 'Studio connected and remembered on this device.' : 'Studio connected for this session.' : info.encoder.error, info.encoder.ready ? 'success' : 'error');
+  else if ($('notice').classList.contains('error')) notice('');
   refreshLeagueSchedule({ clubId: $('clubInput').value || '300' });
   if (!feed.ids && preferences.match) {
     try { const ref = preferences.match; if (ref.league) save('league.' + ref.clubId, ref.league); await loadSelectedMatch(ref.matchId, ref.clubId); } catch (e) { if (session === state.session) notice(e.message,'error'); }
@@ -786,7 +787,7 @@ async function startStream() {
     recorder.ondataavailable = event => {
       if (!event.data.size || state.socket !== ws) return;
       if (ws.readyState !== WebSocket.OPEN) return abortStream('Upload connection was lost. Start a new stream after reconnecting.');
-      if (ws.bufferedAmount + event.data.size > 12 * 1024 * 1024) return abortStream('Upload cannot keep up with the selected quality. Improve your connection or choose Balanced, then restart.');
+      if (ws.bufferedAmount + event.data.size > 16 * 1024 * 1024) return abortStream('Upload cannot keep up with the selected quality. Improve your connection or choose Balanced, then restart.');
       ws.send(event.data); state.uploaded += event.data.size;
     };
     recorder.onerror = e => abortStream(`Camera encoding failed${e?.error?.message ? ': ' + e.error.message : ''}. Reopen the camera or try another browser.`);
@@ -801,12 +802,12 @@ async function startStream() {
       if (message.type === 'ready') {
         state.programEnabled = message.program;
         if (ready) return; ready = true; clearTimeout(readyTimer);
-        try { recorder.start(state.coolMode ? 2000 : 1000); } catch (e) { return abortStream(`This browser could not start live encoding${e?.message ? ' (' + e.message + ')' : ''}. Reopen the camera and try again.`); }
+        try { recorder.start(1000); } catch (e) { return abortStream(`This browser could not start live encoding${e?.message ? ' (' + e.message + ')' : ''}. Reopen the camera and try again.`); }
         state.startedAt = Date.now(); state.uploaded = 0; state.lastBytes = 0; state.lastStat = Date.now(); state.live = true; state.starting = false;
         wakeLock(); updateControls(); resetAutoDimTimer(); ui?.closeDrawer(); notice('Camera upload started. Confirm Go Live in your platform’s preview.', 'success');
         state.heartbeat = setInterval(() => {
           if (state.socket !== ws || ws.readyState !== WebSocket.OPEN) return;
-          if (Date.now() - state.lastServerMessage > 24000) return abortStream('Relay stopped responding. Check your network and start a new session.');
+          if (Date.now() - state.lastServerMessage > 32000) return abortStream('Relay stopped responding. Check your network and start a new session.');
           if (state.stream?.getVideoTracks()[0]?.readyState !== 'live') return abortStream('Camera capture stopped. Reopen the camera.');
           ws.send(JSON.stringify({ type: 'ping', at: Date.now() }));
         }, 4000);

@@ -99,8 +99,8 @@ body.design-v19{
 .design-v19 .check{font-size:13px;line-height:1.48;gap:10px;align-items:center;color:#d6e7f5}
 .design-v19 details{border-top:1px solid var(--border-subtle);margin-top:14px;padding-top:10px}
 .design-v19 summary{min-height:36px;padding:6px 0;color:#b8dff8;font-size:12.5px;font-weight:600;cursor:pointer;line-height:1.4}
-.design-v19 .row{gap:10px;flex-wrap:wrap}
-.design-v19 .row>button,.design-v19 .row>.button-link{min-width:110px;flex:1}
+.design-v19 .row{display:flex;gap:10px;flex-wrap:wrap}
+.design-v19 .row>button,.design-v19 .row>.button-link{min-width:132px;flex:1 1 132px;white-space:normal;line-height:1.25;padding:8px 12px}
 .design-v19 .form-pair{gap:12px}
 
 /* Brand Lockup & Page Shells */

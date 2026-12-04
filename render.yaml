@@ -30,6 +30,12 @@ services:
         value: "FWCWL"
       - key: CRICCLUBS_SCORECARD_ENABLED
         value: "true"
+      - key: ENCODER_PRESET
+        value: "ultrafast"
+      - key: ENCODER_THREADS
+        value: "1"
+      - key: GRAPHIC_FPS
+        value: "2"
 # Render supplies RENDER_EXTERNAL_URL. MK97 adds only that exact origin to its
 # allowlist. On another provider set PUBLIC_URL to the exact HTTPS service origin.
 # Add Google OAuth secrets in the dashboard when enabling YouTube sign-in.

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { LiveProgram } from '../lib/program.mjs';
+import { LiveProgram, liveProgramArgs } from '../lib/program.mjs';
 import { automationOptions } from '../lib/events.mjs';
 import { findFont, probeEncoder, outputArgs } from '../lib/encoder.mjs';
 const font = findFont(), ready = probeEncoder('ffmpeg', font).ready;
@@ -85,4 +85,18 @@ for (const [width,height] of [[1920,1080],[480,854]]) test(`Instagram portrait c
     const video=JSON.parse(probe.stdout).streams[0];assert.equal(video.width,720);assert.equal(video.height,1280);
     const pixel=spawnSync('ffmpeg',['-v','error','-i',output,'-vf','crop=2:2:360:1270,scale=1:1,format=rgb24','-frames:v','1','-f','rawvideo','pipe:1'],{timeout:3000});assert.equal(pixel.status,0);assert.ok(pixel.stdout[2]>180&&pixel.stdout[0]<40,'blue score marker remains at the portrait output bottom');
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('liveProgramArgs uses low-CPU ultrafast cloud defaults, repeatlast overlay and Cool Mode 24fps cadence', () => {
+  const args = liveProgramArgs({ mimeType: 'video/webm;codecs=h264,opus', width: 1280, height: 720, bitrateKbps: 1800, fps: 24, graphicFps: 2, threads: 1, audioBitrateKbps: 96 });
+  assert.equal(args[args.indexOf('-preset') + 1], 'ultrafast');
+  assert.equal(args[args.indexOf('-threads') + 1], '1');
+  assert.equal(args[args.indexOf('-framerate') + 1], '2');
+  assert.equal(args[args.indexOf('-g') + 1], '48');
+  assert.equal(args[args.indexOf('-b:a') + 1], '96k');
+  assert.equal(args[args.indexOf('-f') + 1], 'matroska');
+  const fc = args[args.indexOf('-filter_complex') + 1];
+  assert.match(fc, /fps=24/);
+  assert.match(fc, /overlay=shortest=1:repeatlast=1/);
+  assert.equal(fc.includes('[1:v]scale='), false);
 });

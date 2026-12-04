@@ -20,7 +20,7 @@ export class GraphicRenderer {
     let png = this.cache.get(key);
     if (!png) {
       png = new Resvg(graphicSvg(score, event, showScore, this.dimensions, style, ticker), { font: { fontFiles: [this.font], loadSystemFonts: false, defaultFontFamily: this.font.includes('DejaVu') ? 'DejaVu Sans' : 'Arial' } }).render().asPng();
-      if (this.cache.size >= 16) this.cache.delete(this.cache.keys().next().value);
+      if (this.cache.size >= 4) this.cache.delete(this.cache.keys().next().value);
       this.cache.set(key, png);
     }
     this._last = { score, event, showScore, style, ticker, png };

@@ -380,7 +380,7 @@ const server = http.createServer(async (req, res) => {
   } catch { json(res, 404, { error: 'Not found.' }); }
 });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 * 1024, perMessageDeflate: false });
-server.headersTimeout = 10000; server.requestTimeout = 15000; server.maxHeadersCount = 32; server.maxConnections = 32;
+server.headersTimeout = 15000; server.requestTimeout = 30000; server.maxHeadersCount = 128; server.maxConnections = 64;
 server.on('upgrade', (req, socket, head) => {
   if (req.url !== '/ingest' || !allowedOrigin(req) || rateLimited(req) || wss.clients.size >= 8) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
@@ -404,6 +404,9 @@ function updateOverlay() {
     if (!active.overlayWarning) send(active.ws, { type: 'warning', message: 'Score overlay text could not be updated on the server. Last video overlay may be delayed; check server storage.' });
     active.overlayWarning = true; return false;
   }
+}
+function redactStreamUrls(text) {
+  return String(text || '').replace(/(rtmps?:\/\/[^\s'"]+\/)[^\s'"]+/gi, '$1[redacted]');
 }
 function friendlyFailure(stderr) {
   if (/401|403|Unauthorized|Server error|Authentication/i.test(stderr)) return 'Platform rejected the connection. Check the current server URL, key and live eligibility.';
@@ -429,20 +432,27 @@ function run(ws, message, identity) {
   if (message.overlay !== false && !selected) throw new Error('Reload your selected Match ID before starting the score overlay.');
   if (message.overlay !== false && !scores.snapshot().score) throw new Error('Connect a valid score feed, or turn off the score overlay before streaming.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boundary-live-'));
-  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), started: Date.now(), frames: 0, timer: null };
+  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), pausedSince: 0, started: Date.now(), frames: 0, timer: null };
   active = session;
   if (!updateOverlay()) {
     active = null; fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
     throw new Error('Could not prepare score overlay files. Check server temporary-folder access.');
   }
-  const bitrate = chosen.includes('facebook') ? 6000 : Math.max(4000, Math.min(14000, Number(process.env.LANDSCAPE_VIDEO_KBPS) || 10000));
-  const preset = process.env.ENCODER_PRESET;
+  const isCloud = Boolean(publicOrigin || process.env.RENDER || process.env.RENDER_EXTERNAL_URL);
+  const coolMode = Boolean(message.coolMode);
+  const fps = coolMode ? 24 : 30;
+  const graphicFps = Math.max(1, Math.min(30, Number(process.env.GRAPHIC_FPS) || 2));
+  const preset = process.env.ENCODER_PRESET || 'ultrafast';
+  const threads = Math.max(1, Math.min(4, Number(process.env.ENCODER_THREADS) || (isCloud ? 1 : 2)));
+  const default1080 = Number(process.env.LANDSCAPE_VIDEO_KBPS) || (coolMode ? 3200 : 4500);
+  const bitrate1080 = chosen.includes('facebook') ? Math.min(6000, default1080) : Math.max(2500, Math.min(14000, default1080));
   let mainError = '';
   const options = automationOptions(message.automation, process.env), outputHeight = Number(captureProfile({ width, height })), canvas = programSize({ width, height });
+  const targetBitrate = outputHeight === 1080 ? bitrate1080 : outputHeight === 720 ? (coolMode ? 1800 : 2500) : (coolMode ? 900 : 1200);
   let main;
   session.program = new LiveProgram({ binary, font, dir, mimeType: message.mimeType, options,
-    bitrateKbps: outputHeight === 1080 ? bitrate : outputHeight === 720 ? 4500 : 2000,
-    width: canvas.width, height: canvas.height,
+    bitrateKbps: targetBitrate, audioBitrateKbps: coolMode ? 96 : 128,
+    width: canvas.width, height: canvas.height, fps, graphicFps, threads, filterThreads: 1,
     score: selected ? scores.snapshot().score : null, overlay: message.overlay !== false, overlayStyle: ['gold', 'shield', 'dual', 'cyan', 'classic'].includes(message.overlayStyle) ? message.overlayStyle : 'gold', ticker: String(message.ticker ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 72), stingers: message.automation?.stingers !== false, preset, framing: message.framing || 'fit' });
   main = session.program.encoder; session.main = main;
   session.program.on('failure', message => { send(ws, { type: 'error', message }); finish(session, false); });
@@ -469,7 +479,12 @@ function run(ws, message, identity) {
       if (!out.sending && /(?:frame=\s*[1-9]|out_time_(?:us|ms)=[1-9]\d*)/.test(out.error)) { out.sending = true; send(ws, { type: 'destination', id, state: 'sending', message: 'Packets sent; confirm publication in the platform preview.' }); }
     });
     proc.on('error', () => failOutput(id, 'Unable to start the platform relay process.'));
-    proc.on('close', () => { if (!session.ending) failOutput(id, friendlyFailure(out.error)); });
+    proc.on('close', code => {
+      if (!session.ending) {
+        if (out.error) console.error(`[MK97 output:${id}] exited ${code}:`, redactStreamUrls(out.error).slice(-500));
+        failOutput(id, friendlyFailure(out.error));
+      }
+    });
     send(ws, { type: 'destination', id, state: 'connecting', message: 'Connecting to platform…' });
   }
   // Encode the live landscape camera once. Independent writers isolate output failures.
@@ -489,16 +504,18 @@ function run(ws, message, identity) {
   main.on('error', () => { send(ws, { type: 'error', message: 'Could not launch FFmpeg.' }); finish(session, false); });
   main.on('close', code => {
     if (!session.ending) {
+      if (mainError) console.error(`[MK97 main] exited ${code}:`, redactStreamUrls(mainError).slice(-500));
       send(ws, { type: 'error', message: code ? 'Camera media could not be processed. Try another browser or reopen the camera. See docs/TROUBLESHOOTING.md.' : 'Encoder ended unexpectedly. Start a new session.' });
       finish(session, false);
     }
   });
   session.timer = setInterval(() => {
-    if (Date.now() - session.lastInput > 15000) { send(ws, { type: 'error', message: 'No camera data for 15 seconds. Keep the page in the foreground and the phone unlocked.' }); finish(session, false); return; }
+    if (ws.paused && session.pausedSince && Date.now() - session.pausedSince > 30000) { send(ws, { type: 'error', message: 'Cloud encoder fell behind the camera upload. Try 480p or 720p Cool Mode and restart.' }); finish(session, false); return; }
+    if (!ws.paused && Date.now() - session.lastInput > 25000) { send(ws, { type: 'error', message: 'No camera data for 25 seconds. Keep the page in the foreground and the phone unlocked.' }); finish(session, false); return; }
     if (!sessions.sessions.has(session.sessionId) || session.deviceId && !devices?.valid(session.deviceId) || Date.now() - session.started > 8 * 3600_000) { send(ws, { type: 'error', message: 'Session expired. Reconnect the relay.' }); finish(session, false); return; }
     send(ws, { type: 'stats', bytes: session.bytes, frames: session.frames, elapsed: Math.floor((Date.now() - session.started) / 1000), graphics: session.program?.snapshot() });
   }, 2000);
-  send(ws, { type: 'ready', bitrateKbps: bitrate, program: Boolean(session.program), message: 'Relay is ready for camera data.' });
+  send(ws, { type: 'ready', bitrateKbps: targetBitrate, program: Boolean(session.program), message: 'Relay is ready for camera data.' });
   return session;
 }
 function finish(session, graceful) {
@@ -528,9 +545,10 @@ function finish(session, graceful) {
 }
 wss.on('connection', (ws, req) => {
   let session = null, authorized = false;
-  const timeout = setTimeout(() => ws.close(1008, 'Authentication required'), 5000);
+  const timeout = setTimeout(() => ws.close(1008, 'Authentication required'), 10000);
   ws.on('error', () => {});
   ws.on('message', (data, isBinary) => {
+    ws.alive = true; ws.missedPongs = 0;
     try {
       if (!authorized) {
         if (isBinary || data.length > 4096) throw new Error('Authentication required.');
@@ -548,7 +566,19 @@ wss.on('connection', (ws, req) => {
         session.lastInput = Date.now(); session.bytes += data.length;
         session.program?.startFrames();
         if (!session.main.stdin.destroyed && !session.main.stdin.write(data)) {
-          ws.pause(); session.main.stdin.once('drain', () => { if (ws.readyState === WebSocket.OPEN) ws.resume(); });
+          if (!ws.paused) {
+            ws.paused = true;
+            session.pausedSince = Date.now();
+            ws.pause();
+            session.main.stdin.once('drain', () => {
+              ws.paused = false;
+              session.pausedSince = 0;
+              session.lastInput = Date.now();
+              ws.alive = true;
+              ws.missedPongs = 0;
+              if (ws.readyState === WebSocket.OPEN) ws.resume();
+            });
+          }
         }
       } else {
         if (data.length > 4096) throw new Error('Control message too large.');
@@ -584,12 +614,18 @@ const stopScorePolling = startScorePolling(scores, { enabled: () => Boolean(acti
 const heartbeat = setInterval(() => {
   scoreStream.heartbeat();
   for (const ws of wss.clients) {
-    if (ws.alive === false) { ws.terminate(); continue; }
-    ws.alive = false; ws.ping();
+    if (ws.paused) continue;
+    if (ws.alive === false) {
+      if (++ws.missedPongs >= 2) { ws.terminate(); continue; }
+    } else {
+      ws.missedPongs = 0;
+    }
+    ws.alive = false;
+    try { ws.ping(); } catch {}
   }
-}, 10000);
+}, 15000);
 heartbeat.unref();
-wss.on('connection', ws => { ws.alive = true; ws.on('pong', () => { ws.alive = true; }); });
+wss.on('connection', ws => { ws.alive = true; ws.missedPongs = 0; ws.paused = false; ws.on('pong', () => { ws.alive = true; ws.missedPongs = 0; }); });
 server.listen(port, host, () => {
   console.log(`MK97 relay: http://${host}:${server.address().port}`);
   console.log(`Encoder: ${encoder.ready ? 'ready' : encoder.error}`);

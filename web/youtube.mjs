@@ -4,7 +4,7 @@ const localDate = date => new Date(date.getTime() - date.getTimezoneOffset() * 6
 export function installYouTube({ state, api, notice, refreshInfo, updateControls = () => {}, closePanel = () => {} }) {
   let data = null, busy = false, popup = null, pending = null, authorizationChannel = null, timeout = null;
   let revision = 0;
-  let identity = state.session, polling = false, authPolling = false, epoch = 0, requestId = null, submitted = null, titleTouched = false, autoWatch = null, autoPrepKey = '';
+  let identity = state.session, polling = false, authPolling = false, epoch = 0, requestId = null, submitted = null, titleTouched = false, autoWatch = null, autoPrepKey = '', lastLivePollAt = 0;
   const isRealOrigin = !location.origin.endsWith('.test') && !location.origin.includes('fixture');
   $('ytSchedule').value = localDate(new Date(Date.now() + 5 * 60000));
   if (!$('ytAudience').value) $('ytAudience').value = 'false';
@@ -361,11 +361,14 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
     const owner = state.session;
     action(async () => { const r = await post('reset'); if (state.session !== owner) return; requestId = null; submitted = null; return r; }, 'Ready for new event details. Previous events remain in YouTube Studio.');
   });
-  async function pollStatus() {
+  async function pollStatus(force = false) {
     if (!state.session || !data?.connected || busy || polling || document.hidden) return;
-    const session = state.session, generation = revision; polling = true;
+    const isAlreadyLive = Boolean(state.live && data?.broadcast?.state === 'live' && data?.broadcast?.streamStatus === 'active');
+    if (!force && state.live && isAlreadyLive && Date.now() - lastLivePollAt < 20000) return;
+    const session = state.session, generation = revision; polling = true; lastLivePollAt = Date.now();
     try {
-      const next = await api(isRealOrigin && state.live ? '/api/youtube/status?refresh=1' : '/api/youtube/status');
+      const wantRefresh = isRealOrigin && state.live && (!isAlreadyLive || force);
+      const next = await api(wantRefresh ? '/api/youtube/status?refresh=1' : '/api/youtube/status', { timeoutMs: 25000 });
       if (session !== state.session || generation !== revision) return;
       const changed = next.broadcast?.keyReady !== data?.broadcast?.keyReady || next.connected !== data?.connected;
       accept(next); if (changed) await refreshInfo();
@@ -401,7 +404,7 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
     if (!score || titleTouched || data?.setup || submitted) return;
     $('ytTitle').value = `${score.batting} vs ${score.bowling} · ${score.series || 'Live cricket'}`.slice(0, 100);
   }
-  const statusTimer = setInterval(() => { if (state.live) pollStatus(); }, 4000);
-  const regularStatusTimer = setInterval(() => { if (!state.live) pollStatus(); }, 15000);
+  const statusTimer = setInterval(() => { if (state.live) pollStatus(); }, 5000);
+  const regularStatusTimer = setInterval(() => { if (!state.live) pollStatus(true); }, 15000);
   return { accept, update, syncFromMatch, destroy() { clearAuth(); clearInterval(authTimer); clearInterval(statusTimer); clearInterval(regularStatusTimer); } };
 }
