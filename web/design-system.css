@@ -440,6 +440,6 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines{animation:none!
 .design-v19 .notice.good{background:#0b3124f5;border-color:#26a979;color:#d5ffed}
 .design-v19 .notice.warning{background:#3b2b0af5;border-color:#d89c28;color:#fff1c4}
 .design-v19 .helper a,.design-v19 .panel a:not(.button-link){color:#63d8ff;text-decoration:underline}
-.design-v19 .secure-field #ytToggleKeyVisible{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:30px;padding:4px 9px;font-size:11px;border-radius:6px;border:1px solid #386480;background:#0d283d;color:#dff3ff;width:auto}
-.design-v19 #ytStreamKeyPanel .secure-field input{padding-right:64px}
+.design-v19 #ytStreamKeyPanel .secure-field{grid-template-columns:22px minmax(0,1fr) auto}
+.design-v19 #ytStreamKeyPanel #ytToggleKeyVisible{min-height:30px;padding:4px 10px;font-size:11px;border-radius:6px;border:1px solid #386480;background:#0d283d;color:#dff3ff;white-space:nowrap}
 .design-v19 .drawer{overflow-x:hidden}
