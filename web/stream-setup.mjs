@@ -72,8 +72,10 @@ export function installStreamSetup({ state, api, ui, updateControls, refreshInfo
     const owner = state.session, id = $('destinationPlatform').value, generation = ++operation;
     let key = $('destinationKey').value.trim();
     let server = $('destinationServer').value.trim();
-    if (id === 'youtube' && server.startsWith('rtmp://')) {
-      server = server.replace(/^rtmp:\/\/a\.rtmp\.youtube\.com/, 'rtmps://a.rtmps.youtube.com').replace(/^rtmp:\/\//, 'rtmps://');
+    if (id === 'youtube' && /^rtmp:\/\//i.test(server)) {
+      server = server
+        .replace(/^rtmp:\/\/([a-z0-9-]+)\.rtmp\.youtube\.com/i, 'rtmps://$1.rtmps.youtube.com')
+        .replace(/^rtmp:\/\//i, 'rtmps://');
     }
     state.destinationBusy = true; $('destinationOperation').textContent = ''; updateControls();
     try {

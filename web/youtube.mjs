@@ -82,6 +82,9 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
     $('ytCancelAuth').disabled = Boolean(!state.session || locked());
     $('ytDisconnect').hidden = !connected; $('ytDisconnect').disabled = Boolean(disabled || data?.authorizing);
     $('ytConfiguration').hidden = Boolean(data?.configured && !mismatch);
+    if ($('ytManualKeyDetails') && (hasManualKey || (state.session && (!data?.configured || mismatch || Boolean(data?.error))))) {
+      $('ytManualKeyDetails').open = true;
+    }
     $('ytCallback').value = mismatch ? recommended : data?.redirectUri || recommended;
     $('ytCopyCallback').disabled = !state.session;
     $('ytCallbackHelp').textContent = mismatch ? 'Callback mismatch. Set YOUTUBE_REDIRECT_URI to ' + recommended + ' in Render and register the identical URL in Google Cloud.' : 'Register this exact URL as an authorized redirect URI for your Google Web application client.';
@@ -111,10 +114,10 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
       if (connected) {
         const subs = data?.channel?.subscriberCount;
         const subText = subs != null ? `${subs.toLocaleString()} subscribers · ` : '';
-        $('ytEligibilityBadge').textContent = data?.verificationUrl ? `${subText}Enable YouTube Live verification` : `${subText}0+ subscribers supported · PRISM-style 1-tap RTMPS`;
+        $('ytEligibilityBadge').textContent = data?.verificationUrl ? `${subText}Enable YouTube Live verification` : `${subText}No 50-sub limit · external RTMPS encoder ready`;
         $('ytEligibilityBadge').className = 'status-chip' + (data?.verificationUrl ? '' : ' ready');
       } else {
-        $('ytEligibilityBadge').textContent = 'Sign in with any channel · 0+ subscribers supported';
+        $('ytEligibilityBadge').textContent = 'No 50-subscriber limit · any verified YouTube channel (0+ subs)';
         $('ytEligibilityBadge').className = 'status-chip';
       }
     }
@@ -122,7 +125,7 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
       $('ytVerifyLink').hidden = !data?.verificationUrl;
       if (data?.verificationUrl) $('ytVerifyLink').href = data.verificationUrl;
     }
-    $('ytSetupHelp').textContent = !state.session ? 'Connect your cloud studio in Stream setup before linking YouTube.' : data?.configurationError || 'Sign in with Google to any YouTube channel (even under 50 subscribers). Tokens and ingestion keys stay in your private cloud studio.';
+    $('ytSetupHelp').textContent = !state.session ? 'Connect your cloud studio in Stream setup before linking YouTube.' : data?.configurationError || 'MK97 streams as an external RTMPS encoder (like PRISM/OBS) — 0 subscribers allowed on any verified YouTube channel. Sign in with Google or paste a channel Stream Key below.';
     $('ytAuthStatus').textContent = pending ? 'Finish Google sign-in in the opened tab, then return here. MK97 checks the secure result automatically.' : '';
     const isBroadcasting = Boolean(b && ['live', 'testing', 'liveStarting', 'testStarting'].includes(b.state));
     for (const name of ['ytTitle', 'ytDescription', 'ytPrivacy', 'ytStartMode', 'ytAudience']) $(name).disabled = Boolean(disabled || !connected || data?.authorizing || isBroadcasting);
@@ -165,10 +168,10 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
     let server = $('ytServerInput').value.trim();
     let key = $('ytKeyInput').value.trim();
     if (!key) return notice('Enter your YouTube stream key.', 'error');
-    if (server.startsWith('rtmp://a.rtmp.youtube.com')) {
-      server = server.replace(/^rtmp:\/\/a\.rtmp\.youtube\.com/, 'rtmps://a.rtmps.youtube.com');
-    } else if (server.startsWith('rtmp://')) {
-      server = server.replace(/^rtmp:\/\//, 'rtmps://');
+    if (/^rtmp:\/\//i.test(server)) {
+      server = server
+        .replace(/^rtmp:\/\/([a-z0-9-]+)\.rtmp\.youtube\.com/i, 'rtmps://$1.rtmps.youtube.com')
+        .replace(/^rtmp:\/\//i, 'rtmps://');
     }
     setBusy(true);
     if ($('ytKeyFeedback')) {

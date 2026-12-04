@@ -395,7 +395,8 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines{animation:none!
 .design-v19 .cool-mode-box{margin-top:12px;padding:12px;border:1px solid #1d647d;border-radius:9px;background:#021c2c}
 .design-v19 .cool-mode-box .check{margin:0 0 10px}
 .design-v19 .schedule-panel{margin-top:14px;padding-top:12px;border-top:1px solid #1c4c63}
-.design-v19 .schedule-actions{flex:0 0 auto;gap:6px}
+.design-v19 .schedule-panel .panel-title{flex-wrap:wrap;gap:8px;align-items:center}
+.design-v19 .schedule-actions{flex:0 0 auto;gap:6px;margin:0}
 .design-v19 .schedule-actions .small-btn,.design-v19 .schedule-panel .small-btn{min-height:34px;min-width:auto;padding:5px 10px;font-size:11px;flex:0 0 auto}
 .design-v19 .schedule-list{display:grid;gap:8px;margin-top:10px}
 .design-v19 .schedule-card{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:11px 12px;border:1px solid #26607e;border-radius:9px;background:#031e30cc;color:#f3faff;text-align:left;cursor:pointer}
@@ -414,11 +415,11 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines{animation:none!
 .design-v19 .telemetry-hud{padding:4px 8px;border-radius:6px;border:1px solid #2b657e;background:#031b2ad9;color:#a8e5ff;font-size:10px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
 .design-v19 .telemetry-hud.good{border-color:#1ca977;color:#9ef5d1}
 .design-v19 .telemetry-hud.warning{border-color:#d89c28;color:#ffe69b}
-.design-v19 .schedule-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
-.design-v19 .schedule-filters{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.design-v19 .schedule-toolbar{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin:8px 0 6px}
+.design-v19 .schedule-filters{display:flex;flex-wrap:wrap;gap:6px;margin:0}
 .design-v19 .schedule-filters button{min-height:30px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid #295c78;background:#042032;color:#b8d7e8}
 .design-v19 .schedule-filters button[aria-pressed="true"]{border-color:#00d4ff;background:#0a4e73;color:#fff}
-.design-v19 .schedule-search{flex:1;min-width:160px;min-height:34px;font-size:12px;margin:0}
+.design-v19 .schedule-search{width:100%;min-width:0;min-height:36px;font-size:12px;margin:0}
 .design-v19 .audio-meter-box{margin:10px 0 12px;padding:10px 12px;border:1px solid #21516a;border-radius:9px;background:#031a29}
 .design-v19 .audio-meter-box .panel-title{margin-bottom:6px}
 .design-v19 .audio-meter-track{height:10px;border-radius:999px;background:#09273a;overflow:hidden;border:1px solid #1e4b64}
@@ -431,3 +432,14 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines{animation:none!
 .design-v19 .stinger-wicket{border-color:#ff5470;color:#ffd0d8}
 .design-v19 .dim-telemetry{margin-top:8px;font-size:12px;color:#8cc8e6;letter-spacing:.3px}
 .design-v19 #copyScoreSummary{margin-top:8px}
+.design-v19 .studio:not(.camera-open) .zoom-tools{display:none}
+.design-v19 .studio-menu{background:#071625;border-color:#3a6480;z-index:65;box-shadow:0 22px 54px rgba(0,0,0,.9)}
+.design-v19 .drawer-feedback{display:flex;align-items:flex-start;gap:6px;margin-bottom:10px}
+.design-v19 .drawer-feedback .notice{flex:1;min-width:0;margin:0;padding:10px 12px}
+.design-v19 .drawer-feedback .dismiss-notice{flex:0 0 auto;margin:0;min-width:34px;min-height:34px;border:1px solid #355872;border-radius:8px;background:#0a2236;color:#d6ecfa;display:grid;place-items:center;font-size:18px;line-height:1}
+.design-v19 .notice.good{background:#0b3124f5;border-color:#26a979;color:#d5ffed}
+.design-v19 .notice.warning{background:#3b2b0af5;border-color:#d89c28;color:#fff1c4}
+.design-v19 .helper a,.design-v19 .panel a:not(.button-link){color:#63d8ff;text-decoration:underline}
+.design-v19 .secure-field #ytToggleKeyVisible{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:30px;padding:4px 9px;font-size:11px;border-radius:6px;border:1px solid #386480;background:#0d283d;color:#dff3ff;width:auto}
+.design-v19 #ytStreamKeyPanel .secure-field input{padding-right:64px}
+.design-v19 .drawer{overflow-x:hidden}

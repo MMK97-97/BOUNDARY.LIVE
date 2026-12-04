@@ -196,3 +196,16 @@ test('PRISM-style 1-tap autoStart, verification link, and channel switcher work 
   assert.equal(switchReq?.value?.channelId, 'ch_2');
   h.controller.destroy();
 });
+
+test('backup YouTube RTMP URLs upgrade to RTMPS and manual stream key panel opens automatically when OAuth is unconfigured', async () => {
+  const h = harness({ ...blank(), configured: false, configurationError: 'Add Google OAuth credentials.' });
+  assert.equal(h.element('ytManualKeyDetails').open, true);
+
+  h.element('ytServerInput').value = 'rtmp://b.rtmp.youtube.com/live2';
+  h.element('ytKeyInput').value = 'backup-channel-key-9999';
+  await h.element('ytKeyForm').emit('submit');
+  const destCall = h.calls.find(c => c.path === '/api/destination');
+  assert.equal(destCall.value.server, 'rtmps://b.rtmps.youtube.com/live2');
+  assert.equal(destCall.value.key, 'backup-channel-key-9999');
+  h.controller.destroy();
+});

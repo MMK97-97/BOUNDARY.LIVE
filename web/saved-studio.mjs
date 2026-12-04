@@ -99,10 +99,13 @@ export function installSavedStudio({ state, api, notice, updateControls, connect
   }
   async function discover() {
     try {
-      let response;
-      try {
-        response = await fetch(new URL('./api/public-config', document.baseURI), { cache:'no-store', credentials:'same-origin', redirect:'error', signal:AbortSignal.timeout(15000) });
-      } catch {}
+      let response = null;
+      const isStaticPagesHost = typeof location !== 'undefined' && /\.github\.io$/i.test(location.hostname || '');
+      if (!isStaticPagesHost) {
+        try {
+          response = await fetch(new URL('./api/public-config', document.baseURI), { cache:'no-store', credentials:'same-origin', redirect:'error', signal:AbortSignal.timeout(15000) });
+        } catch {}
+      }
       if (!response || !response.ok) {
         $('rememberDevice').checked = false;
         const remoteStudioUrl = await staticHost();

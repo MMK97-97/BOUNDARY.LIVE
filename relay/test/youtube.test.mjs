@@ -229,7 +229,7 @@ test('multi-channel 0-sub accounts switch channels cleanly, surface activation U
   const broadcastReq = JSON.parse(mock.log.find(x => x.url.includes('/liveBroadcasts?') && x.method === 'POST').body);
   assert.equal(broadcastReq.contentDetails.enableAutoStart, true);
   assert.equal(broadcastReq.contentDetails.enableAutoStop, true);
-  assert.equal(broadcastReq.contentDetails.enableEmbed, true);
+  assert.equal(broadcastReq.contentDetails.enableEmbed, false);
   assert.equal(broadcastReq.contentDetails.monitorStream.enableMonitorStream, false);
 
   mock.control.streamStatus = 'active';
@@ -237,4 +237,45 @@ test('multi-channel 0-sub accounts switch channels cleanly, surface activation U
   const liveStatus = await s.maybeAutoGoLive(owner);
   assert.equal(liveStatus.broadcast.state, 'live');
   await assert.rejects(s.selectChannel(owner, 'ch_main'), /End the current/);
+});
+
+test('0-subscriber channels fall back automatically on embed/autoStart restrictions and reuse existing streams on stream limit', async () => {
+  let streamPostAttempts = 0, broadcastPostAttempts = 0;
+  const mock = youtubeProvider();
+  const s = new YouTubeService({
+    env: testGoogleEnv,
+    now: () => now,
+    fetchFn: async (url, opts = {}) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith('/liveStreams') && opts.method === 'POST') {
+        streamPostAttempts++;
+        return new Response(JSON.stringify({ error: { errors: [{ reason: 'liveStreamLimitExceeded' }] } }), { status: 403 });
+      }
+      if (u.pathname.endsWith('/liveStreams') && (!opts.method || opts.method === 'GET') && u.searchParams.get('mine') === 'true') {
+        return new Response(JSON.stringify({
+          items: [{
+            id: 'stream_test',
+            cdn: { ingestionInfo: { rtmpsIngestionAddress: 'rtmps://a.rtmps.youtube.com/live2', streamName: 'reused-stream-key' } },
+            status: { streamStatus: 'ready' }
+          }]
+        }), { status: 200 });
+      }
+      if (u.pathname.endsWith('/liveBroadcasts') && opts.method === 'POST') {
+        broadcastPostAttempts++;
+        const payload = JSON.parse(opts.body);
+        if (payload.contentDetails?.enableAutoStart === true) {
+          return new Response(JSON.stringify({ error: { errors: [{ reason: 'autoStartNotAllowed' }] } }), { status: 403 });
+        }
+      }
+      return mock.fetchFn(url, opts);
+    }
+  });
+  const flow = s.start(owner, origin);
+  await s.complete(owner, origin, { state: flow.state, code: 'ok' });
+  const ready = await s.prepare(owner, { ...details, autoStart: true });
+  assert.equal(ready.broadcast.keyReady, true);
+  assert.equal(ready.autoStart, true);
+  assert.equal(streamPostAttempts, 1);
+  assert.equal(broadcastPostAttempts, 2);
+  assert.match(s.destination(owner).url, /reused-stream-key$/);
 });

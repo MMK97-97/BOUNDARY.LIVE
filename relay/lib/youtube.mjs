@@ -9,7 +9,7 @@ const text = (v, max = 100) => String(v ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').
 const hash = value => createHash('sha256').update(value).digest('base64url');
 const error = (message, status = 400, uncertain = false) => Object.assign(new Error(message), { status, uncertain });
 function verificationUrlFor(code, channelId) {
-  if (['liveStreamingNotEnabled', 'livePermissionBlocked'].includes(code)) {
+  if (['liveStreamingNotEnabled', 'livePermissionBlocked', 'insufficientLivePermissions'].includes(code)) {
     return channelId ? `https://studio.youtube.com/channel/${channelId}/livestreaming` : 'https://studio.youtube.com/channel/UC/livestreaming';
   }
   if (code === 'youtubeSignupRequired') return 'https://www.youtube.com/create_channel';
@@ -18,7 +18,9 @@ function verificationUrlFor(code, channelId) {
 const reasons = {
   liveStreamingNotEnabled: 'Enable live streaming for this YouTube channel first (0 subscribers allowed — only 1-time YouTube account verification + 24h activation is needed), then retry.',
   livePermissionBlocked: 'YouTube has blocked live streaming for this channel. Check its channel eligibility in YouTube Studio.',
-  insufficientLivePermissions: 'This Google account does not have the required live permissions for the channel.',
+  insufficientLivePermissions: 'Enable live streaming for this YouTube channel in YouTube Studio first (0 subscribers allowed — only 1-time verification is needed) or switch to another channel.',
+  embedNotAllowed: 'This channel does not allow live stream embedding yet. Retry setup — MK97 disables embedding automatically for 0-subscriber channels.',
+  liveStreamLimitExceeded: 'This YouTube channel reached its saved live stream limit. Remove old unused streams in YouTube Studio or paste a Stream Key below.',
   insufficientPermissions: 'Grant the requested YouTube management permission when connecting the account.',
   quotaExceeded: 'The Google project has exhausted its YouTube API quota. Check quota in Google Cloud and try later.',
   userRequestsExceedRateLimit: 'YouTube has rate limited this account. Wait before trying again.',
@@ -231,8 +233,21 @@ export class YouTubeService {
     try {
       if (!op.stream) {
         op.stage = 'stream'; op.uncertain = true; await this.persist(owner);
-        const stream = await this.request(c, 'liveStreams', { part: 'id,snippet,cdn,contentDetails,status' }, 'POST', {
-          snippet: { title: details.title }, cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' }, contentDetails: { isReusable: false } });
+        let stream;
+        try {
+          stream = await this.request(c, 'liveStreams', { part: 'id,snippet,cdn,contentDetails,status' }, 'POST', {
+            snippet: { title: details.title }, cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' }, contentDetails: { isReusable: false } });
+        } catch (streamErr) {
+          if (!streamErr.uncertain && ['liveStreamLimitExceeded', 'tooManyStreams'].includes(streamErr.code)) {
+            const existing = await this.request(c, 'liveStreams', { part: 'id,snippet,cdn,contentDetails,status', mine: 'true', maxResults: '10' });
+            this.checkCurrent(owner, c);
+            const reusable = (existing.items || []).find(s => id(s?.id) && destinationConfig({ YOUTUBE_SERVER: s.cdn?.ingestionInfo?.rtmpsIngestionAddress, YOUTUBE_KEY: s.cdn?.ingestionInfo?.streamName }).youtube.configured);
+            if (!reusable) throw streamErr;
+            stream = reusable;
+          } else {
+            throw streamErr;
+          }
+        }
         this.checkCurrent(owner, c); if (!id(stream.id)) throw error('YouTube returned an invalid stream ID.', 502, true);
         op.stream = stream; op.uncertain = false; await this.persist(owner);
       }
@@ -252,12 +267,29 @@ export class YouTubeService {
       }
       if (!op.broadcast) {
         op.stage = 'broadcast'; op.uncertain = true; await this.persist(owner);
-        const b = await this.request(c, 'liveBroadcasts', { part: 'id,snippet,status,contentDetails' }, 'POST', {
+        const broadcastBody = contentDetails => ({
           snippet: { title: details.title, description: details.description, scheduledStartTime: details.scheduledStartTime },
           status: { privacyStatus: details.privacy, selfDeclaredMadeForKids: details.madeForKids },
-          contentDetails: op.autoStart ? { enableAutoStart: true, enableAutoStop: true, enableDvr: true, enableEmbed: true, recordFromStart: true,
-            monitorStream: { enableMonitorStream: false, broadcastStreamDelayMs: 0 } } : { enableAutoStart: false, enableAutoStop: false, enableDvr: true, enableEmbed: false, recordFromStart: true,
-            monitorStream: { enableMonitorStream: true, broadcastStreamDelayMs: 0 } } });
+          contentDetails
+        });
+        // Keep enableEmbed: false by default so 0-subscriber / non-YPP channels never fail embed restrictions.
+        const primaryDetails = op.autoStart
+          ? { enableAutoStart: true, enableAutoStop: true, enableDvr: true, enableEmbed: false, recordFromStart: true, monitorStream: { enableMonitorStream: false, broadcastStreamDelayMs: 0 } }
+          : { enableAutoStart: false, enableAutoStop: false, enableDvr: true, enableEmbed: false, recordFromStart: true, monitorStream: { enableMonitorStream: true, broadcastStreamDelayMs: 0 } };
+        let b;
+        try {
+          b = await this.request(c, 'liveBroadcasts', { part: 'id,snippet,status,contentDetails' }, 'POST', broadcastBody(primaryDetails));
+        } catch (broadcastErr) {
+          const retryMinimal = !broadcastErr.uncertain && (
+            ['embedNotAllowed', 'invalidEmbedSetting', 'autoStartNotAllowed', 'invalidContentDetails', 'invalidMonitorStream', 'invalidBroadcastContentDetails'].includes(broadcastErr.code) ||
+            (op.autoStart && broadcastErr.code === 'badRequest')
+          );
+          if (!retryMinimal) throw broadcastErr;
+          b = await this.request(c, 'liveBroadcasts', { part: 'id,snippet,status,contentDetails' }, 'POST', broadcastBody({
+            enableAutoStart: false, enableAutoStop: false, enableDvr: true, enableEmbed: false, recordFromStart: true,
+            monitorStream: { enableMonitorStream: false, broadcastStreamDelayMs: 0 }
+          }));
+        }
         this.checkCurrent(owner, c); if (!id(b.id)) throw error('YouTube returned an invalid broadcast ID.', 502, true); op.broadcast = b; op.uncertain = false; await this.persist(owner);
       }
       op.stage = 'binding'; op.uncertain = true; await this.persist(owner);

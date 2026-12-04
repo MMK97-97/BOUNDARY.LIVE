@@ -43,7 +43,14 @@ state.coolMode = saved('coolMode') === '1';
 state.autoDim = saved('autoDim') === '1';
 if ($('coolModeToggle')) $('coolModeToggle').checked = state.coolMode;
 if ($('autoDimBattery')) $('autoDimBattery').checked = state.autoDim;
-function notice(message, type = 'info') { $('notice').textContent = message; $('notice').className = `notice ${type}`; $('notice').hidden = !message; $('dismissNotice').hidden = !message; }
+let noticeTimer = null;
+function notice(message, type = 'info') {
+  clearTimeout(noticeTimer); noticeTimer = null;
+  $('notice').textContent = message; $('notice').className = `notice ${type}`; $('notice').hidden = !message; $('dismissNotice').hidden = !message;
+  if (message && !['error', 'warning'].includes(type)) {
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; $('dismissNotice').hidden = true; }, 5500);
+  }
+}
 function updateTelemetryHud() {
   const parts = [];
   if (state.live) parts.push(`${state.uploadMbps.toFixed(1)} Mbps`);
