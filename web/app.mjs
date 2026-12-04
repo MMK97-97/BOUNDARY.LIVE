@@ -14,6 +14,7 @@ import { installSavedStudio } from './saved-studio.mjs';
 import { installStudioAccount } from './studio-account.mjs';
 import { calculateEquation } from './score-graphic.mjs';
 import { isMatchResultPublished } from './score-data.mjs';
+import { createBackgroundKeeper } from './background-stream.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -31,7 +32,7 @@ const state = { stream: null, camera: null, zoom: null, recorder: null, socket: 
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
+  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -42,10 +43,24 @@ state.overlayStyle = saved('overlayStyle') || 'gold';
 state.overlayTicker = saved('ticker') || '';
 state.coolMode = saved('coolMode') === '1';
 state.autoDim = saved('autoDim') === '1';
+state.backgroundStream = saved('backgroundStream') !== '0';
 state.autoEndOnResult = saved('autoEndOnResult') !== '0';
 if ($('coolModeToggle')) $('coolModeToggle').checked = state.coolMode;
 if ($('autoDimBattery')) $('autoDimBattery').checked = state.autoDim;
+if ($('backgroundStreamToggle')) $('backgroundStreamToggle').checked = state.backgroundStream;
 if ($('autoEndOnResult')) $('autoEndOnResult').checked = state.autoEndOnResult;
+const bgKeeper = createBackgroundKeeper({
+  videoEl: $('cameraVideo'),
+  onTick: () => runStreamHeartbeat(),
+  onPiPChange: active => { state.pipActive = Boolean(active); updateControls(); },
+  getMetadata: () => ({
+    title: state.score ? `${state.score.batting} ${state.score.runs}/${state.score.wickets} (${state.score.overs} ov)` : 'MK97 Cricket Live Broadcast',
+    artist: state.score ? `${state.score.batting} vs ${state.score.bowling} · MK97 Live` : 'MK97 Live Studio · On Air',
+    album: 'Live Broadcast Active',
+    artwork: [{ src: new URL('./assets/icon-192.png', location.href).href, sizes: '192x192', type: 'image/png' }]
+  })
+});
+bgKeeper.setEnabled(state.backgroundStream);
 let noticeTimer = null;
 function notice(message, type = 'info') {
   clearTimeout(noticeTimer); noticeTimer = null;
@@ -103,8 +118,18 @@ function updateControls() {
   $('micToggle').disabled = !state.stream?.getAudioTracks().length;
   $('previewToggle').disabled = !state.stream;
   $('dimScreen').disabled = !state.live;
+  const pipAvailable = Boolean(state.stream && bgKeeper.isPiPSupported());
+  if ($('pipButton')) {
+    $('pipButton').disabled = !state.stream;
+    $('pipButton').setAttribute('aria-pressed', String(state.pipActive));
+    $('pipButton').classList.toggle('active', state.pipActive);
+  }
+  if ($('openPipBtn')) {
+    $('openPipBtn').disabled = !state.stream;
+    $('openPipBtn').textContent = state.pipActive ? 'Close mini preview (PiP)' : (pipAvailable ? 'Float mini preview (PiP)' : 'Mini preview (PiP unavailable)');
+  }
   for (const id of DESTS) $('dest-' + id).disabled = locked || !state.info?.destinations.find(d => d.id === id)?.configured;
-  $('startHint').textContent = state.live ? 'Camera upload active. Confirm Go Live in each platform’s control room. Keep this page in the foreground.'
+  $('startHint').textContent = state.live ? 'Camera upload active. Background keep-alive is on — tap Mini PiP on phones before switching apps.'
     : state.stopping ? 'Finishing the current stream…' : state.starting ? 'Connecting and preparing the encoder…' : issue() || 'Ready. Check your platform previews after starting.';
   $('streamState').replaceChildren();
   const dot = document.createElement('i'); $('streamState').append(dot, document.createTextNode(state.live ? ' SENDING' : state.starting ? ' CONNECTING' : state.stopping ? ' STOPPING' : ' STANDBY'));
@@ -221,6 +246,9 @@ $('clearLocalData')?.addEventListener('click', async () => {
   wipeBrowserStorage(true);
   state.autoEndOnResult = true;
   if ($('autoEndOnResult')) $('autoEndOnResult').checked = true;
+  state.backgroundStream = true;
+  if ($('backgroundStreamToggle')) $('backgroundStreamToggle').checked = true;
+  bgKeeper.setEnabled(true);
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -298,6 +326,7 @@ function renderScore(result) {
   $('dimScore').textContent = eq.isScheduled ? `${s.batting} vs ${s.bowling} · Scheduled` : `${s.batting} ${s.runs}/${s.wickets} (${s.overs})${delayed ? ' · delayed' : ''}`;
   ui?.score(s);
   health('score', delayed ? 'Score delayed' : eq.isScheduled ? 'Match scheduled · auto-live' : s.status === 'complete' ? 'Match complete' : 'Score connected', delayed ? 'warning' : 'good');
+  if (state.live) bgKeeper.updateMediaSession();
   if (state.live && !state.stopping && !state.relayAutoEndSupported && !state.startedMatchComplete && !state.autoEndCancelled && !state.clientAutoEndTimer && Boolean($('autoEndOnResult')?.checked ?? true) && isMatchResultPublished(s)) {
     const resultText = s.result;
     const delayMs = 20000;
@@ -759,9 +788,24 @@ function showAutoEndCountdown(resultText, delayMs) {
   renderTick();
   state.autoEndCountdownTimer = setInterval(renderTick, 500);
 }
+function runStreamHeartbeat() {
+  const ws = state.socket;
+  if (!state.live || !ws || ws.readyState !== WebSocket.OPEN) return;
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  const recentlyResumed = Date.now() - state.resumedAt < 15000;
+  const timeoutMs = hidden || recentlyResumed ? 65000 : 32000;
+  if (Date.now() - state.lastServerMessage > timeoutMs) {
+    return abortStream('Relay stopped responding. Check your network and start a new session.');
+  }
+  if (state.stream?.getVideoTracks()[0]?.readyState !== 'live') {
+    return abortStream('Camera capture stopped. Reopen the camera.');
+  }
+  ws.send(JSON.stringify({ type: 'ping', at: Date.now() }));
+}
 function cleanupStream() {
   clearAutoEnd();
-  state.startedMatchComplete = false; state.relayAutoEndSupported = false; state.autoEndCancelled = false; state.autoEndStoppedResult = '';
+  bgKeeper.stop({ closePiP: true });
+  state.startedMatchComplete = false; state.relayAutoEndSupported = false; state.autoEndCancelled = false; state.autoEndStoppedResult = ''; state.resumedAt = 0;
   ui?.graphic(null); state.graphics = { cards: null, current: null }; ui?.graphics(state.graphics);
   clearInterval(state.heartbeat); state.heartbeat = null; clearTimeout(autoDimTimer); autoDimTimer = null;
   if (state.recorder) {
@@ -834,6 +878,8 @@ async function startStream() {
   }
   // Release WebAudio analyser before MediaRecorder claims the audio track.
   stopAudioMeter();
+  // Prime silent keep-alive audio inside the user click gesture so autoplay policy allows background survival.
+  bgKeeper.primeAudio();
   const capture = { ...state.camera };
   state.programCanvas = programSize(capture);
   state.startedMatchComplete = isMatchResultPublished(state.score);
@@ -883,13 +929,7 @@ async function startStream() {
         if (ready) return; ready = true; clearTimeout(readyTimer);
         try { recorder.start(1000); } catch (e) { return abortStream(`This browser could not start live encoding${e?.message ? ' (' + e.message + ')' : ''}. Reopen the camera and try again.`); }
         state.startedAt = Date.now(); state.uploaded = 0; state.lastBytes = 0; state.lastStat = Date.now(); state.live = true; state.starting = false;
-        wakeLock(); updateControls(); resetAutoDimTimer(); ui?.closeDrawer(); notice('Camera upload started. Confirm Go Live in your platform’s preview.', 'success');
-        state.heartbeat = setInterval(() => {
-          if (state.socket !== ws || ws.readyState !== WebSocket.OPEN) return;
-          if (Date.now() - state.lastServerMessage > 32000) return abortStream('Relay stopped responding. Check your network and start a new session.');
-          if (state.stream?.getVideoTracks()[0]?.readyState !== 'live') return abortStream('Camera capture stopped. Reopen the camera.');
-          ws.send(JSON.stringify({ type: 'ping', at: Date.now() }));
-        }, 4000);
+        wakeLock(true); bgKeeper.start({ intervalMs: 4000 }); updateControls(); resetAutoDimTimer(); ui?.closeDrawer(); notice('Camera upload started. Background keep-alive is active — confirm Go Live in your platform’s preview.', 'success');
       } else if (message.type === 'error') abortStream(message.message);
       else if (message.type === 'warning') notice(message.message);
       else if (message.type === 'graphic') ui?.graphic(message.graphic);
@@ -1018,6 +1058,28 @@ $('autoDimBattery')?.addEventListener('change', () => {
   save('autoDim', state.autoDim ? '1' : '0');
   resetAutoDimTimer();
 });
+$('backgroundStreamToggle')?.addEventListener('change', () => {
+  state.backgroundStream = Boolean($('backgroundStreamToggle').checked);
+  save('backgroundStream', state.backgroundStream ? '1' : '0');
+  bgKeeper.setEnabled(state.backgroundStream);
+  updateControls();
+});
+async function togglePiP() {
+  if (!state.stream) return notice('Open the camera first to float the mini preview.', 'info');
+  if (!bgKeeper.isPiPSupported()) {
+    return notice('Picture-in-Picture is unavailable in this browser. Desktop browsers keep streaming when minimized; on phones use Battery screen.', 'info');
+  }
+  if (bgKeeper.isPiPActive()) {
+    await bgKeeper.exitPiP();
+    return;
+  }
+  if (state.previewOff) togglePreview(false);
+  const ok = await bgKeeper.enterPiP();
+  if (ok) notice('Mini preview active — you can minimize MK97 or switch apps while streaming continues.', 'success');
+  else notice('Could not float mini preview. Ensure the camera preview is playing and try again.', 'warning');
+}
+$('pipButton')?.addEventListener('click', togglePiP);
+$('openPipBtn')?.addEventListener('click', togglePiP);
 $('exitBattery').addEventListener('click', exitBattery);
 $('batteryScreen').addEventListener('click', e => { if (e.target.id === 'batteryScreen') exitBattery(); });
 $('batteryScreen').addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); $('exitBattery').focus(); } if (e.key === 'Escape') exitBattery(); });
@@ -1029,12 +1091,39 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => {
   feed.visibilityChanged();
   syncAudioMeterState();
-  if (document.visibilityState === 'visible') { if (state.live) wakeLock(); }
-  else if (state.live) notice('Keep this page visible. Mobile browsers can pause the camera when you switch apps or lock the phone.');
+  if (document.visibilityState === 'visible') {
+    if (state.live) {
+      state.resumedAt = Date.now();
+      wakeLock(true);
+      bgKeeper.resumeMedia();
+      if (!state.previewOff && state.stream && $('cameraVideo').paused) {
+        $('cameraVideo').play().catch(() => {});
+      }
+      if (state.recorder?.state === 'recording') {
+        try { state.recorder.requestData(); } catch {}
+      }
+      if (state.socket?.readyState === WebSocket.OPEN) {
+        try { state.socket.send(JSON.stringify({ type: 'ping', at: Date.now() })); } catch {}
+      }
+    }
+  } else if (state.live) {
+    bgKeeper.resumeMedia();
+    if (state.backgroundStream && !bgKeeper.isPiPActive() && bgKeeper.isPiPSupported()) {
+      bgKeeper.enterPiP().catch(() => {});
+    }
+  }
 });
 window.addEventListener('offline', () => { if (state.live || state.starting) abortStream('Internet connection lost. Reconnect and start a new stream.'); });
 window.addEventListener('beforeunload', event => { if (state.live || state.starting || state.stopping) { event.preventDefault(); event.returnValue = ''; } });
-window.addEventListener('pagehide', event => { if (event.persisted) feed.pause(); else feed.stop(); if (state.live || state.starting) cleanupStream(); if (!state.live && !state.starting) closeCamera(); });
+window.addEventListener('pagehide', event => {
+  if (event.persisted) {
+    if (!state.live && !state.starting) { feed.pause(); closeCamera(); }
+    return;
+  }
+  feed.stop();
+  if (state.live || state.starting) cleanupStream();
+  if (!state.live && !state.starting) closeCamera();
+});
 window.addEventListener('pageshow', event => { if (event.persisted && feed.ids) feed.visibilityChanged(); });
 function toggleGuide(show) { $('guide').hidden = !show; $('guideToggle').setAttribute('aria-expanded', String(show)); if (show) $('guide').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 $('guideToggle').addEventListener('click', () => toggleGuide($('guide').hidden)); $('closeGuide').addEventListener('click', () => toggleGuide(false));

@@ -551,6 +551,7 @@ body.design-v19{
 .design-v19 .top-actions{grid-column:4;grid-row:1;gap:8px;margin:0}
 .design-v19 .top-actions>.icon-button{border:1px solid var(--border-subtle);background:rgba(11,23,38,.86);border-radius:11px;width:40px;height:40px;min-width:40px;min-height:40px;padding:9px}
 .design-v19 .top-actions>.icon-button:hover{border-color:var(--border-accent);background:rgba(18,38,60,.95)}
+.design-v19 .top-actions>#pipButton.active{border-color:var(--cyan);background:rgba(14,116,186,.35);color:#fff;box-shadow:0 0 14px rgba(56,189,248,.3)}
 .design-v19 .stage-header>.screen-steps{grid-column:2/-1;grid-row:2;justify-self:start;margin:0;width:360px;max-width:100%}
 
 .design-v19 .viewfinder{
@@ -742,7 +743,7 @@ body.at-auth>.notice,body.at-auth>.dismiss-notice{top:max(12px,env(safe-area-ins
 
 @media(orientation:portrait){
   .design-v19 .studio{grid-template-columns:minmax(0,1fr);grid-template-rows:106px minmax(0,1fr) 70px 86px;gap:8px;padding:10px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
-  .design-v19 .stage-header{grid-template-columns:34px minmax(0,1fr) 106px;grid-template-rows:60px 34px;gap:5px 8px;align-items:center}
+  .design-v19 .stage-header{grid-template-columns:34px minmax(0,1fr) auto;grid-template-rows:60px 34px;gap:5px 8px;align-items:center}
   .design-v19 .stage-header>.icon-button{width:34px;height:34px;min-width:34px;min-height:34px;padding:6px;grid-column:1}
   .design-v19 .stage-header .match-heading{grid-column:2;align-self:center}
   .design-v19 .studio-caption{font-size:7.5px;letter-spacing:.16em;margin-bottom:3px}

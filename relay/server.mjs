@@ -73,6 +73,8 @@ const scores = new ScoreService({ template: process.env.SCORE_URL_TEMPLATE, head
 let active = null;
 const parsedAutoEndGrace = Number(process.env.MATCH_END_GRACE_MS);
 const AUTO_END_DELAY_MS = process.env.MATCH_END_GRACE_MS !== undefined && Number.isFinite(parsedAutoEndGrace) ? Math.max(0, Math.min(120000, parsedAutoEndGrace)) : 20000;
+const parsedIdleTimeout = Number(process.env.CAMERA_IDLE_TIMEOUT_MS);
+const CAMERA_IDLE_TIMEOUT_MS = process.env.CAMERA_IDLE_TIMEOUT_MS !== undefined && Number.isFinite(parsedIdleTimeout) ? Math.max(15000, Math.min(180000, parsedIdleTimeout)) : 60000;
 const scoreStream = new ScoreStream({ snapshot: () => scores.snapshot(), validSession: (id, origin) => {
   const session = sessions.get(id, origin); return Boolean(session && (!session.deviceId || devices?.valid(session.deviceId)));
 } });
@@ -495,7 +497,7 @@ function run(ws, message, identity) {
   if (message.overlay !== false && !scores.snapshot().score) throw new Error('Connect a valid score feed, or turn off the score overlay before streaming.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boundary-live-'));
   const initialScore = selected && selected.clubId === scores.ids?.clubId && selected.matchId === scores.ids?.matchId ? scores.snapshot().score : null;
-  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, ready: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), pausedSince: 0, started: Date.now(), frames: 0, timer: null, autoEndOnResult: Boolean(selected) && message.automation?.autoEndOnResult !== false, startedMatchComplete: isMatchResultPublished(initialScore), autoEndTriggered: false, autoEndTimer: null, autoEndCancelled: false, stopReason: null, stopResult: '' };
+  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, ready: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), idleWarned: false, pausedSince: 0, started: Date.now(), frames: 0, timer: null, autoEndOnResult: Boolean(selected) && message.automation?.autoEndOnResult !== false, startedMatchComplete: isMatchResultPublished(initialScore), autoEndTriggered: false, autoEndTimer: null, autoEndCancelled: false, stopReason: null, stopResult: '' };
   active = session;
   if (!updateOverlay()) {
     active = null; fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
@@ -574,7 +576,9 @@ function run(ws, message, identity) {
   });
   session.timer = setInterval(() => {
     if (ws.paused && session.pausedSince && Date.now() - session.pausedSince > 30000) { send(ws, { type: 'error', message: 'Cloud encoder fell behind the camera upload. Try 480p or 720p Cool Mode and restart.' }); finish(session, false); return; }
-    if (!ws.paused && Date.now() - session.lastInput > 25000) { send(ws, { type: 'error', message: 'No camera data for 25 seconds. Keep the page in the foreground and the phone unlocked.' }); finish(session, false); return; }
+    const idleMs = Date.now() - session.lastInput;
+    if (!ws.paused && idleMs > CAMERA_IDLE_TIMEOUT_MS) { send(ws, { type: 'error', message: `No camera data for ${Math.round(CAMERA_IDLE_TIMEOUT_MS / 1000)} seconds. Keep Mini Preview (PiP) active or return to MK97 to resume.` }); finish(session, false); return; }
+    if (!ws.paused && !session.idleWarned && idleMs > 15000) { session.idleWarned = true; send(ws, { type: 'warning', message: 'Camera upload paused while minimized — waiting for video frames to resume…' }); }
     if (!sessions.sessions.has(session.sessionId) || session.deviceId && !devices?.valid(session.deviceId) || Date.now() - session.started > 8 * 3600_000) { send(ws, { type: 'error', message: 'Session expired. Reconnect the relay.' }); finish(session, false); return; }
     send(ws, { type: 'stats', bytes: session.bytes, frames: session.frames, elapsed: Math.floor((Date.now() - session.started) / 1000), graphics: session.program?.snapshot() });
   }, 2000);
@@ -628,6 +632,7 @@ wss.on('connection', (ws, req) => {
         session.windowBytes += data.length;
         if (session.windowBytes > 48 * 1024 * 1024) throw new Error('Camera upload exceeded the allowed data rate.');
         session.lastInput = Date.now(); session.bytes += data.length;
+        if (session.idleWarned) { session.idleWarned = false; send(ws, { type: 'warning', message: 'Camera upload resumed.' }); }
         session.program?.startFrames();
         if (!session.main.stdin.destroyed && !session.main.stdin.write(data)) {
           if (!ws.paused) {
