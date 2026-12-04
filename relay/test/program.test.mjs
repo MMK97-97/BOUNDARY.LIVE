@@ -102,3 +102,26 @@ test('liveProgramArgs supports cloud superfast/ultrafast presets, low graphicFps
   const ultra = liveProgramArgs({ preset: 'ultrafast' });
   assert.equal(ultra.includes('-profile:v'), false);
 });
+
+test('cloud low-CPU profile (superfast, 1 thread, 24fps, 2fps graphics overlay) encodes valid FLV with burned score', { skip: !ready, timeout: 25000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mk97-cloud-profile-')); let p;
+  try {
+    const input = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=0x19523b:s=1280x720:r=24',
+      '-f', 'lavfi', '-i', 'sine=sample_rate=44100', '-t', '2', '-c:v', 'libx264', '-threads', '2', '-preset', 'ultrafast',
+      '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1'], { timeout: 10000, maxBuffer: 8_000_000 });
+    assert.equal(input.status, 0, input.stderr.toString());
+    const score = { clubId: '300', matchId: '1004', innings: '1', batting: 'ALL', bowling: 'YOR', runs: '88', wickets: '2', overs: '11.4', status: 'live', fetchedAt: Date.now(), batters: [] };
+    p = new LiveProgram({ binary: 'ffmpeg', font, dir, mimeType: 'video/mp4', options: automationOptions(), bitrateKbps: 1800, audioBitrateKbps: 96, width: 1280, height: 720, preset: 'superfast', fps: 24, graphicFps: 2, threads: 1, filterThreads: 1, score, overlay: true, realtime: false });
+    const output = [], failures = [];
+    p.encoder.stdout.on('data', b => output.push(b)); p.on('failure', m => failures.push(m));
+    const done = new Promise(resolve => p.encoder.once('close', resolve)); p.startFrames(); p.encoder.stdin.end(input.stdout);
+    const timer = setTimeout(() => p.stop(false), 18000); const code = await done; clearTimeout(timer);
+    assert.equal(code, 0); assert.deepEqual(failures, []);
+    const file = path.join(dir, 'cloud.flv'); fs.writeFileSync(file, Buffer.concat(output));
+    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', file], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(probe.status, 0, probe.stderr);
+    const streams = JSON.parse(probe.stdout).streams;
+    assert.equal(streams[0].width, 1280); assert.equal(streams[0].height, 720); assert.equal(streams[0].r_frame_rate, '24/1');
+    assert.ok(streams.some(s => s.codec_name === 'aac'));
+  } finally { p?.stop(false); fs.rmSync(dir, { recursive: true, force: true }); }
+});
