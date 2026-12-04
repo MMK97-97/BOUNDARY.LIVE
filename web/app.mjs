@@ -1,6 +1,6 @@
 import { installInterface } from './interface.mjs';
 import { openNativeCamera, captureProfile, programSize } from './capture.mjs';
-import { PROFILES, effectiveBitrate, captureReady, parseMatch, relayOrigin, chooseMime, clampZoom, duration, preflight } from './core.mjs';
+import { PROFILES, effectiveBitrate, captureReady, parseMatch, relayOrigin, chooseMime, supportedMimes, clampZoom, duration, preflight } from './core.mjs';
 import { installStudio } from './studio.mjs';
 import { installYouTube } from './youtube.mjs';
 import { createFeed, fetchPublicSchedule } from './feed.mjs';
@@ -107,7 +107,6 @@ function updateControls() {
   const dot = document.createElement('i'); $('streamState').append(dot, document.createTextNode(state.live ? ' SENDING' : state.starting ? ' CONNECTING' : state.stopping ? ' STOPPING' : ' STANDBY'));
   $('streamState').classList.toggle('sending', state.live);
   $('broadcastLabel').textContent = state.live ? 'CAMERA UPLOAD ACTIVE' : 'READY WHEN YOU ARE';
-  syncAudioMeterState();
   ui?.update();
   youtubeUI?.update();
   homeUI?.update();
@@ -489,21 +488,43 @@ async function openCamera(deviceId = '') {
   try {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Camera access needs HTTPS. Open your hosted MK97 app in a current browser.');
     chooseMime(window.MediaRecorder);
-    state.stream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, matchMedia('(orientation: portrait)').matches, { frameRate: state.coolMode ? 24 : 30 });
-    state.camera = state.stream.getVideoTracks()[0].getSettings();
-    const track = state.stream.getVideoTracks()[0];
-    track.addEventListener('ended', () => { if (state.live || state.starting) abortStream('Camera was disconnected. Reopen it and start a new stream.'); closeCamera(); });
-    ui?.resetMonitor(); $('cameraVideo').removeAttribute('src'); $('cameraVideo').srcObject = state.stream; $('cameraVideo').hidden = false; await $('cameraVideo').play();
+    let openedStream;
+    let fellBackAuto = false;
+    try {
+      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, matchMedia('(orientation: portrait)').matches, { frameRate: state.coolMode ? 24 : 30 });
+    } catch (err) {
+      if (err?.name === 'OverconstrainedError' && state.captureResolution !== 'auto') {
+        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, matchMedia('(orientation: portrait)').matches, { frameRate: state.coolMode ? 24 : 30 });
+        const actual = captureProfile(openedStream.getVideoTracks()[0]?.getSettings());
+        state.captureResolution = actual || 'auto';
+        fellBackAuto = true;
+      } else {
+        throw err;
+      }
+    }
+    state.stream = openedStream;
+    const track = openedStream.getVideoTracks()[0];
+    state.camera = track.getSettings();
+    track.addEventListener('ended', () => {
+      if (state.stream !== openedStream) return;
+      if (state.live || state.starting) abortStream('Camera was disconnected by the browser or device. Reopen it and start a new stream.');
+      else notice('Camera was closed by the browser or another app. Tap Open camera to resume.', 'warning');
+      closeCamera();
+    });
+    ui?.resetMonitor(); $('cameraVideo').removeAttribute('src'); $('cameraVideo').srcObject = openedStream; $('cameraVideo').hidden = false;
+    await $('cameraVideo').play().catch(() => {});
     state.previewOff = false; $('previewHidden').hidden = true; $('previewToggle').setAttribute('aria-pressed', 'false');
     $('previewToggle').textContent = '◐ Hide preview'; $('cameraPlaceholder').hidden = true;
-    for (const audio of state.stream.getAudioTracks()) audio.enabled = !state.micMuted;
+    for (const audio of openedStream.getAudioTracks()) audio.enabled = !state.micMuted;
     const caps = track.getCapabilities?.() || {};
     state.torchSupported = Boolean(caps.torch); state.torchOn = false;
-    startAudioMeter(state.stream);
     $('cameraSpec').textContent = `${state.camera.width} × ${state.camera.height} · ${Math.round(state.camera.frameRate || (state.coolMode ? 24 : 30))} fps${state.coolMode ? ' · Cool' : ''}`;
     health('video', `${captureProfile(state.camera)}p camera ready`, 'good'); setupZoom(track);
+    wakeLock(true);
     await listCameras().catch(() => {});
-    notice('Camera ready. Use a tripod behind the bowler’s arm and keep the full pitch in frame.', 'success');
+    notice(fellBackAuto
+      ? `Camera opened at ${captureProfile(state.camera) || 'auto'}p (best resolution supported by this lens).`
+      : 'Camera ready. Use a tripod behind the bowler’s arm and keep the full pitch in frame.', 'success');
   } catch (error) {
     closeCamera(false);
     const messages = { NotAllowedError: 'Camera or microphone permission was denied. Allow both in your browser settings, then try again.',
@@ -516,6 +537,7 @@ function closeCamera(update = true) {
   if (state.live || state.starting) return;
   if (state.stream) for (const track of state.stream.getTracks()) track.stop();
   stopAudioMeter();
+  if (!state.live && state.wake) { state.wake.release().catch(() => {}); state.wake = null; }
   state.stream = null; state.camera = null; state.zoom = null; state.torchSupported = false; state.torchOn = false;
   ui?.resetMonitor();
   $('cameraVideo').srcObject = null; $('cameraVideo').hidden = true; $('cameraPlaceholder').hidden = false; $('previewHidden').hidden = true;
@@ -619,18 +641,19 @@ function syncAudioMeterState() {
 }
 function startAudioMeter(stream) {
   stopAudioMeter();
-  if (!stream?.getAudioTracks?.().length) return;
+  if (!stream?.getAudioTracks?.().length || state.live || state.starting) return;
   const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   if (!Ctx) return;
   try {
     audioCtx = new Ctx();
     audioAnalyser = audioCtx.createAnalyser();
     audioAnalyser.fftSize = 256;
-    audioSource = audioCtx.createMediaStreamSource(stream);
+    const audioOnly = new MediaStream([stream.getAudioTracks()[0]]);
+    audioSource = audioCtx.createMediaStreamSource(audioOnly);
     audioSource.connect(audioAnalyser);
     audioBuf = new Uint8Array(audioAnalyser.frequencyBinCount);
     audioTimer = setInterval(() => {
-      if (!audioAnalyser || state.micMuted || document.hidden || (state.coolMode && state.previewOff)) return;
+      if (!audioAnalyser || state.micMuted || document.hidden || state.live || (state.coolMode && state.previewOff)) return;
       audioAnalyser.getByteTimeDomainData(audioBuf);
       let peak = 0;
       for (let i = 0; i < audioBuf.length; i++) {
@@ -659,15 +682,18 @@ function togglePreview(off) {
 $('previewToggle').addEventListener('click', () => togglePreview(!state.previewOff)); $('showPreview').addEventListener('click', () => togglePreview(false));
 for (const id of DESTS) $('dest-' + id).addEventListener('change', updateControls);
 $('qualitySelect').addEventListener('change', updateControls);
-async function wakeLock() {
+async function wakeLock(silent = false) {
   if (!navigator.wakeLock || document.visibilityState !== 'visible') return;
   try { if (!state.wake) { state.wake = await navigator.wakeLock.request('screen'); state.wake.addEventListener('release', () => { state.wake = null; }); } }
-  catch { notice('Screen wake lock is unavailable. Keep the phone unlocked and this page visible.'); }
+  catch { if (!silent) notice('Screen wake lock is unavailable. Keep the phone unlocked and this page visible.'); }
 }
 function cleanupStream() {
   ui?.graphic(null); state.graphics = { cards: null, current: null }; ui?.graphics(state.graphics);
   clearInterval(state.heartbeat); state.heartbeat = null; clearTimeout(autoDimTimer); autoDimTimer = null;
-  if (state.recorder && state.recorder.state !== 'inactive') { state.recorder.ondataavailable = null; try { state.recorder.stop(); } catch {} }
+  if (state.recorder) {
+    state.recorder.ondataavailable = null; state.recorder.onerror = null; state.recorder.onstop = null;
+    if (state.recorder.state !== 'inactive') { try { state.recorder.stop(); } catch {} }
+  }
   state.recorder = null; state.live = false; state.starting = false; state.stopping = false;
   if (state.socket) { const ws = state.socket; state.socket = null; if (ws.readyState < WebSocket.CLOSING) ws.close(1000, 'Camera upload ended'); }
   if (state.wake) { state.wake.release().catch(() => {}); state.wake = null; }
@@ -675,30 +701,84 @@ function cleanupStream() {
   exitBattery(); $('stopConfirm').hidden = true; health('upload', 'Upload idle'); updateControls();
 }
 function abortStream(message) { cleanupStream(); notice(message, 'error'); }
+function createLiveRecorder(stream, bitrate, coolMode) {
+  const mimes = supportedMimes(window.MediaRecorder);
+  const audioBits = coolMode ? 64_000 : 128_000;
+  let lastErr = null;
+  for (const mimeType of mimes) {
+    for (const opts of [
+      { mimeType, videoBitsPerSecond: bitrate, audioBitsPerSecond: audioBits },
+      { mimeType, videoBitsPerSecond: bitrate },
+      { mimeType }
+    ]) {
+      try {
+        const recorder = new MediaRecorder(stream, opts);
+        return { recorder, mimeType: recorder.mimeType || mimeType };
+      } catch (e) { lastErr = e; }
+    }
+  }
+  throw lastErr || new Error('This browser could not initialize live video encoding.');
+}
 async function startStream() {
-  if (state.stream) state.camera = state.stream.getVideoTracks()[0]?.getSettings();
-  const problem = issue(); if (problem) { ui?.panel('settings'); $('startHint').textContent = problem; return; }
   if (state.starting || state.live || state.stopping || state.destinationBusy || state.youtubeBusy) return;
+  // Refresh real track settings and adapt resolution if sensor reported a valid lower profile.
+  const liveTrack = state.stream?.getVideoTracks?.()[0];
+  if (liveTrack && liveTrack.readyState === 'live') {
+    state.camera = liveTrack.getSettings();
+    if (state.captureResolution !== 'auto' && !captureReady(state.camera, state.captureResolution)) {
+      const actualProfile = captureProfile(state.camera);
+      if (actualProfile) state.captureResolution = actualProfile;
+    }
+  } else if (state.stream) {
+    closeCamera(true);
+  }
+  // Auto-select a configured destination (preferring YouTube) if none is checked yet.
+  if (state.session && !currentDestinations().length && state.info?.destinations?.length) {
+    const readyDest = state.info.destinations.find(d => d.id === 'youtube' && d.configured) || state.info.destinations.find(d => d.configured);
+    if (readyDest) {
+      $('dest-' + readyDest.id).checked = true;
+      updateControls();
+    }
+  }
+  // Auto-sync a directly loaded match to the relay before preflight blocks start.
+  if (state.session && $('overlayToggle').checked && state.score && state.scoreTransport !== 'relay') {
+    try {
+      notice('Syncing match to cloud studio before starting stream…', 'info');
+      await feed.changeSource();
+    } catch {}
+  }
+  const problem = issue();
+  if (problem) {
+    $('startHint').textContent = problem;
+    notice(problem, 'error');
+    if (!state.session || !state.info?.encoder?.ready) ui?.panel('settings');
+    else if (!state.stream || !state.camera) { await openCamera(); }
+    else if (!currentDestinations().length) ui?.panel('quality', 'destinationPanel');
+    else if ($('overlayToggle').checked && !state.score) ui?.panel('match');
+    else ui?.panel('settings');
+    return;
+  }
+  // Release WebAudio analyser before MediaRecorder claims the audio track.
+  stopAudioMeter();
   const capture = { ...state.camera };
   state.programCanvas = programSize(capture);
   state.starting = true; state.closedByUser = false; updateControls();
+  notice('Connecting to cloud studio and starting live encoder…', 'info');
   let ws;
   try {
-    const mimeType = chooseMime(window.MediaRecorder);
-    // Construct before claiming a relay session; unsupported codec options fail early.
     const nativeProfile = captureProfile(capture);
     const bitrate = effectiveBitrate($('qualitySelect').value, nativeProfile, Boolean(state.coolMode));
-    const recorder = new MediaRecorder(state.stream, { mimeType, videoBitsPerSecond: bitrate, audioBitsPerSecond: state.coolMode ? 64_000 : 128_000 });
+    const { recorder, mimeType } = createLiveRecorder(state.stream, bitrate, Boolean(state.coolMode));
     state.recorder = recorder;
-    const { ticket } = await api('/api/ticket', { method: 'POST', body: '{}' });
+    const { ticket } = await api('/api/ticket', { method: 'POST', body: '{}', timeoutMs: 30000 });
     if (!state.starting) return;
     const address = new URL('/ingest', state.relay); address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
     ws = new WebSocket(address); state.socket = ws; ws.binaryType = 'arraybuffer';
     let ready = false;
-    const readyTimer = setTimeout(() => { if (state.socket === ws && !ready) abortStream('Relay did not become ready within 12 seconds. Check its connection and try again.'); }, 12000);
+    const readyTimer = setTimeout(() => { if (state.socket === ws && !ready) abortStream('Relay did not become ready within 25 seconds. Check your cloud studio status and try again.'); }, 25000);
     ws.onopen = () => {
       if (state.socket !== ws) return;
-      ws.send(JSON.stringify({ type: 'start', ticket, destinations: currentDestinations(), mimeType: recorder.mimeType,
+      ws.send(JSON.stringify({ type: 'start', ticket, destinations: currentDestinations(), mimeType: recorder.mimeType || mimeType,
         width: capture.width, height: capture.height, resolution: state.captureResolution, coolMode: Boolean(state.coolMode), framing: state.framing || 'fit', overlay: $('overlayToggle').checked, overlayStyle: state.overlayStyle || 'gold', ticker: state.overlayTicker || '',
         match: state.score ? { clubId: state.score.clubId, matchId: state.score.matchId } : null,
         automation: { milestones: $('autoMilestones').checked, cards: $('autoCards').checked, stingers: Boolean($('autoStingers')?.checked ?? true) } }));
@@ -709,7 +789,7 @@ async function startStream() {
       if (ws.bufferedAmount + event.data.size > 12 * 1024 * 1024) return abortStream('Upload cannot keep up with the selected quality. Improve your connection or choose Balanced, then restart.');
       ws.send(event.data); state.uploaded += event.data.size;
     };
-    recorder.onerror = () => abortStream('Camera encoding failed. Reopen the camera or try another current browser.');
+    recorder.onerror = e => abortStream(`Camera encoding failed${e?.error?.message ? ': ' + e.error.message : ''}. Reopen the camera or try another browser.`);
     recorder.onstop = () => {
       if (state.stopping && state.socket === ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop' }));
       else if (state.live && state.socket === ws) abortStream('Camera encoding ended unexpectedly. Reopen the camera and start again.');
@@ -721,12 +801,12 @@ async function startStream() {
       if (message.type === 'ready') {
         state.programEnabled = message.program;
         if (ready) return; ready = true; clearTimeout(readyTimer);
-        try { recorder.start(state.coolMode ? 2000 : 1000); } catch { return abortStream('This browser could not start live encoding. Try another camera or browser.'); }
+        try { recorder.start(state.coolMode ? 2000 : 1000); } catch (e) { return abortStream(`This browser could not start live encoding${e?.message ? ' (' + e.message + ')' : ''}. Reopen the camera and try again.`); }
         state.startedAt = Date.now(); state.uploaded = 0; state.lastBytes = 0; state.lastStat = Date.now(); state.live = true; state.starting = false;
         wakeLock(); updateControls(); resetAutoDimTimer(); ui?.closeDrawer(); notice('Camera upload started. Confirm Go Live in your platform’s preview.', 'success');
         state.heartbeat = setInterval(() => {
           if (state.socket !== ws || ws.readyState !== WebSocket.OPEN) return;
-          if (Date.now() - state.lastServerMessage > 16000) return abortStream('Relay stopped responding. Check your network and start a new session.');
+          if (Date.now() - state.lastServerMessage > 24000) return abortStream('Relay stopped responding. Check your network and start a new session.');
           if (state.stream?.getVideoTracks()[0]?.readyState !== 'live') return abortStream('Camera capture stopped. Reopen the camera.');
           ws.send(JSON.stringify({ type: 'ping', at: Date.now() }));
         }, 4000);
@@ -838,7 +918,14 @@ window.addEventListener('pagehide', event => { if (event.persisted) feed.pause()
 window.addEventListener('pageshow', event => { if (event.persisted && feed.ids) feed.visibilityChanged(); });
 function toggleGuide(show) { $('guide').hidden = !show; $('guideToggle').setAttribute('aria-expanded', String(show)); if (show) $('guide').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 $('guideToggle').addEventListener('click', () => toggleGuide($('guide').hidden)); $('closeGuide').addEventListener('click', () => toggleGuide(false));
-ui = installStudio({ state, api, notice, sendControl, openCamera, updateControls, togglePreview, onPanel: name => interfaceUI?.opened(name), onClosePanel: () => interfaceUI?.closed(), onBackPanel: () => interfaceUI?.back() });
+ui = installStudio({ state, api, notice, sendControl, openCamera, updateControls, togglePreview,
+  onPanel: name => {
+    interfaceUI?.opened(name);
+    if (name === 'advanced' && state.stream && !state.live && !state.starting) startAudioMeter(state.stream);
+    else stopAudioMeter();
+  },
+  onClosePanel: () => { stopAudioMeter(); interfaceUI?.closed(); },
+  onBackPanel: () => interfaceUI?.back() });
 async function refreshInfo() {
   const owner = state.session, next = await api('/api/info');
   if (owner === state.session) { state.info = next; renderRelay(); }
@@ -868,9 +955,11 @@ if (typeof navigator !== 'undefined' && navigator.getBattery) {
   }).catch(() => {});
 }
 
-let refreshing = false;
+const canAutoReload = () => !state.stream && !state.live && !state.starting && !state.stopping && !state.cameraBusy;
+let refreshing = false, pendingAppReload = false;
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!canAutoReload()) { pendingAppReload = true; return; }
     if (!refreshing) {
       refreshing = true;
       window.location.reload();
@@ -884,8 +973,13 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         if (newWorker) {
           newWorker.addEventListener('statechange', () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              if (!canAutoReload()) {
+                pendingAppReload = true;
+                notice('App update ready. It will apply after you close the camera.', 'info');
+                return;
+              }
               notice('MK97 App updated to latest version! Reloading…', 'good');
-              setTimeout(() => window.location.reload(), 600);
+              setTimeout(() => { if (canAutoReload()) window.location.reload(); else pendingAppReload = true; }, 600);
             }
           });
         }
@@ -893,7 +987,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     }).catch(() => {});
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'visible' && canAutoReload()) {
       navigator.serviceWorker.getRegistration().then(reg => reg?.update().catch(() => {}));
     }
   });
@@ -932,8 +1026,12 @@ async function checkBuildVersion() {
       return;
     }
     if (data.commit && currentCommit && data.commit !== currentCommit) {
+      if (!canAutoReload()) {
+        pendingAppReload = true;
+        return;
+      }
       notice('New MK97 update available! Reloading…', 'good');
-      setTimeout(() => triggerAppUpdate(), 1000);
+      setTimeout(() => { if (canAutoReload()) triggerAppUpdate(); else pendingAppReload = true; }, 1000);
     }
   } catch {}
 }

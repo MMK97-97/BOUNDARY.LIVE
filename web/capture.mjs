@@ -19,7 +19,7 @@ export async function openNativeCamera(media, resolution = '1080', deviceId = ''
     const orientations = portrait ? [[target.height, target.width], [target.width, target.height]] : [[target.width, target.height], [target.height, target.width]];
     // Some cameras expose a larger sensor mode rather than an exact 16:9 mode.
     for (const [w, h, exact] of [...orientations.map(pair => [...pair, true]), [...orientations[0], false]]) {
-      const video = { width: { [exact ? 'exact' : 'ideal']: w }, height: { [exact ? 'exact' : 'ideal']: h }, frameRate: exact ? { ideal: fps, max: fps } : { ideal: fps },
+      const video = { width: { [exact ? 'exact' : 'ideal']: w }, height: { [exact ? 'exact' : 'ideal']: h }, frameRate: { ideal: fps },
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) };
       if (media.getSupportedConstraints?.().resizeMode) video.resizeMode = 'none';
       let stream;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMatch, relayOrigin, clampZoom, is1080Landscape, duration, chooseMime, effectiveBitrate, preflight } from '../../web/core.mjs';
+import { parseMatch, relayOrigin, clampZoom, is1080Landscape, duration, chooseMime, supportedMimes, effectiveBitrate, preflight } from '../../web/core.mjs';
 test('match 986 accepts league ID and extracts IDs from a complete CricClubs URL', () => {
   assert.deepEqual(parseMatch('986', '300'), { clubId: '300', matchId: '986' });
   assert.deepEqual(parseMatch('https://cricclubs.com/FWCWL/viewScorecard.do?matchId=986&clubId=300'), { clubId: '300', matchId: '986', league: 'FWCWL' });
@@ -34,6 +34,8 @@ test('duration formatting supports long innings', () => {
 });
 test('codec negotiation prefers supported AVC and has a VP8 fallback', () => {
   assert.match(chooseMime({ isTypeSupported: m => m.includes('avc1') }), /avc1/);
+  assert.equal(chooseMime({ isTypeSupported: m => m === 'video/webm;codecs=h264,opus' || m.includes('avc1') }), 'video/webm;codecs=h264,opus');
+  assert.deepEqual(supportedMimes({ isTypeSupported: m => m === 'video/webm;codecs=h264,opus' || m === 'video/webm;codecs=vp8,opus' }), ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus']);
   assert.equal(chooseMime({ isTypeSupported: m => m === 'video/webm;codecs=vp8,opus' }), 'video/webm;codecs=vp8,opus');
   assert.throws(() => chooseMime({ isTypeSupported: () => false })); assert.throws(() => chooseMime(undefined));
 });

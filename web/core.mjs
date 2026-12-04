@@ -17,22 +17,25 @@ export function relayOrigin(value) {
   if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local)) || u.username || u.password || u.search || u.hash || u.pathname !== '/') throw new Error('Use the relay’s HTTPS origin only, without a path. HTTP is allowed only on localhost.');
   return u.origin;
 }
-export function chooseMime(Recorder) {
+export function supportedMimes(Recorder) {
   if (!Recorder?.isTypeSupported) throw new Error('This browser does not support MediaRecorder. Try current Chrome on Android or Safari on iPhone.');
-  // Prefer hardware-accelerated Baseline/Main/High H.264/AVC profiles before software/VP8 codecs.
+  // Prefer streamable hardware H.264 WebM/Matroska on Chromium/Android, then AVC/MP4 (Safari/iOS), then VP8 fallback.
   const candidates = [
+    'video/webm;codecs=h264,opus',
     'video/mp4;codecs=avc1.42E028,mp4a.40.2',
     'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
     'video/mp4;codecs=avc1.640028,mp4a.40.2',
     'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-    'video/webm;codecs=h264,opus',
     'video/mp4',
     'video/webm;codecs=vp8,opus',
     'video/webm'
   ];
-  const mime = candidates.find(m => Recorder.isTypeSupported(m));
-  if (!mime) throw new Error('No compatible camera encoding format is available in this browser.');
-  return mime;
+  const supported = candidates.filter(m => Recorder.isTypeSupported(m));
+  if (!supported.length) throw new Error('No compatible camera encoding format is available in this browser.');
+  return supported;
+}
+export function chooseMime(Recorder) {
+  return supportedMimes(Recorder)[0];
 }
 export function clampZoom(value, range) {
   const min = Number(range.min), max = Number(range.max), step = Number(range.step) || 0.1;
