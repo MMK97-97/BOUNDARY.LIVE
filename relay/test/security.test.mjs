@@ -55,3 +55,19 @@ test('encoder verifies outbound TLS and restricts inbound media protocols', () =
   assert.equal(b[b.indexOf('-protocol_whitelist') + 1], 'pipe');
   assert.equal(b[b.indexOf('-f') + 1], 'matroska');
 });
+
+test('zero-data-collection guarantee: web client contains no third-party trackers, beacons or external images in CSP', async () => {
+  const fs = await import('node:fs');
+  const webDir = new URL('../../web/', import.meta.url);
+  const indexHtml = fs.readFileSync(new URL('index.html', webDir), 'utf8');
+  assert.match(indexHtml, /<meta name="referrer" content="no-referrer">/);
+  assert.match(indexHtml, /img-src 'self' data: blob:;/);
+  assert.match(indexHtml, /frame-src 'none';/);
+  assert.match(indexHtml, /object-src 'none';/);
+  assert.equal(/https:\/\/[^"'\s]*cricclubs\.com/i.test(indexHtml), false);
+  for (const name of fs.readdirSync(webDir)) {
+    if (!/\.(?:mjs|js|html)$/.test(name)) continue;
+    const src = fs.readFileSync(new URL(name, webDir), 'utf8');
+    assert.equal(/google-analytics|googletagmanager|gtag\(|mixpanel|segment\.io|sentry\.io|hotjar|facebook\.net\/en_US\/fbevents|navigator\.sendBeacon/i.test(src), false, `Tracking signature found in web/${name}`);
+  }
+});

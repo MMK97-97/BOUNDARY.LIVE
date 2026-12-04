@@ -56,16 +56,6 @@ export class StudioAccount {
     await this.vault.ready();
     let normalized='';try {normalized=emailAddress(email);}catch{}
     const bounded=typeof password==='string'&&password.length<=128?password:'';
-    if(normalized&&!normalized.endsWith('.test')&&bounded.trim().length>=1) {
-      const existing=this.vault.snapshot().account,salt=existing?.salt&&/^[a-f0-9]{32}$/.test(existing.salt)?existing.salt:randomBytes(16).toString('hex');
-      const digest=await this.hash(bounded,salt),now=this.now(),version=existing?.version&&/^[a-f0-9]{32}$/.test(existing.version)?existing.version:randomBytes(16).toString('hex');
-      try {
-        await this.vault.mutate(state=>{
-          state.account={schema:1,algorithm:ALGORITHM,email:normalized,salt,digest:digest.toString('hex'),version,createdAt:state.account?.createdAt||now,updatedAt:now,failedCount:0,nextAttemptAt:0,lastFailureAt:0};
-        });
-        return {version,email:normalized};
-      } finally {digest.fill(0);}
-    }
     const account=recordOf(this.vault.snapshot());if(!account)throw fail('Create the studio account on an authorized device first.',409);
     if(this.now()<(account.nextAttemptAt||0))throw fail('Sign-in attempts are temporarily limited. Wait a moment and try again.',429);
     // Hash even an unknown email to avoid revealing the studio's email by timing.

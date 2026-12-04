@@ -123,7 +123,7 @@ async function api(path, options = {}, authToken = state.session) {
   const { timeoutMs = 20000, ...requestOptions } = options;
   try {
     response = await fetch(state.relay + path, { ...requestOptions, cache: 'no-store', credentials: state.relay === location.origin ? 'same-origin' : 'omit',
-      redirect: 'error', signal: AbortSignal.timeout(Math.max(1000, Math.min(60000, timeoutMs))),
+      redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(Math.max(1000, Math.min(60000, timeoutMs))),
       headers: { 'Content-Type': 'application/json', ...(authToken ? {Authorization: `Bearer ${authToken}`} : {}), 'X-MK97-Origin': location.origin, ...(options.headers || {}) } });
   } catch { throw new Error('Relay unreachable. Check its HTTPS address, internet connection and ALLOWED_ORIGINS setting.'); }
   let data; try { data = await response.json(); } catch { throw new Error('The address did not return a MK97 relay response.'); }
@@ -190,13 +190,40 @@ $('relayForm').addEventListener('submit', async event => {
 async function clearConnection() {
   state.session = null; state.info = null; state.score = null; renderScore(null); renderRelay(); await feed.changeSource();
 }
+function wipeBrowserStorage(includeRelay = true) {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('mk97.') || k.startsWith('boundary.'))) keys.push(k);
+    }
+    for (const k of keys) if (includeRelay || k !== 'mk97.relay') localStorage.removeItem(k);
+  } catch {}
+  try { sessionStorage.clear(); } catch {}
+  for (const id of ['accountPassword', 'relayToken', 'ytKeyInput', 'destinationKey']) if ($(id)) $(id).value = '';
+  if (includeRelay) {
+    for (const id of ['accountEmail', 'watchUrl']) if ($(id)) $(id).value = '';
+  }
+}
 async function disconnect() {
   if (state.live || state.starting || state.connecting) return;
   try { if (state.session) await api('/api/logout', {method:'POST',body:'{}'}); }
   catch (e) { notice('Sign-out could not be confirmed. ' + e.message,'error'); return; }
-  await clearConnection(); notice('This device is signed out. Saved studio connections remain available to your other linked devices.');
+  wipeBrowserStorage(false);
+  await clearConnection(); notice('This device is signed out and local session traces cleared. Saved studio connections remain available to your other linked devices.');
 }
 $('disconnectRelay').addEventListener('click', disconnect);
+$('clearLocalData')?.addEventListener('click', async () => {
+  if (state.live || state.starting || state.stopping) return notice('Stop the active stream before clearing browser data.', 'error');
+  wipeBrowserStorage(true);
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+  } catch {}
+  notice('All local browser preferences and caches cleared. MK97 collects zero tracking or personal data.', 'success');
+});
 function renderScore(result) {
   const prevStatus = state.score?.status, prevMatch = state.score ? `${state.score.clubId}:${state.score.matchId}` : '';
   const s = result?.score || null; state.score = s; state.scoreError = result?.error || ''; state.scoreTransport = result?.transport || state.scoreTransport || '';

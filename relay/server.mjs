@@ -125,40 +125,62 @@ async function accountIdentity(req,res,proof) {
 }
 const attempts = new Map();
 const failures = new Map();
+let globalFailures = { start: 0, count: 0 };
+function evictIfFull(map, max = 1000) {
+  if (map.size < max) return;
+  const oldest = map.keys().next().value;
+  if (oldest !== undefined) map.delete(oldest);
+}
+function authRateLimited(req) {
+  const now = Date.now(), key = req.socket.remoteAddress || 'local', bucket = failures.get(key);
+  if (bucket && now - bucket.start < 60000 && bucket.count > 8) return true;
+  if (now - globalFailures.start < 60000 && globalFailures.count > 24) return true;
+  return false;
+}
 function failedAuth(req) {
   const key = req.socket.remoteAddress || 'local', now = Date.now(), old = failures.get(key);
-  if (failures.size > 1000) failures.clear();
+  evictIfFull(failures);
   const bucket = old && now - old.start < 60000 ? old : { start: now, count: 0 };
-  bucket.count++; failures.set(key, bucket); return bucket.count > 8;
+  bucket.count++; failures.set(key, bucket);
+  if (now - globalFailures.start >= 60000) globalFailures = { start: now, count: 0 };
+  globalFailures.count++;
+  return bucket.count > 8 || globalFailures.count > 24;
 }
 function rateLimited(req) {
   const key = req.socket.remoteAddress || 'local', now = Date.now();
-  if (attempts.size > 1000) attempts.clear();
+  evictIfFull(attempts);
   const old = attempts.get(key);
   const bucket = old && now - old.start < 60000 ? old : { start: now, count: 0 };
   bucket.count++; attempts.set(key, bucket);
   return bucket.count > 180;
+}
+function safeJsonParse(raw) {
+  return JSON.parse(raw, (key, value) => (key === '__proto__' || key === 'constructor' || key === 'prototype') ? undefined : value);
 }
 const contentTypes = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.md': 'text/plain' };
 async function body(req, limit = 4096) {
   let size = 0; const chunks = [];
   for await (const c of req) { size += c.length; if (size > limit) throw new Error('Request too large.'); chunks.push(c); }
-  return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+  return safeJsonParse(Buffer.concat(chunks).toString() || '{}');
 }
 function json(res, status, payload) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Pragma': 'no-cache' });
   res.end(JSON.stringify(payload));
 }
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https: wss: http://localhost:8787 http://127.0.0.1:8787 ws://localhost:8787 ws://127.0.0.1:8787; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), accelerometer=(), gyroscope=(), magnetometer=(), ambient-light-sensor=(), interest-cohort=(), browsing-topics=()');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; connect-src 'self' https: wss: http://localhost:8787 http://127.0.0.1:8787 ws://localhost:8787 ws://127.0.0.1:8787; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   if (!allowedOrigin(req)) return json(res, 403, { error: 'Origin not allowed. Add this website’s exact origin to ALLOWED_ORIGINS or configure PUBLIC_URL.' });
-  if (req.headers.origin) { res.setHeader('Access-Control-Allow-Origin', req.headers.origin); res.setHeader('Vary', 'Origin'); }
+  if (req.headers.origin) { res.setHeader('Access-Control-Allow-Origin', req.headers.origin); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); res.setHeader('Vary', 'Origin'); }
   if (req.headers.origin && req.headers['access-control-request-private-network'] === 'true') res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-MK97-Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -185,6 +207,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
+    privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
     savedStudio: { configured: saved.configured, backend: saved.backend, message: saved.message, rememberDays: 30 }
   });
   if (url.pathname.startsWith('/api/')) {
@@ -197,8 +220,7 @@ const server = http.createServer(async (req, res) => {
     if(req.method==='POST'&&['/api/account/login','/api/account/register','/api/account/recover'].includes(url.pathname)) {
       try {
         await requireSaved(req);
-        const bucket=failures.get(req.socket.remoteAddress||'local');
-        if(bucket&&Date.now()-bucket.start<60000&&bucket.count>8)return json(res,429,{error:'Sign-in temporarily limited. Wait one minute.'});
+        if(authRateLimited(req))return json(res,429,{error:'Sign-in temporarily limited. Wait one minute.'});
         const value=await body(req,8192);
         if(!value||typeof value!=='object'||Array.isArray(value))throw Object.assign(new Error('Send account details as a JSON object.'),{status:400});
         req.accountDeviceName=value.deviceName;
@@ -221,8 +243,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && ['/api/device/restore', '/api/device/link'].includes(url.pathname)) {
       try {
         await requireSaved(req);
-        const key = req.socket.remoteAddress || 'local', bucket = failures.get(key);
-        if (bucket && Date.now() - bucket.start < 60000 && bucket.count > 8) return json(res, 429, { error: 'Device sign-in temporarily limited. Wait one minute.' });
+        if (authRateLimited(req)) return json(res, 429, { error: 'Device sign-in temporarily limited. Wait one minute.' });
         const value = await body(req);
         const device = url.pathname.endsWith('/link') ? await devices.link(value.code, value.deviceName) : await devices.authenticate(req.headers.cookie);
         if (!device) { res.setHeader('Set-Cookie', devices.clearCookie()); return json(res, 200, { remembered: false }); }
@@ -232,8 +253,7 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { if (e.status === 401) failedAuth(req); return json(res, e.status || 400, { error: e.message }); }
     }
     if (req.method === 'POST' && url.pathname === '/api/session') {
-      const key = req.socket.remoteAddress || 'local', bucket = failures.get(key);
-      if (bucket && Date.now() - bucket.start < 60000 && bucket.count > 8) return json(res, 429, { error: 'Authentication temporarily limited. Wait one minute.' });
+      if (authRateLimited(req)) return json(res, 429, { error: 'Authentication temporarily limited. Wait one minute.' });
       if (!auth(bearer)) return json(res, failedAuth(req) ? 429 : 401, { error: 'Relay token is incorrect.' });
       try {
         const value = await body(req);
@@ -406,7 +426,11 @@ function updateOverlay() {
   }
 }
 function redactStreamUrls(text) {
-  return String(text || '').replace(/(rtmps?:\/\/[^\s'"]+\/)[^\s'"]+/gi, '$1[redacted]');
+  return String(text || '')
+    .replace(/(rtmps?:\/\/[^\s'"]+\/)[^\s'"]+/gi, '$1[redacted]')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/([?&](?:token|key|secret|code|password|access_token|refresh_token)=)[^&\s'"]+/gi, '$1[redacted]')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[redacted-email]');
 }
 function friendlyFailure(stderr) {
   if (/401|403|Unauthorized|Server error|Authentication/i.test(stderr)) return 'Platform rejected the connection. Check the current server URL, key and live eligibility.';
@@ -552,7 +576,7 @@ wss.on('connection', (ws, req) => {
     try {
       if (!authorized) {
         if (isBinary || data.length > 4096) throw new Error('Authentication required.');
-        const message = JSON.parse(data.toString());
+        const message = safeJsonParse(data.toString());
         const identity = sessions.consume(message.ticket, originOf(req));
         if (message.type !== 'start' || !identity || identity.deviceId && !devices?.valid(identity.deviceId)) throw new Error('Streaming ticket expired or invalid. Reconnect and try again.');
         clearTimeout(timeout); authorized = true;
@@ -582,7 +606,7 @@ wss.on('connection', (ws, req) => {
         }
       } else {
         if (data.length > 4096) throw new Error('Control message too large.');
-        const message = JSON.parse(data.toString());
+        const message = safeJsonParse(data.toString());
         if (message.type === 'stop') finish(session, true);
         else if (message.type === 'ping') send(ws, { type: 'pong', at: message.at });
         else if (session && !session.ending && session.program) {

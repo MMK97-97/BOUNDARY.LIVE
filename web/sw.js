@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mk97-studio-v35';
+const CACHE_NAME = 'mk97-studio-v36';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -36,6 +36,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (
+    request.headers.has('authorization') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.endsWith('/health') ||
     url.pathname.endsWith('/ingest') ||
@@ -46,7 +47,8 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(request, { cache: 'no-cache' })
       .then(response => {
-        if (response && response.status === 200 && response.type === 'basic') {
+        const cc = response?.headers?.get('cache-control') || '';
+        if (response && response.status === 200 && response.type === 'basic' && !/no-store/i.test(cc)) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
         }

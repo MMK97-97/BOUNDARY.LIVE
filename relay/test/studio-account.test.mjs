@@ -39,3 +39,15 @@ test('account validation and recovery never overwrite platform settings or requi
  await account.register('owner@example.test',password);await vault.mutate(s=>{s.profile.preferences.resolution='720';s.account.digest='damaged';});
  assert.throws(()=>account.status(),/cannot be read/);const recovered=await account.reset('recovered@example.test',password+' recovered');assert.ok(recovered.version);assert.equal((await account.login('recovered@example.test',password+' recovered')).email,'recovered@example.test');assert.equal(vault.snapshot().profile.preferences.resolution,'720');
 }));
+
+test('non-.test real email domains require valid registered credentials and can never bypass or overwrite the account',()=>fixture(async({vault})=>{
+ const account=new StudioAccount({vault});
+ await assert.rejects(account.login('attacker@gmail.com','any-short-pass'),e=>e.status===409);
+ await account.register('owner@gmail.com',password);
+ const before=vault.snapshot().account;
+ await assert.rejects(account.login('attacker@gmail.com','wrong-password-12345'),e=>e.status===401);
+ await assert.rejects(account.login('owner@gmail.com','short'),e=>e.status===401);
+ assert.equal(vault.snapshot().account.email,'owner@gmail.com');
+ assert.equal(vault.snapshot().account.digest,before.digest);
+ assert.equal((await account.login('owner@gmail.com',password)).email,'owner@gmail.com');
+}));

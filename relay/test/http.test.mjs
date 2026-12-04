@@ -187,3 +187,25 @@ test('match selection resolves TampaCricket and TCL independently of the FWCWL e
   const bad=await fetch(base+'/api/match',{method:'POST',headers:headers(session),body:JSON.stringify({clubId:'157',matchId:'6099',league:'../TCL'})});assert.equal(bad.status,400);
   const unchanged=await(await fetch(base+'/api/score',{headers:headers(session)})).json();assert.equal(unchanged.ids.matchId,'6098');assert.equal(unchanged.league,'TCL');
 });
+
+test('hardened security headers, anti-tracking policy, zero-data public config and prototype-safe JSON parsing', async () => {
+  const pub = await fetch(base + '/api/public-config');
+  assert.equal(pub.status, 200);
+  assert.equal(pub.headers.get('strict-transport-security'), 'max-age=63072000; includeSubDomains');
+  assert.equal(pub.headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
+  assert.equal(pub.headers.get('cross-origin-resource-policy'), 'same-origin');
+  assert.equal(pub.headers.get('x-permitted-cross-domain-policies'), 'none');
+  assert.equal(pub.headers.get('x-dns-prefetch-control'), 'off');
+  assert.equal(pub.headers.get('pragma'), 'no-cache');
+  assert.match(pub.headers.get('permissions-policy'), /browsing-topics=\(\)/);
+  assert.match(pub.headers.get('permissions-policy'), /interest-cohort=\(\)/);
+  assert.match(pub.headers.get('content-security-policy'), /frame-src 'none'/);
+  const cfg = await pub.json();
+  assert.deepEqual(cfg.privacy, { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' });
+  const cors = await fetch(base + '/api/info', { headers: headers(session) });
+  assert.equal(cors.status, 200);
+  assert.equal(cors.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  const polluted = await fetch(base + '/api/match', { method: 'POST', headers: headers(session), body: '{"__proto__":{"polluted":"yes"},"clubId":"300","matchId":"987"}' });
+  assert.equal(polluted.status, 502);
+  assert.equal(({}).polluted, undefined);
+});

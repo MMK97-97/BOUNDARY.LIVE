@@ -88,7 +88,7 @@ export function installSavedStudio({ state, api, notice, updateControls, connect
   }
   async function staticHost() {
     try {
-      const response = await fetch(new URL('./studio-config.json', document.baseURI), {cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000)});
+      const response = await fetch(new URL('./studio-config.json', document.baseURI), {cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(5000)});
       if (response.ok) {
         const data = await response.json();
         hostedLink(data.studioUrl);
@@ -103,7 +103,7 @@ export function installSavedStudio({ state, api, notice, updateControls, connect
       const isStaticPagesHost = typeof location !== 'undefined' && /\.github\.io$/i.test(location.hostname || '');
       if (!isStaticPagesHost) {
         try {
-          response = await fetch(new URL('./api/public-config', document.baseURI), { cache:'no-store', credentials:'same-origin', redirect:'error', signal:AbortSignal.timeout(15000) });
+          response = await fetch(new URL('./api/public-config', document.baseURI), { cache:'no-store', credentials:'same-origin', redirect:'error', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(15000) });
         } catch {}
       }
       if (!response || !response.ok) {
@@ -117,6 +117,8 @@ export function installSavedStudio({ state, api, notice, updateControls, connect
             const remoteResp = await fetch(remoteOrigin + '/api/public-config', {
               cache: 'no-store',
               credentials: 'omit',
+              redirect: 'error',
+              referrerPolicy: 'no-referrer',
               headers: { 'X-MK97-Origin': location.origin },
               signal: AbortSignal.timeout(30000)
             });
