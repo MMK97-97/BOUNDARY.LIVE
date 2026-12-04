@@ -112,9 +112,9 @@ test('auto-ends stream and completes YouTube broadcast once CricClubs publishes 
       '-g', '30', '-c:a', 'aac', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', clip], { timeout: 25000 });
     assert.equal(generated.status, 0, generated.stderr?.toString());
     const wrapper = path.join(dir, 'ffmpeg-test-wrapper.mjs');
-    fs.writeFileSync(wrapper, `#!${process.execPath}\nimport {spawn} from 'node:child_process';\nimport path from 'node:path';\nconst args=process.argv.slice(2);\nconst last=args.at(-1)||'';\nif(last.startsWith('rtmps://')) {\n if(!process.env.BOUNDARY_TEST_DIR) process.exit(90);\n args[args.length-1]=path.join(process.env.BOUNDARY_TEST_DIR,'youtube.flv');\n}\nconst stdio=['inherit','inherit','inherit']; if(args.includes('pipe:3'))stdio.push(3); if(args.includes('pipe:4'))stdio.push(4); const p=spawn('ffmpeg',args,{stdio});\np.on('error',()=>process.exit(91));\np.on('exit',code=>process.exit(code??1));\nprocess.on('SIGTERM',()=>p.kill());\n`, { mode: 0o700 });
+    fs.writeFileSync(wrapper, `#!${process.execPath}\nimport {spawn} from 'node:child_process';\nimport path from 'node:path';\nconst args=process.argv.slice(2);\nconst last=args.at(-1)||'';\nif(last.startsWith('rtmps://')) {\n if(!process.env.BOUNDARY_TEST_DIR) process.exit(90);\n args[args.length-1]=path.join(process.env.BOUNDARY_TEST_DIR,\`youtube-\${process.pid}.flv\`);\n args.unshift('-y');\n}\nconst stdio=['inherit','inherit','inherit']; if(args.includes('pipe:3'))stdio.push(3); if(args.includes('pipe:4'))stdio.push(4); const p=spawn('ffmpeg',args,{stdio});\np.on('error',()=>process.exit(91));\np.on('exit',code=>process.exit(code??1));\nprocess.on('SIGTERM',()=>p.kill());\n`, { mode: 0o700 });
     const scoreFile = path.join(dir, 'score.json');
-    const selectedMatch = { clubId: '300', matchId: '1010' };
+    let selectedMatch = { clubId: '300', matchId: '1010' };
     const writeScore = extra => fs.writeFileSync(scoreFile, JSON.stringify({
       schema: 'mk97.score.v1', ...selectedMatch, batting: 'Dynamic XI', bowling: 'Another XI',
       runs: 142, wickets: 4, overs: '18.2', status: 'live', result: '', ...extra
@@ -162,15 +162,15 @@ test('auto-ends stream and completes YouTube broadcast once CricClubs publishes 
             assert.equal(m.autoEndSupported, true);
             clearTimeout(t);
             let offset = 0;
-            const firstChunk = Math.min(bytes.length, 32768);
-            const step = Math.max(2048, Math.ceil(Math.max(0, bytes.length - firstChunk) / 60));
+            const firstChunk = Math.min(bytes.length, 131072);
+            const step = Math.max(4096, Math.ceil(Math.max(0, bytes.length - firstChunk) / 50));
             const push = (size = step) => {
               if (socket.readyState !== WebSocket.OPEN) return;
               const end = Math.min(bytes.length, offset + size);
               if (offset < end) { socket.send(bytes.subarray(offset, end)); offset = end; }
             };
             push(firstChunk);
-            feedTimer = setInterval(() => push(step), 300);
+            feedTimer = setInterval(() => push(step), 350);
             resolve();
           }
         });
@@ -209,8 +209,8 @@ test('auto-ends stream and completes YouTube broadcast once CricClubs publishes 
     await s2.waitFor(m => m.type === 'stopped', 15000);
 
     // 3. Full auto-end path: live -> complete without result (waits) -> result published -> auto-completes YouTube & stops stream.
+    selectedMatch = { clubId: '300', matchId: '1011' };
     writeScore({ status: 'live', result: '' });
-    await new Promise(r => setTimeout(r, 5200));
     const reloaded = await call('/api/match', sessionToken, selectedMatch);
     assert.equal(reloaded.score.status, 'live');
     const s3 = await openSession();
