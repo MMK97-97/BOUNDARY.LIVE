@@ -67,7 +67,7 @@ body.design-v19{background:#000b16;color:#f5f9fd;font-family:Inter,Arial,system-
 .secure-field{display:grid;grid-template-columns:22px minmax(0,1fr)36px;gap:6px;align-items:center;border:1px solid #3e7793;border-radius:7px;background:#00111ee8;padding:0 7px;min-height:43px;min-width:0}
 .secure-field:focus-within{outline:2px solid #65dfff;outline-offset:1px}
 .secure-field>svg{width:19px;height:19px;color:#cce8f6}
-.design-v19 .secure-field>input{border:0;background:none;box-shadow:none;padding:8px 2px;margin:0;min-height:40px;outline:none}
+.design-v19 .secure-field>input,.design-v19 .secure-field>input:not([type=checkbox]):not([type=range]){border:0;background:none;box-shadow:none;padding:8px 2px;margin:0;min-height:40px;outline:none}
 .visibility-toggle{display:grid;place-items:center;min-height:34px;min-width:34px;padding:5px;border-radius:5px;color:#d4edf9}
 .visibility-toggle:hover{background:#174258}
 .visibility-toggle svg{width:20px;height:20px}
@@ -374,7 +374,7 @@ body.at-auth>.notice,body.at-auth>.dismiss-notice{top:max(12px,env(safe-area-ins
 .design-v19 .destination-item{grid-template-columns:minmax(0,1fr) auto;gap:10px}
 .design-v19 [data-drawer="youtube"]{display:flex;flex-direction:column}
 .design-v19 [data-drawer="youtube"] .youtube-account{order:1}
-.design-v19 [data-drawer="youtube"] #ytStreamKeyPanel{order:2}
+.design-v19 [data-drawer="youtube"] #ytManualKeyDetails,.design-v19 [data-drawer="youtube"] #ytStreamKeyPanel{order:2}
 .design-v19 [data-drawer="youtube"] #youtubeFeedback{order:3}
 .design-v19 [data-drawer="youtube"] .yt-step-footer{order:4;margin-bottom:14px}
 .design-v19 [data-drawer="quality"]{display:flex;flex-direction:column}

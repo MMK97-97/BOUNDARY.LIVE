@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mk97-studio-v29';
+const CACHE_NAME = 'mk97-studio-v30';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_ASSETS)).catch(() => {})
+    caches.open(CACHE_NAME).then(cache =>
+      Promise.all(SHELL_ASSETS.map(asset => fetch(asset, { cache: 'no-cache' }).then(res => res.ok && cache.put(asset, res)).catch(() => {})))
+    ).catch(() => {})
   );
   self.skipWaiting();
 });
@@ -42,7 +44,7 @@ self.addEventListener('fetch', event => {
     return;
   }
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then(response => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
