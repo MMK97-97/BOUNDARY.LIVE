@@ -20,7 +20,7 @@ const computedCellValue = (p, key) => {
   return '—';
 };
 export function installStudio({ state, api, notice, sendControl, openCamera, updateControls, togglePreview, onPanel = () => {}, onClosePanel = () => {}, onBackPanel }) {
-  let lastFocus = null, lastGraphic = null, lastScoreSig = '', activeDrawer = null;
+  let lastFocus = null, lastGraphic = null, lastScoreSig = '', lastFrameKey = '', lastStatsSig = '', lastPreviewOff = null, lastMicMuted = null, activeDrawer = null, frameRaf = 0;
   let scoreTab = 'batting', statsTab = 'overview';
   let monitorCanvas = programSize(state.camera);
   let observedMatchKey = '', importedScorecard = null, importPanelOpen = false, scrapingScorecard = false;
@@ -129,21 +129,37 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     }
   }
   function drawScore(s = state.score) {
-    if (!s) { $('scoreGraphic').removeAttribute('src'); return; }
+    if (!s) { lastScoreSig = ''; $('scoreGraphic').removeAttribute('src'); return; }
     if (state.coolMode && state.previewOff) return;
-    $('scoreGraphic').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(graphicSvg(s, null, true, '', monitorCanvas, state.overlayStyle || 'gold', state.overlayTicker || ''));
+    const style = state.overlayStyle || 'gold', ticker = state.overlayTicker || '';
+    const { fetchedAt, error, commentary, ...compact } = s;
+    const sig = JSON.stringify([compact, monitorCanvas.width, monitorCanvas.height, style, ticker]);
+    if (sig === lastScoreSig) return;
+    lastScoreSig = sig;
+    $('scoreGraphic').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(graphicSvg(s, null, true, '', monitorCanvas, style, ticker));
   }
   function frameMonitor() {
     const canvas = (state.live || state.starting || state.stopping) && state.programCanvas || programSize(state.camera), changed = canvas.width !== monitorCanvas.width || canvas.height !== monitorCanvas.height;
     monitorCanvas = canvas;
-    const box = $('viewfinder'), rect = programRect(box.clientWidth, box.clientHeight, canvas.width, canvas.height), surface = $('programSurface');
+    const box = $('viewfinder');
+    const bw = box.clientWidth, bh = box.clientHeight;
+    const frameKey = `${bw}x${bh}:${canvas.width}x${canvas.height}`;
+    if (!changed && frameKey === lastFrameKey) return;
+    lastFrameKey = frameKey;
+    const rect = programRect(bw, bh, canvas.width, canvas.height), surface = $('programSurface');
     document.documentElement.style.setProperty('--studio-notice-top', `${Math.max(8, box.getBoundingClientRect().top + 10)}px`);
     surface.style.width = `${rect.width}px`; surface.style.height = `${rect.height}px`;
     surface.style.setProperty('--program-unit', `${rect.width / 1920}px`);
     if (changed) { lastScoreSig = ''; drawScore(); }
   }
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(frameMonitor).observe($('viewfinder'));
-  else window.addEventListener('resize', frameMonitor);
+  const scheduleFrame = () => {
+    if (frameRaf) return;
+    frameRaf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame(() => { frameRaf = 0; frameMonitor(); })
+      : (frameMonitor(), 0);
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleFrame).observe($('viewfinder'));
+  else window.addEventListener('resize', scheduleFrame);
   frameMonitor();
   function tabs(root, attribute, changed) {
     const buttons = [...$(root).querySelectorAll('button')];
@@ -213,7 +229,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     for (const p of document.querySelectorAll('[data-drawer]')) p.hidden = p.dataset.drawer !== name;
     $('drawerTitle').textContent = label[name]; $('drawer').hidden = false; $('drawerScrim').hidden = false; $('studio').inert = true;
     $('closeDrawer').focus(); $('drawer').scrollTop = 0;
-    if (name === 'stats' || name === 'score') tables();
+    if (name === 'stats' || name === 'score') { tables(); if (name === 'stats') graphics(state.graphics, true); }
     if (target && !['destinationPanel', 'cameraSettingsPanel'].includes(target) && !$(target)?.hidden) $(target)?.scrollIntoView({ block: 'start' });
   }
   for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => panel(b.dataset.panel, b.dataset.panelTarget));
@@ -478,9 +494,15 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     }
     stats.append(el('p', 'Values come from the selected source match. Missing players or statistics are not estimated.', 'helper'));
   }
-  function graphics(a) {
-    const stats = $('sessionStats'); stats.replaceChildren();
-    for (const [k, v] of [['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'], ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'], ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'], ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'], ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'], ['On-air graphic', a?.current?.type || 'Live camera'], ['Cloud studio', state.session ? 'Connected' : 'Disconnected'], ['Viewer count', 'Check platform analytics']]) stats.append(el('dt', k), el('dd', v));
+  function graphics(a, force = false) {
+    if (!force && activeDrawer !== 'stats') return;
+    const rows = [['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'], ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'], ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'], ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'], ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'], ['On-air graphic', a?.current?.type || 'Live camera'], ['Cloud studio', state.session ? 'Connected' : 'Disconnected'], ['Viewer count', 'Check platform analytics']];
+    const sig = rows.map(r => r[1]).join('|');
+    if (!force && sig === lastStatsSig) return;
+    lastStatsSig = sig;
+    const stats = $('sessionStats'), frag = document.createDocumentFragment();
+    for (const [k, v] of rows) frag.append(el('dt', k), el('dd', v));
+    stats.replaceChildren(frag);
   }
   function score(s) {
     if (!s) { $('scoreGraphic').removeAttribute('src'); tables(); return; }
@@ -512,16 +534,30 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     for (const id of ['youtube', 'facebook']) $(id + 'Resolution').textContent = `${state.camera?.height ? captureProfile(state.camera) + 'p' : state.captureResolution === 'auto' ? 'Auto' : state.captureResolution + 'p'} · ${state.camera?.height > state.camera?.width ? 'portrait' : 'landscape'}`;
     for (const b of $('resolutionOptions').querySelectorAll('button')) { b.disabled = locked || state.cameraBusy; b.classList.toggle('selected', b.dataset.resolution === state.captureResolution); b.setAttribute('aria-pressed', String(b.dataset.resolution === state.captureResolution)); }
     for (const id of ['showBatting', 'showBowling', 'showSummary', 'triggerFour', 'triggerSix', 'triggerWicket']) if ($(id)) $(id).disabled = !state.live || !state.programEnabled;
-    $('previewToggle').replaceChildren(icon(state.previewOff ? 'play' : 'pause'), el('span', state.previewOff ? 'Resume local monitor' : 'Pause local monitor'));
+    if (lastPreviewOff !== state.previewOff) {
+      lastPreviewOff = state.previewOff;
+      $('previewToggle').replaceChildren(icon(state.previewOff ? 'play' : 'pause'), el('span', state.previewOff ? 'Resume local monitor' : 'Pause local monitor'));
+      $('previewToggle').setAttribute('aria-label', state.previewOff ? 'Resume local monitor' : 'Pause local monitor · broadcast continues');
+    }
     $('studio').classList.toggle('camera-open', Boolean(state.stream));
-    $('studio').classList.toggle('is-streaming', Boolean(state.live)); $('previewToggle').setAttribute('aria-label', state.previewOff ? 'Resume local monitor' : 'Pause local monitor · broadcast continues');
+    $('studio').classList.toggle('is-streaming', Boolean(state.live));
     $('volumeButton').disabled = !state.stream?.getAudioTracks().length;
-    $('volumeButton').replaceChildren(icon(state.micMuted ? 'volume-off' : 'volume'));
-    $('volumeButton').setAttribute('aria-label', state.micMuted ? 'Unmute live microphone' : 'Mute live microphone');
-    $('volumeButton').setAttribute('aria-pressed', String(state.micMuted));
+    if (lastMicMuted !== state.micMuted) {
+      lastMicMuted = state.micMuted;
+      $('volumeButton').replaceChildren(icon(state.micMuted ? 'volume-off' : 'volume'));
+      $('volumeButton').setAttribute('aria-label', state.micMuted ? 'Unmute live microphone' : 'Mute live microphone');
+      $('volumeButton').setAttribute('aria-pressed', String(state.micMuted));
+    }
     $('transportHint').textContent = state.live ? state.micMuted ? 'Microphone muted' : 'Sending live camera' : 'One camera. One upload.';
     graphics(state.graphics);
-
   }
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || !$('drawer').hidden || $('studio').hidden) return;
+    if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName || '')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'm' && !$('micToggle').disabled) { e.preventDefault(); $('micToggle').click(); }
+    else if (k === 'g') { e.preventDefault(); panel('graphics'); }
+    else if (k === 'b' && state.live && !$('dimScreen').disabled) { e.preventDefault(); $('dimScreen').click(); }
+  });
   return { panel, closeDrawer, update, score, graphics, graphic, resetMonitor };
 }

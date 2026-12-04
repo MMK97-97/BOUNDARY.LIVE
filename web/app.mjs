@@ -258,22 +258,6 @@ function renderScore(result) {
   const bw = s.bowler || s.bowlers?.[0];
   if ($('bowlerName')) $('bowlerName').textContent = bw ? bw.name.slice(0, 18) : '—';
   if ($('bowlerFigures')) $('bowlerFigures').textContent = bw ? `${bw.wickets ?? 0}/${bw.runs ?? 0} (${bw.overs ?? 0} ov)` : '—';
-  if ($('overBalls')) {
-    $('overBalls').replaceChildren();
-    const balls = Array.isArray(s.balls) && s.balls.length
-      ? s.balls.slice(-6)
-      : Array.isArray(s.stats?.recentBalls) && s.stats.recentBalls.length
-        ? s.stats.recentBalls.slice(-6)
-        : Array.isArray(s.recentBalls) && s.recentBalls.length
-          ? s.recentBalls.slice(-6)
-          : [];
-    for (const b of balls) {
-      const span = document.createElement('span');
-      span.className = 'ball' + (b === 'W' ? ' wicket' : b === '4' || b === '6' ? ' boundary' : '');
-      span.textContent = b;
-      $('overBalls').append(span);
-    }
-  }
   $('scoreOverlay').classList.toggle('delayed', delayed);
   $('matchTitle').textContent = eq.isScheduled ? `${s.batting} vs ${s.bowling} · Scheduled` : `${s.batting} ${s.runs}/${s.wickets} · ${s.overs} ov`;
   const teams = s.teams?.map(t => `${t.code} ${t.runs}/${t.wickets} (${t.overs})`).join(' · ');
@@ -292,14 +276,19 @@ const feed = createFeed({
   visible: () => document.visibilityState === 'visible' || state.live
 });
 async function pollScore() { return feed.refresh(); }
+let lastScheduleRenderSig = '';
 function renderScheduleLists() {
   const all = state.scheduleMatches || [];
   const list = filterScheduleMatches(all, { filter: state.scheduleFilter, query: state.scheduleQuery });
   const activeKey = state.score ? `${state.score.clubId}:${state.score.matchId}` : '';
+  const clubVal = state.scheduleClubId || $('clubInput').value || '300';
+  const renderSig = JSON.stringify([state.scheduleLoading, state.scheduleNote, state.scheduleFilter, state.scheduleQuery, activeKey, clubVal, list.map(m => `${m.clubId}:${m.matchId}:${m.status}:${m.t1Score || ''}:${m.t2Score || ''}:${m.result || ''}`)]);
+  if (renderSig === lastScheduleRenderSig) return;
+  lastScheduleRenderSig = renderSig;
   const statusText = state.scheduleLoading
     ? `Scanning Club ${$('clubInput').value || '300'} schedule on CricClubs…`
     : all.length
-      ? `${list.length} of ${all.length} match${all.length === 1 ? '' : 'es'} shown for Club ${state.scheduleClubId || $('clubInput').value}. Tap any match to load.`
+      ? `${list.length} of ${all.length} match${all.length === 1 ? '' : 'es'} shown for Club ${clubVal}. Tap any match to load.`
       : (state.scheduleNote || 'No recent matches discovered automatically. Enter a Match ID above or paste CricClubs schedule text.');
   for (const statusId of ['homeScheduleStatus', 'matchScheduleStatus']) {
     if ($(statusId)) $(statusId).textContent = statusText;
@@ -314,23 +303,23 @@ function renderScheduleLists() {
   for (const rootId of ['homeScheduleList', 'matchScheduleList']) {
     const root = $(rootId);
     if (!root) continue;
-    root.replaceChildren();
     if (all.length && !list.length) {
       const empty = document.createElement('p');
       empty.className = 'helper';
       empty.textContent = 'No matches match this filter. Try "All" or clear search.';
-      root.append(empty);
+      root.replaceChildren(empty);
       continue;
     }
+    const frag = document.createDocumentFragment();
     for (const m of list) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'schedule-card' + (activeKey === `${m.clubId}:${m.matchId}` ? ' active' : '');
+      btn.className = `schedule-card status-${m.status || 'scheduled'}` + (activeKey === `${m.clubId}:${m.matchId}` ? ' active' : '');
       const head = document.createElement('div');
       head.className = 'schedule-card-head';
       const badge = document.createElement('span');
       badge.className = 'schedule-badge ' + (m.status || 'scheduled');
-      badge.textContent = m.status === 'live' ? '🔴 LIVE' : m.status === 'complete' ? '✓ FINAL' : '📅 SCHEDULED';
+      badge.textContent = m.status === 'live' ? '● LIVE' : m.status === 'complete' ? '✓ FINAL' : '◷ SCHEDULED';
       const idSpan = document.createElement('span');
       idSpan.textContent = `Match #${m.matchId}`;
       head.append(badge, idSpan);
@@ -355,8 +344,9 @@ function renderScheduleLists() {
           notice(err.message, 'error');
         }
       });
-      root.append(btn);
+      frag.append(btn);
     }
+    root.replaceChildren(frag);
   }
 }
 

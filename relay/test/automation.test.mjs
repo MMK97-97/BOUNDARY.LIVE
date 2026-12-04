@@ -116,7 +116,12 @@ test('graphicSvg renders bounded stingers, match summary card, and XML-escaped c
   assert.ok(sumSvg.includes('MATCH SUMMARY') && sumSvg.includes('KEY PERFORMERS'));
 
   const render = new GraphicRenderer(findFont());
-  const p1 = render.frame(score({ fetchedAt: 0 }), null, true, 'gold', 'SPONSOR A');
-  const p2 = render.frame(score({ fetchedAt: 0 }), null, true, 'gold', 'SPONSOR B');
+  const snap = score({ fetchedAt: 0 });
+  const p1 = render.frame(snap, null, true, 'gold', 'SPONSOR A');
+  const p1Repeat = render.frame(snap, null, true, 'gold', 'SPONSOR A');
+  assert.equal(p1, p1Repeat);
+  const p1Fresh = render.frame(score({ fetchedAt: 99999, commentary: [{ over: '7.5', text: 'Ignored by SVG' }] }), null, true, 'gold', 'SPONSOR A');
+  assert.equal(p1, p1Fresh);
+  const p2 = render.frame(snap, null, true, 'gold', 'SPONSOR B');
   assert.notEqual(Buffer.compare(p1, p2), 0);
 });

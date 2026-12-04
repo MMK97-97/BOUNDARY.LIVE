@@ -196,7 +196,8 @@ export function installInterface({ state, ui, home, notice }) {
       card.classList.toggle('selected', card.dataset.overlayCard === theme);
     }
     const shouldRenderPreview = !score || !state.coolMode || !state.live || currentPanel === 'graphics';
-    const key = JSON.stringify([score, programSize(state.camera), theme, state.overlayTicker || '']);
+    const compactScore = score ? (({ fetchedAt, error, commentary, ...rest }) => rest)(score) : null;
+    const key = JSON.stringify([compactScore, programSize(state.camera), theme, state.overlayTicker || '']);
     if (shouldRenderPreview && key !== scoreDrawingKey) {
       scoreDrawingKey = key;
       if (score) {
