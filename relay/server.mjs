@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v43', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v43' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v44', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v44' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -507,7 +507,7 @@ function run(ws, message, identity) {
   if (message.overlay !== false && !scores.snapshot().score) throw new Error('Connect a valid score feed, or turn off the score overlay before streaming.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boundary-live-'));
   const initialScore = selected && selected.clubId === scores.ids?.clubId && selected.matchId === scores.ids?.matchId ? scores.snapshot().score : null;
-  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, ready: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), idleWarned: false, pausedSince: 0, started: Date.now(), frames: 0, timer: null, autoEndOnResult: Boolean(selected) && message.automation?.autoEndOnResult !== false, startedMatchComplete: isMatchResultPublished(initialScore), autoEndTriggered: false, autoEndTimer: null, autoEndCancelled: false, stopReason: null, stopResult: '' };
+  const session = { ws, dir, match: selected, sessionId: identity.id, owner, deviceId: identity.deviceId, main: null, outputs: new Map(), ending: false, ready: false, bytes: 0, windowBytes: 0, windowAt: Date.now(), lastInput: Date.now(), idleWarned: false, pausedSince: 0, pauseWarned: false, started: Date.now(), frames: 0, timer: null, autoEndOnResult: Boolean(selected) && message.automation?.autoEndOnResult !== false, startedMatchComplete: isMatchResultPublished(initialScore), autoEndTriggered: false, autoEndTimer: null, autoEndCancelled: false, stopReason: null, stopResult: '' };
   active = session;
   if (!updateOverlay()) {
     active = null; fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
@@ -517,13 +517,13 @@ function run(ws, message, identity) {
   const coolMode = Boolean(message.coolMode);
   const fps = coolMode ? 24 : 30;
   const graphicFps = Math.max(1, Math.min(30, Number(process.env.GRAPHIC_FPS) || (isCloud ? 2 : 30)));
-  const preset = process.env.ENCODER_PRESET || (isCloud ? 'superfast' : 'veryfast');
-  const threads = Math.max(1, Math.min(4, Number(process.env.ENCODER_THREADS) || (isCloud ? 1 : 4)));
-  const default1080 = Number(process.env.LANDSCAPE_VIDEO_KBPS) || (coolMode ? 3200 : 4500);
+  const preset = process.env.ENCODER_PRESET || (isCloud ? 'ultrafast' : 'veryfast');
+  const threads = Math.max(1, Math.min(4, Number(process.env.ENCODER_THREADS) || (isCloud ? 2 : 4)));
+  const default1080 = Number(process.env.LANDSCAPE_VIDEO_KBPS) || (coolMode ? 3600 : 4800);
   const bitrate1080 = chosen.includes('facebook') ? Math.min(6000, default1080) : Math.max(2500, Math.min(14000, default1080));
   let mainError = '';
   const options = automationOptions(message.automation, process.env), outputHeight = Number(captureProfile({ width, height })), canvas = programSize({ width, height });
-  const targetBitrate = outputHeight === 1080 ? bitrate1080 : outputHeight === 720 ? (coolMode ? 1800 : 2500) : (coolMode ? 900 : 1200);
+  const targetBitrate = outputHeight === 1080 ? bitrate1080 : outputHeight === 720 ? (coolMode ? 2800 : 3500) : (coolMode ? 1200 : 1500);
   let main;
   session.program = new LiveProgram({ binary, font, dir, mimeType: message.mimeType, options,
     bitrateKbps: targetBitrate, audioBitrateKbps: coolMode ? 96 : 128,
@@ -585,7 +585,11 @@ function run(ws, message, identity) {
     }
   });
   session.timer = setInterval(() => {
-    if (ws.paused && session.pausedSince && Date.now() - session.pausedSince > 30000) { send(ws, { type: 'error', message: 'Cloud encoder fell behind the camera upload. Try 480p or 720p Cool Mode and restart.' }); finish(session, false); return; }
+    if (ws.paused && session.pausedSince) {
+      const pausedMs = Date.now() - session.pausedSince;
+      if (pausedMs > 75000) { send(ws, { type: 'error', code: 'BACKPRESSURE', recoverable: true, message: 'Cloud encoder momentarily saturated. Auto-recovering stream in Cool HD mode…' }); finish(session, false); return; }
+      if (pausedMs > 18000 && !session.pauseWarned) { session.pauseWarned = true; send(ws, { type: 'warning', message: 'Cloud encoder catching up on burst traffic — keeping broadcast live…' }); }
+    } else if (session.pauseWarned) { session.pauseWarned = false; }
     const idleMs = Date.now() - session.lastInput;
     if (!ws.paused && idleMs > CAMERA_IDLE_TIMEOUT_MS) { send(ws, { type: 'error', message: `No camera data for ${Math.round(CAMERA_IDLE_TIMEOUT_MS / 1000)} seconds. Keep Mini Preview (PiP) active or return to MK97 to resume.` }); finish(session, false); return; }
     if (!ws.paused && !session.idleWarned && idleMs > 15000) { session.idleWarned = true; send(ws, { type: 'warning', message: 'Camera upload paused while minimized — waiting for video frames to resume…' }); }

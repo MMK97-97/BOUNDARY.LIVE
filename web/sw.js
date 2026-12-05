@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mk97-studio-v43';
+const CACHE_NAME = 'mk97-studio-v44';
 const SHELL_ASSETS = [
   './',
   './index.html',

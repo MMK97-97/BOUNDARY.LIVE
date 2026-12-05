@@ -11,6 +11,17 @@ export function effectiveBitrate(profileKey, nativeProfile = '1080', coolMode = 
   const cap = nativeProfile === '1080' ? 3_500_000 : nativeProfile === '720' ? 2_000_000 : 950_000;
   return Math.min(base, cap);
 }
+export function cloudIngestBitrate(profileKey, nativeProfile = '1080', coolMode = false, isCloud = false) {
+  const base = effectiveBitrate(profileKey, nativeProfile, coolMode);
+  if (!isCloud) return base;
+  const isDetail = profileKey === 'detail';
+  const cloudCap = nativeProfile === '1080'
+    ? (coolMode ? 3_200_000 : isDetail ? 6_500_000 : 4_800_000)
+    : nativeProfile === '720'
+      ? (coolMode ? 2_400_000 : isDetail ? 4_800_000 : 3_600_000)
+      : (coolMode ? 1_000_000 : isDetail ? 2_200_000 : 1_600_000);
+  return Math.min(base, cloudCap);
+}
 export function relayOrigin(value) {
   const u = new URL(value);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);

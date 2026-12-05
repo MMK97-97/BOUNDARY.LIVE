@@ -1,6 +1,6 @@
 import { installInterface } from './interface.mjs';
 import { openNativeCamera, captureProfile, programSize } from './capture.mjs';
-import { PROFILES, effectiveBitrate, captureReady, parseMatch, relayOrigin, chooseMime, supportedMimes, clampZoom, duration, preflight } from './core.mjs';
+import { PROFILES, effectiveBitrate, cloudIngestBitrate, captureReady, parseMatch, relayOrigin, chooseMime, supportedMimes, clampZoom, duration, preflight } from './core.mjs';
 import { installStudio } from './studio.mjs';
 import { installYouTube } from './youtube.mjs';
 import { createFeed, fetchPublicSchedule } from './feed.mjs';
@@ -89,7 +89,8 @@ function updateRecBadge() {
       const mm = String(Math.floor(s / 60)).padStart(2, '0');
       const ss = String(s % 60).padStart(2, '0');
       const mb = (localRecorder.bytes / 1048576).toFixed(1);
-      $('recBadge').textContent = `● REC ${mm}:${ss}${localRecorder.bytes > 0 ? ` · ${mb} MB` : ''}`;
+      const tag = localRecorder.resolutionLabel ? ` ${localRecorder.resolutionLabel}` : '';
+      $('recBadge').textContent = `● REC${tag} ${mm}:${ss}${localRecorder.bytes > 0 ? ` · ${mb} MB` : ''}`;
     }
   }
 }
@@ -101,9 +102,9 @@ const localRecorder = new LocalClipRecorder({
     updateRecBadge();
     updateControls();
   },
-  onSaved: ({ filename, bytes, durationSeconds }) => {
+  onSaved: ({ filename, bytes, durationSeconds, resolutionLabel }) => {
     const mb = (bytes / 1048576).toFixed(1);
-    notice(`Local HD backup saved to your device (${filename} · ${mb} MB · ${durationSeconds}s). Zero cloud retention.`, 'success');
+    notice(`Saved ${resolutionLabel || 'HD'} local backup (${filename} · ${mb} MB · ${durationSeconds}s). Zero cloud retention.`, 'success');
   },
   onError: msg => notice(msg, 'error')
 });
@@ -1003,7 +1004,9 @@ async function zoom(value) {
       if (!track) break;
       await track.applyConstraints({ advanced: [{ zoom: next }] });
       state.camera = track.getSettings(); displayZoom(state.camera.zoom ?? next);
-      if (!captureReady(state.camera, state.captureResolution)) { if (state.live) abortStream('Camera resolution changed below the selected quality. Restart with a supported camera.'); throw new Error('Zoom changed capture resolution. Reopen the camera.'); }
+      if (!captureReady(state.camera, state.captureResolution) && !state.live) {
+        throw new Error('Zoom changed capture resolution. Reopen the camera.');
+      }
     }
   } catch (error) { pendingZoom = null; notice('Zoom could not be applied: ' + error.message, 'error'); }
   finally { zoomApplying = false; updateControls(); }
@@ -1162,12 +1165,15 @@ function cleanupStream() {
 function abortStream(message) { cleanupStream(); notice(message, 'error'); }
 function createLiveRecorder(stream, bitrate, coolMode) {
   const mimes = supportedMimes(window.MediaRecorder);
-  const audioBits = coolMode ? 64_000 : 128_000;
+  const audioBits = coolMode ? 96_000 : 128_000;
+  const safeBitrate = Math.min(bitrate, 4_500_000);
   let lastErr = null;
   for (const mimeType of mimes) {
     for (const opts of [
       { mimeType, videoBitsPerSecond: bitrate, audioBitsPerSecond: audioBits },
       { mimeType, videoBitsPerSecond: bitrate },
+      { mimeType, videoBitsPerSecond: safeBitrate, audioBitsPerSecond: 128_000 },
+      { mimeType, videoBitsPerSecond: safeBitrate },
       { mimeType }
     ]) {
       try {
@@ -1235,7 +1241,8 @@ async function startStream() {
   let ws;
   try {
     const nativeProfile = captureProfile(capture);
-    const bitrate = effectiveBitrate($('qualitySelect').value, nativeProfile, Boolean(state.coolMode));
+    const isCloudRelay = state.info?.mode === 'cloud' || /\.onrender\.com$/i.test(new URL(state.relay).hostname);
+    const bitrate = cloudIngestBitrate($('qualitySelect').value, nativeProfile, Boolean(state.coolMode), isCloudRelay);
     const { recorder, mimeType } = createLiveRecorder(state.stream, bitrate, Boolean(state.coolMode));
     state.recorder = recorder;
     const { ticket } = await api('/api/ticket', { method: 'POST', body: '{}', timeoutMs: 30000 });
@@ -1251,10 +1258,31 @@ async function startStream() {
         match: state.score ? { clubId: state.score.clubId, matchId: state.score.matchId } : null,
         automation: { milestones: $('autoMilestones').checked, cards: $('autoCards').checked, stingers: Boolean($('autoStingers')?.checked ?? true), autoEndOnResult: Boolean($('autoEndOnResult')?.checked ?? true) } }));
     };
+    let bufferWarnedAt = 0;
     recorder.ondataavailable = event => {
       if (!event.data.size || state.socket !== ws) return;
-      if (ws.readyState !== WebSocket.OPEN) return abortStream('Upload connection was lost. Start a new stream after reconnecting.');
-      if (ws.bufferedAmount + event.data.size > 16 * 1024 * 1024) return abortStream('Upload cannot keep up with the selected quality. Improve your connection or choose Balanced, then restart.');
+      if (ws.readyState !== WebSocket.OPEN) {
+        const wasLive = state.live;
+        cleanupStream();
+        if (wasLive && shouldAutoReconnect()) scheduleAutoReconnect();
+        else notice('Upload connection was lost. Start a new stream after reconnecting.', 'error');
+        return;
+      }
+      const queued = ws.bufferedAmount + event.data.size;
+      if (queued > 32 * 1024 * 1024) {
+        const wasLive = state.live;
+        cleanupStream();
+        if (wasLive && shouldAutoReconnect()) {
+          scheduleAutoReconnect({ adaptCool: true, reason: 'Upload congested — auto-switching to Cool HD & reconnecting…' });
+        } else {
+          notice('Upload cannot keep up with the selected quality. Improve your connection or choose 720p Cool Mode, then restart.', 'error');
+        }
+        return;
+      }
+      if (queued > 12 * 1024 * 1024 && Date.now() - bufferWarnedAt > 15000) {
+        bufferWarnedAt = Date.now();
+        notice('Mobile signal dipped briefly — buffering live HD frames…', 'warning');
+      }
       ws.send(event.data); state.uploaded += event.data.size;
     };
     recorder.onerror = e => abortStream(`Camera encoding failed${e?.error?.message ? ': ' + e.error.message : ''}. Reopen the camera or try another browser.`);
@@ -1279,7 +1307,16 @@ async function startStream() {
           renderMoments();
         }
         wakeLock(true); bgKeeper.start({ intervalMs: 4000 }); updateControls(); resetAutoDimTimer(); ui?.closeDrawer(); notice('Camera upload started. Background keep-alive is active — confirm Go Live in your platform’s preview.', 'success');
-      } else if (message.type === 'error') abortStream(message.message);
+      } else if (message.type === 'error') {
+        const wasLive = state.live;
+        const isBackpressure = Boolean(message.recoverable || message.code === 'BACKPRESSURE' || /fell behind|saturated|timed out/i.test(message.message || ''));
+        cleanupStream();
+        if (wasLive && isBackpressure && shouldAutoReconnect()) {
+          scheduleAutoReconnect({ adaptCool: true, reason: 'Cloud encoder briefly saturated — auto-recovering in Cool HD mode…' });
+        } else {
+          notice(message.message, 'error');
+        }
+      }
       else if (message.type === 'warning') notice(message.message);
       else if (message.type === 'graphic') {
         ui?.graphic(message.graphic);
@@ -1370,15 +1407,21 @@ function shouldAutoReconnect() {
     (typeof navigator === 'undefined' || navigator.onLine !== false)
   );
 }
-function scheduleAutoReconnect() {
-  const delays = [3000, 6000, 10000];
+function scheduleAutoReconnect({ adaptCool = false, reason = '' } = {}) {
+  const delays = [2500, 5000, 9000];
   const attempt = state.reconnectAttempts + 1;
-  const delayMs = delays[state.reconnectAttempts] || 10000;
+  const delayMs = delays[state.reconnectAttempts] || 9000;
   state.reconnectAttempts = attempt;
-  if ($('reconnectTitle')) $('reconnectTitle').textContent = `Reconnecting broadcast (${attempt}/3)…`;
-  if ($('reconnectText')) $('reconnectText').textContent = `Signal dipped briefly. Retrying in ${Math.round(delayMs / 1000)}s…`;
+  if (adaptCool && !state.coolMode) {
+    state.coolMode = true;
+    save('coolMode', '1');
+    if ($('coolModeToggle')) $('coolModeToggle').checked = true;
+    syncThermalConfig();
+  }
+  if ($('reconnectTitle')) $('reconnectTitle').textContent = `Auto-recovering broadcast (${attempt}/3)…`;
+  if ($('reconnectText')) $('reconnectText').textContent = reason || `Signal dipped briefly. Resuming live HD in ${Math.round(delayMs / 1000)}s…`;
   if ($('reconnectBanner')) $('reconnectBanner').hidden = false;
-  notice(`Connection dipped — auto-reconnecting (attempt ${attempt}/3)…`, 'warning');
+  notice(reason || `Connection dipped — auto-reconnecting (attempt ${attempt}/3)…`, 'warning');
   clearTimeout(state.reconnectTimer);
   state.reconnectTimer = setTimeout(() => {
     state.reconnectTimer = null;
@@ -1541,10 +1584,19 @@ function toggleLocalRecording() {
   if (!state.stream) return notice('Open the camera first to record a local HD backup.', 'info');
   try {
     const label = state.score ? `${state.score.batting}-vs-${state.score.bowling}` : 'Cricket-Studio';
-    const height = Math.min(Number(state.camera?.width) || 1920, Number(state.camera?.height) || 1080);
-    localRecorder.start(state.stream, { matchLabel: label, quality: state.recQuality, resolutionHeight: height });
+    const settings = rawVideoTrack()?.getSettings?.() || state.camera || {};
+    const w = Number(settings.width) || 1920;
+    const h = Number(settings.height) || 1080;
+    const shortSide = Math.min(w, h);
+    localRecorder.start(state.stream, { matchLabel: label, quality: state.recQuality, width: w, height: h, resolutionHeight: shortSide });
     const prof = RECORDING_PROFILES[state.recQuality]?.label || 'Broadcast HD';
-    notice(`Local recording started (${prof} · saved directly to your device Downloads).`, 'success');
+    const resTag = localRecorder.resolutionLabel || 'HD';
+    notice(
+      shortSide < 680
+        ? `Local recording started at 480p (${prof}). Switch camera to 720p or 1080p before opening camera for HD recording.`
+        : `Recording ${resTag} locally (${prof} · saved directly to your device Downloads).`,
+      shortSide < 680 ? 'warning' : 'success'
+    );
   } catch (err) {
     notice(err?.message || 'Could not start local recording.', 'error');
   }

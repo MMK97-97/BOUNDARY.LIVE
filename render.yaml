@@ -31,9 +31,9 @@ services:
       - key: CRICCLUBS_SCORECARD_ENABLED
         value: "true"
       - key: ENCODER_PRESET
-        value: "superfast"
+        value: "ultrafast"
       - key: ENCODER_THREADS
-        value: "1"
+        value: "2"
       - key: GRAPHIC_FPS
         value: "2"
 # Render supplies RENDER_EXTERNAL_URL. MK97 adds only that exact origin to its
