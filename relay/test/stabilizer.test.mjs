@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STABILIZER_MODES,
+  PICTURE_PROFILES,
   normalizeStabilizerMode,
+  normalizePictureProfile,
   computeProjections,
   estimateShift1D,
   rotationCoverScale,
   computeHorizonRollDeg,
   GimbalFilter,
-  applyHardwareStabilization
+  applyHardwareStabilization,
+  applyHardwareExposure,
+  applyTapFocus
 } from '../../web/stabilizer.mjs';
 
 function makePatternRgba(width, height, shiftX = 0, shiftY = 0) {
@@ -96,4 +100,27 @@ test('applyHardwareStabilization applies supported optical/continuous constraint
   });
   const offRes = await applyHardwareStabilization(track, 'off');
   assert.equal(offRes.applied, false);
+});
+
+test('picture profiles, exposure compensation, and tap-to-focus normalize and apply safely', async () => {
+  assert.equal(normalizePictureProfile('vivid'), 'vivid');
+  assert.equal(normalizePictureProfile('dusk'), 'dusk');
+  assert.equal(normalizePictureProfile('unknown'), 'natural');
+  assert.match(PICTURE_PROFILES.vivid.filter, /saturate/);
+  let lastConstraint = null;
+  const track = {
+    getCapabilities: () => ({
+      exposureCompensation: { min: -2, max: 2, step: 0.5 },
+      pointsOfInterest: true,
+      focusMode: ['continuous', 'single-shot']
+    }),
+    applyConstraints: async c => { lastConstraint = c; }
+  };
+  const exp = await applyHardwareExposure(track, 1.3);
+  assert.equal(exp.supported, true);
+  assert.equal(exp.value, 1.5);
+  assert.equal(lastConstraint.advanced[0].exposureCompensation, 1.5);
+  const focused = await applyTapFocus(track, 0.25, 0.75);
+  assert.equal(focused, true);
+  assert.deepEqual(lastConstraint.advanced[0].pointsOfInterest, [{ x: 0.25, y: 0.75 }]);
 });

@@ -7,8 +7,18 @@ export const STABILIZER_MODES = Object.freeze({
   pro: { id: 'pro', label: 'Pro Gimbal (EIS + Horizon Lock)', crop: 0.11, followAlpha: 0.09, maxRollDeg: 8, horizonLock: true }
 });
 
+export const PICTURE_PROFILES = Object.freeze({
+  natural: { id: 'natural', label: 'Natural (True color)', filter: 'none' },
+  vivid: { id: 'vivid', label: 'Cricket Vivid (Sun & Grass pop)', filter: 'contrast(1.08) saturate(1.16)' },
+  dusk: { id: 'dusk', label: 'Dusk / Floodlights (Shadow lift)', filter: 'brightness(1.12) contrast(1.06) saturate(1.08)' }
+});
+
 export function normalizeStabilizerMode(mode) {
   return Object.hasOwn(STABILIZER_MODES, mode) ? mode : 'off';
+}
+
+export function normalizePictureProfile(profile) {
+  return Object.hasOwn(PICTURE_PROFILES, profile) ? profile : 'natural';
 }
 
 // Compute 1D mean-subtracted horizontal & vertical luminance projections for fast O(W+H) EIS.
@@ -193,6 +203,41 @@ export async function applyHardwareStabilization(track, mode = 'smooth') {
   }
 }
 
+export async function applyHardwareExposure(track, ev = 0) {
+  if (!track?.getCapabilities || !track?.applyConstraints) return { supported: false, value: 0 };
+  const cap = track.getCapabilities()?.exposureCompensation;
+  if (!cap || !Number.isFinite(cap.min) || !Number.isFinite(cap.max) || cap.max <= cap.min) {
+    return { supported: false, value: 0 };
+  }
+  const clamped = Math.max(cap.min, Math.min(cap.max, Number(ev) || 0));
+  const step = Number(cap.step) > 0 ? Number(cap.step) : 0.1;
+  const snapped = Math.round(clamped / step) * step;
+  try {
+    await track.applyConstraints({ advanced: [{ exposureCompensation: snapped }] });
+    return { supported: true, value: snapped, min: cap.min, max: cap.max, step };
+  } catch {
+    return { supported: false, value: 0 };
+  }
+}
+
+export async function applyTapFocus(track, normX = 0.5, normY = 0.5) {
+  if (!track?.getCapabilities || !track?.applyConstraints) return false;
+  const caps = track.getCapabilities() || {};
+  const x = Math.max(0.05, Math.min(0.95, Number(normX) || 0.5));
+  const y = Math.max(0.05, Math.min(0.95, Number(normY) || 0.5));
+  const adv = {};
+  if (caps.pointsOfInterest) adv.pointsOfInterest = [{ x, y }];
+  if (Array.isArray(caps.focusMode) && caps.focusMode.includes('single-shot')) adv.focusMode = 'single-shot';
+  else if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+  if (!Object.keys(adv).length) return false;
+  try {
+    await track.applyConstraints({ advanced: [adv] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function requestMotionSensorPermission(env = globalThis) {
   try {
     const D = env.DeviceOrientationEvent;
@@ -207,8 +252,9 @@ export async function requestMotionSensorPermission(env = globalThis) {
 }
 
 export class GimbalStabilizer {
-  constructor({ mode = 'off', onTelemetry = () => {}, env = globalThis } = {}) {
+  constructor({ mode = 'off', pictureProfile = 'natural', onTelemetry = () => {}, env = globalThis } = {}) {
     this.mode = normalizeStabilizerMode(mode);
+    this.pictureProfile = normalizePictureProfile(pictureProfile);
     this.onTelemetry = onTelemetry;
     this.env = env;
     this.filter = new GimbalFilter(this.mode);
@@ -247,7 +293,11 @@ export class GimbalStabilizer {
     }
   }
 
-  async attach(rawStream, { fps = 30 } = {}) {
+  setPictureProfile(profile) {
+    this.pictureProfile = normalizePictureProfile(profile);
+  }
+
+  async attach(rawStream, { fps = 30, audioTracks = null } = {}) {
     this.detach();
     this.rawStream = rawStream;
     this.fps = Math.max(15, Math.min(60, Number(fps) || 30));
@@ -255,10 +305,16 @@ export class GimbalStabilizer {
     if (!videoTrack) return rawStream;
 
     await applyHardwareStabilization(videoTrack, this.mode);
-    if (this.mode === 'off') {
-      this.outputStream = rawStream;
+    const chosenAudio = Array.isArray(audioTracks) ? audioTracks : rawStream.getAudioTracks();
+    const needsCanvas = this.mode !== 'off' || this.pictureProfile !== 'natural';
+    if (!needsCanvas) {
+      if (chosenAudio !== rawStream.getAudioTracks() && typeof this.env.MediaStream === 'function') {
+        this.outputStream = new this.env.MediaStream([videoTrack, ...chosenAudio]);
+      } else {
+        this.outputStream = rawStream;
+      }
       this.emitTelemetry();
-      return rawStream;
+      return this.outputStream;
     }
 
     const doc = this.env.document;
@@ -312,7 +368,7 @@ export class GimbalStabilizer {
     this.renderFrame();
 
     const captured = canvas.captureStream(this.fps);
-    const outTracks = [...captured.getVideoTracks(), ...rawStream.getAudioTracks()];
+    const outTracks = [...captured.getVideoTracks(), ...chosenAudio];
     this.outputStream = new this.env.MediaStream(outTracks);
 
     this.scheduleNextFrame();
@@ -373,7 +429,7 @@ export class GimbalStabilizer {
     let dxNorm = 0;
     let dyNorm = 0;
     let contrast = 0;
-    if (this.analysisCtx) {
+    if (this.mode !== 'off' && this.analysisCtx) {
       try {
         this.analysisCtx.drawImage(this.sourceVideo, 0, 0, 64, 36);
         const data = this.analysisCtx.getImageData(0, 0, 64, 36).data;
@@ -395,7 +451,9 @@ export class GimbalStabilizer {
     const ty = step.offsetYNorm * vh;
 
     const ctx = this.ctx;
+    const filterCss = PICTURE_PROFILES[this.pictureProfile]?.filter || 'none';
     ctx.save();
+    if ('filter' in ctx) ctx.filter = filterCss;
     ctx.translate(vw / 2 + tx, vh / 2 + ty);
     if (Math.abs(rollRad) > 1e-4) ctx.rotate(-rollRad);
     ctx.scale(totalScale, totalScale);

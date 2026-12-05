@@ -556,7 +556,20 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   }
   function graphics(a, force = false) {
     if (!force && activeDrawer !== 'stats') return;
-    const rows = [['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'], ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'], ['Gimbal stabilization', state.gimbalMode === 'pro' ? 'Pro EIS + Horizon Lock' : state.gimbalMode === 'smooth' ? 'Smooth EIS' : 'Off'], ['Orientation', state.orientationLock === 'landscape' ? 'Landscape locked' : state.orientationLock === 'portrait' ? 'Portrait locked' : 'Auto rotate'], ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'], ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'], ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'], ['On-air graphic', a?.current?.type || 'Live camera'], ['Cloud studio', state.session ? 'Connected' : 'Disconnected'], ['Viewer count', 'Check platform analytics']];
+    const rows = [
+      ['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'],
+      ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'],
+      ['Gimbal stabilization', state.gimbalMode === 'pro' ? 'Pro EIS + Horizon Lock' : state.gimbalMode === 'smooth' ? 'Smooth EIS' : 'Off'],
+      ['Picture look', state.pictureProfile === 'vivid' ? 'Cricket Vivid' : state.pictureProfile === 'dusk' ? 'Dusk / Floodlights' : 'Natural'],
+      ['Audio filter', state.audioPreset === 'commentary' ? 'Commentary Voice Boost' : state.audioPreset === 'wind' ? 'Outdoor Wind-Cut' : 'Raw ground audio'],
+      ['Orientation', state.orientationLock === 'landscape' ? 'Landscape locked' : state.orientationLock === 'portrait' ? 'Portrait locked' : 'Auto rotate'],
+      ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'],
+      ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'],
+      ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'],
+      ['On-air graphic', a?.current?.type || 'Live camera'],
+      ['Cloud studio', state.session ? 'Connected' : 'Disconnected'],
+      ['Viewer count', 'Check platform analytics']
+    ];
     const sig = rows.map(r => r[1]).join('|');
     if (!force && sig === lastStatsSig) return;
     lastStatsSig = sig;
@@ -620,6 +633,11 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     else if (k === 'g') { e.preventDefault(); panel('graphics'); }
     else if (k === 'f') { e.preventDefault(); fullscreen(); }
     else if (k === 'b' && state.live && !$('dimScreen').disabled) { e.preventDefault(); $('dimScreen').click(); }
+    else if (k === '4' && state.live && !$('quickFour')?.disabled) { e.preventDefault(); $('quickFour').click(); }
+    else if (k === '6' && state.live && !$('quickSix')?.disabled) { e.preventDefault(); $('quickSix').click(); }
+    else if (k === 'w' && state.live && !$('quickWicket')?.disabled) { e.preventDefault(); $('quickWicket').click(); }
+    else if (k === 's' && state.live && !$('quickSummary')?.disabled) { e.preventDefault(); $('quickSummary').click(); }
+    else if (k === 'k' && state.live && $('markMomentBtn')) { e.preventDefault(); $('markMomentBtn').click(); }
   });
   return { panel, closeDrawer, update, score, graphics, graphic, resetMonitor, fullscreen, exitFullscreen: exitFullscreenMode, applyOrientationLock, frameMonitor: settleFrame };
 }
