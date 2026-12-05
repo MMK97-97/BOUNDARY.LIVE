@@ -206,6 +206,10 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     $('applyTickerBtn')?.addEventListener('click', () => applyTicker($('overlayTickerInput').value));
     $('clearTickerBtn')?.addEventListener('click', () => applyTicker(''));
     $('overlayTickerInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyTicker($('overlayTickerInput').value); } });
+    $('tickerPresets')?.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-ticker-preset]');
+      if (btn) applyTicker(btn.dataset.tickerPreset);
+    });
   }
   $('autoStingers')?.addEventListener('change', () => {
     if (state.live) sendControl({ type: 'stingers', enabled: $('autoStingers').checked });
@@ -528,6 +532,30 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
       const metrics = el('div', null, 'source-metrics');
       for (const [value, caption] of metricItems) { const m = el('div'); m.append(el('strong', value), el('span', caption)); metrics.append(m); }
       stats.append(metrics);
+      if (!eq.isScheduled) {
+        const runsNum = Number(s.runs) || 0;
+        const goal = eq.isChasing ? Math.max(1, Number(eq.target) || 1) : Math.max(1, Number(eq.projected) || Math.max(runsNum, 1));
+        const pct = Math.max(0, Math.min(100, Math.round((runsNum / goal) * 100)));
+        const rrrNum = Number(eq.rrr), crrNum = Number(eq.crr);
+        const pressure = eq.isComplete ? { label: 'Match Complete', tone: 'good' }
+          : eq.isChasing && Number.isFinite(rrrNum) && rrrNum > 0
+            ? (rrrNum <= crrNum * 0.9 ? { label: 'Batting in Control', tone: 'good' }
+              : rrrNum <= 10.5 ? { label: 'Tight Chase', tone: 'warning' }
+                : { label: 'High Pressure', tone: 'bad' })
+            : { label: `Projected ${eq.projected}`, tone: '' };
+        const card = el('div', null, 'momentum-card');
+        const head = el('div', null, 'momentum-head');
+        head.append(el('strong', eq.isChasing ? `Chase Progress (${pct}%)` : `1st Innings Pace (${pct}%)`), el('span', pressure.label, `momentum-badge ${pressure.tone}`.trim()));
+        const track = el('div', null, 'momentum-track');
+        const fill = el('div', null, 'momentum-fill');
+        fill.style.width = `${pct}%`;
+        track.append(fill);
+        const sub = el('p', eq.isChasing && eq.runsNeeded != null
+          ? `${runsNum} of ${goal} runs · Need ${eq.runsNeeded} off ${eq.ballsLeft ?? '—'} balls${eq.rrr ? ` · RRR ${eq.rrr}` : ''}`
+          : `${runsNum} runs in ${s.overs} ov · Current RR ${s.runRate || eq.crr.toFixed(2)} · Projected ${eq.projected}`, 'momentum-sub');
+        card.append(head, track, sub);
+        stats.append(card);
+      }
       stats.append(table('TEAMS', teams, [['Team', 'name'], ['R', 'runs'], ['W', 'wickets'], ['O', 'overs'], ['RR', 'runRate']]));
       const infoLines = [
         s.series ? 'Series: ' + s.series : '',

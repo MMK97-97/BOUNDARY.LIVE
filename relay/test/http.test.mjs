@@ -208,4 +208,10 @@ test('hardened security headers, anti-tracking policy, zero-data public config a
   const polluted = await fetch(base + '/api/match', { method: 'POST', headers: headers(session), body: '{"__proto__":{"polluted":"yes"},"clubId":"300","matchId":"987"}' });
   assert.equal(polluted.status, 502);
   assert.equal(({}).polluted, undefined);
+  const build = await fetch(base + '/build.json');
+  assert.equal(build.status, 200);
+  assert.equal(build.headers.get('cache-control'), 'no-store');
+  const buildJson = await build.json();
+  assert.equal(buildJson.name, 'MK97');
+  assert.ok(typeof buildJson.build === 'string' && buildJson.build.length > 0);
 });

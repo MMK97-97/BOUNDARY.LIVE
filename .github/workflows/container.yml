@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build runtime
         run: docker build --tag mk97-ci .
       - name: Check non-root runtime, encoder and cloud origin
@@ -42,4 +42,6 @@ jobs:
             const session=await r.json();
             const info=await (await fetch(root+"/api/info",{headers:{Origin:origin,Authorization:"Bearer "+session.sessionToken}})).json();
             if(!info.encoder?.ready||info.mode!=="cloud")throw Error("Cloud encoder not ready");
-            console.log("Cloud container ready; encoder available; non-root runtime verified.");'
+            const build=await (await fetch(root+"/build.json")).json();
+            if(build.name!=="MK97"||!build.build)throw Error("Build metadata endpoint missing");
+            console.log("Cloud container ready; encoder available; non-root runtime verified; build:",build.build);'

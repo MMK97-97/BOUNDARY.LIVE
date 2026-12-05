@@ -153,8 +153,10 @@ function updateTelemetryHud() {
     signalState = weak ? 'warning' : 'good';
     parts.push(weak ? '● Weak' : fair ? '● Fair' : '● Strong');
     parts.push(`${state.uploadMbps.toFixed(1)} Mbps`);
+    if (state.uploaded > 0) parts.push(`${(state.uploaded / 1048576).toFixed(1)} MB`);
   }
   if (state.live && state.rttMs != null) parts.push(`${state.rttMs} ms`);
+  if (state.stream && state.audioPreset !== 'raw') parts.push(state.audioPreset === 'commentary' ? '🎙 Voice' : '🎙 Wind-Cut');
   if (state.coolMode) parts.push('Cool 24fps');
   if (state.batteryLevel != null) parts.push(`🔋 ${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? '⚡' : ''}`);
   if ($('telemetryHud')) {
@@ -242,6 +244,23 @@ function updateControls() {
       if ($(id)) $(id).disabled = !state.live || !state.programEnabled;
     }
     if ($('markMomentBtn')) $('markMomentBtn').disabled = !state.live;
+  }
+  if ($('readinessStrip')) {
+    $('readinessStrip').hidden = Boolean(state.live || state.starting || state.stopping);
+    const cloudOk = Boolean(state.session && state.info?.encoder?.ready);
+    const matchOk = !$('overlayToggle')?.checked || Boolean(state.score);
+    const destOk = currentDestinations().length > 0;
+    const camOk = Boolean(state.stream && state.camera && captureReady(state.camera, state.captureResolution));
+    const setPill = (id, ok, label) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle('ready', ok);
+      el.replaceChildren(document.createElement('i'), document.createTextNode(ok ? `${label} ✓` : label));
+    };
+    setPill('readyCloud', cloudOk, 'Cloud');
+    setPill('readyMatch', matchOk, 'Match');
+    setPill('readyDest', destOk, 'Platform');
+    setPill('readyCamera', camOk, 'Camera');
   }
   if ($('orientationButton')) {
     const isLocked = state.orientationLock !== 'auto';
@@ -854,6 +873,7 @@ async function zoom(value) {
   finally { zoomApplying = false; updateControls(); }
 }
 $('openCamera').addEventListener('click', () => openCamera());
+$('readyCamera')?.addEventListener('click', () => { if (!state.stream) openCamera(); else ui?.panel('advanced', 'cameraSettingsPanel'); });
 $('closeCamera').addEventListener('click', () => closeCamera());
 $('cameraSelect').addEventListener('change', event => openCamera(event.target.value));
 $('zoomPresets').addEventListener('click', event => { const button = event.target.closest('button[data-zoom]'); if (button && !button.disabled) zoom(button.dataset.zoom); });
