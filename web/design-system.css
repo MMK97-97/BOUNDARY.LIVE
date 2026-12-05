@@ -1119,7 +1119,8 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines,body.thermal-co
   padding:8px 12px;border-bottom:1px solid var(--border-subtle);background:rgba(10,132,255,.08)
 }
 .design-v19 .cb-back-matches-bar[hidden]{display:none}
-.design-v19 .cb-app[data-cb-page="home"] #cbLeagueFeedSection{display:none}
+.design-v19 .cb-app[data-cb-page="home"] #cbLeagueFeedSection,
+.design-v19 .cb-app[data-cb-page="home"] .cb-broadcast-deck{display:none}
 .design-v19 .cb-app[data-cb-page="matches"] #cbCarouselSection,
 .design-v19 .cb-app[data-cb-page="matches"] #cbMatchCenter,
 .design-v19 .cb-app[data-cb-page="matches"] .cb-broadcast-deck,

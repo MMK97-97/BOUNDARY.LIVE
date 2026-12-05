@@ -9,7 +9,8 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
   }
   function home() {
     if (state.live || state.starting || state.stopping) { notice('Keep the camera studio open during upload. Use the side tools for score, stats and stream controls.'); return; }
-    ui.closeDrawer(); $('home').hidden = false; $('studio').hidden = true; document.body.classList.add('at-home'); onView('home'); $('enterStudio').focus();
+    ui.closeDrawer(); $('home').hidden = false; $('studio').hidden = true; document.body.classList.add('at-home'); onView('home');
+    ($('home').dataset.cbPage === 'studio' ? $('enterStudio') : $('homeMenuButton'))?.focus();
   }
   $('enterStudio').addEventListener('click', () => openStudio());
   $('homeHeroGoStudio')?.addEventListener('click', () => openStudio());
