@@ -26,8 +26,8 @@ export async function openNativeCamera(media, resolution = '1080', deviceId = ''
       let stream;
       try {
         stream = await media.getUserMedia({ video, audio });
-        const vTrack = stream.getVideoTracks()[0];
-        const aTrack = stream.getAudioTracks()[0];
+        const vTrack = stream.getVideoTracks?.()[0];
+        const aTrack = stream.getAudioTracks?.()[0];
         // Signal hardware encoders for crisp sports motion & full-spectrum natural pitch/commentary audio
         try { if (vTrack && 'contentHint' in vTrack) vTrack.contentHint = 'motion'; } catch {}
         try { if (aTrack && 'contentHint' in aTrack) aTrack.contentHint = 'music'; } catch {}
