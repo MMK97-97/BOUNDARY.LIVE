@@ -145,6 +145,8 @@ export function installCricbuzzHub({
 }) {
   let activeTab = 'live';
   let activePage = 'home';
+  let homeTab = 'live';
+  let matchReturnPage = 'home';
   let statusFilter = 'all';
   let lastClubRendered = '';
   let lastLoadedKey = '';
@@ -157,7 +159,7 @@ export function installCricbuzzHub({
     activePage = nextPage;
     const homeEl = $('home');
     if (homeEl) homeEl.dataset.cbPage = activePage;
-    const navKey = activePage === 'match' ? 'matches' : activePage;
+    const navKey = activePage === 'match' ? matchReturnPage : activePage;
     const nav = $('cbBottomNav');
     if (nav) {
       for (const b of nav.querySelectorAll('button[data-cb-nav]')) {
@@ -167,7 +169,7 @@ export function installCricbuzzHub({
       }
     }
     if ($('cbSectionKicker')) {
-      $('cbSectionKicker').textContent = activePage === 'matches' ? 'ALL MATCHES' : 'FEATURED MATCHES';
+      $('cbSectionKicker').textContent = activePage === 'matches' ? 'ALL MATCHES' : 'LEAGUES';
     }
     if ($('cbSeeAllMatches')) {
       $('cbSeeAllMatches').hidden = activePage !== 'home';
@@ -175,10 +177,28 @@ export function installCricbuzzHub({
     if ($('cbBackToMatchesBar')) {
       $('cbBackToMatchesBar').hidden = activePage !== 'match';
     }
+    if ($('cbBackToMatches')) {
+      $('cbBackToMatches').textContent = matchReturnPage === 'matches' ? '← Back to All Matches' : '← Back to Home';
+    }
     if (scrollTop) {
       homeEl?.scrollTo?.({ top: 0, behavior: 'auto' });
       if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
     }
+  }
+
+  function setHomeTab(next) {
+    if (!['live', 'scheduled', 'complete'].includes(next)) return;
+    homeTab = next;
+    const bar = $('cbHomeTabs');
+    if (bar) {
+      for (const btn of bar.querySelectorAll('button[data-cb-home-tab]')) {
+        const active = btn.dataset.cbHomeTab === homeTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      }
+    }
+    lastCarouselSig = '';
+    renderCarousel();
   }
 
   function setTab(nextTab) {
@@ -216,6 +236,11 @@ export function installCricbuzzHub({
     if (btn) setStatusFilter(btn.dataset.cbStatus);
   });
 
+  $('cbHomeTabs')?.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-cb-home-tab]');
+    if (btn) setHomeTab(btn.dataset.cbHomeTab);
+  });
+
   $('cbAddScheduleBtn')?.addEventListener('click', () => {
     openPasteSchedule?.();
   });
@@ -225,7 +250,7 @@ export function installCricbuzzHub({
   });
 
   $('cbBackToMatches')?.addEventListener('click', () => {
-    setPage('matches');
+    setPage(matchReturnPage);
   });
 
   $('cbLeaguePills')?.addEventListener('click', e => {
@@ -286,11 +311,8 @@ export function installCricbuzzHub({
     }
     const targetTab = preferredTab || (card.status === 'complete' ? 'scorecard' : 'live');
     setTab(targetTab);
-    if (fromMatches || activePage === 'matches') {
-      setPage('match');
-    } else {
-      $('cbMatchCenter')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    }
+    matchReturnPage = fromMatches || activePage === 'matches' ? 'matches' : 'home';
+    setPage('match');
     return true;
   }
 
@@ -359,6 +381,21 @@ export function installCricbuzzHub({
         btn.setAttribute('aria-pressed', String(active));
       }
     }
+    const homeBar = $('cbHomeTabs');
+    if (homeBar) {
+      const homeLabels = {
+        live: `● Live (${live})`,
+        scheduled: `Schedule (${scheduled})`,
+        complete: `Results (${complete})`
+      };
+      for (const btn of homeBar.querySelectorAll('button[data-cb-home-tab]')) {
+        const key = btn.dataset.cbHomeTab;
+        btn.textContent = homeLabels[key] || btn.textContent;
+        const active = key === homeTab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      }
+    }
     if ($('cbLeagueStatusText')) {
       $('cbLeagueStatusText').textContent = state.scheduleLoading
         ? `Loading ${label} live, scheduled & completed matches…`
@@ -404,16 +441,20 @@ export function installCricbuzzHub({
   function renderCarousel() {
     const track = $('cbCarouselTrack');
     if (!track) return;
-    const activeClub = String(state.scheduleClubId || $('clubInput')?.value || '300');
+    const { activeClub, live, scheduled, complete } = leagueCounts();
     const clubLabel = leagueShortName(activeClub, state.scheduleLeague);
-    const cards = buildCarouselCards({
+    const allFiltered = buildCarouselCards({
       score: state.score,
       scheduleMatches: state.scheduleMatches,
-      filter: 'all',
+      filter: homeTab,
       clubId: activeClub
-    }).slice(0, 8);
+    });
+    const maxVisible = homeTab === 'complete' ? 12 : 24;
+    const cards = allFiltered.slice(0, maxVisible);
     const sig = JSON.stringify([
       activeClub,
+      homeTab,
+      live, scheduled, complete,
       state.scheduleLoading,
       state.scoreLoading,
       cards.map(c => `${c.clubId}:${c.matchId}:${c.status}:${c.t1Score}:${c.t2Score}:${c.summary}:${c.active}:${c.streamAllowed}`)
@@ -432,17 +473,41 @@ export function installCricbuzzHub({
           el('strong', `Loading ${clubLabel} matches…`),
           el('p', 'Scanning CricClubs for live, scheduled, and completed matches.')
         );
-      } else {
+      } else if (homeTab === 'live') {
         empty.append(
-          el('strong', `${clubLabel} Featured Matches`),
-          el('p', 'Tap refresh, open All Matches, or enter a Match ID.')
+          el('strong', `No live matches in ${clubLabel} right now`),
+          el('p', 'Check upcoming Schedule or completed Results below, or tap + ID to load any match.')
         );
         const row = el('div', null, 'cb-empty-actions');
-        const refBtn = el('button', 'Refresh League ↻', 'primary cb-mini-btn'); refBtn.type = 'button';
+        const resBtn = el('button', `View Results (${complete})`, 'primary cb-mini-btn'); resBtn.type = 'button';
+        resBtn.addEventListener('click', () => setHomeTab('complete'));
+        const schBtn = el('button', `Schedule (${scheduled})`, 'secondary cb-mini-btn'); schBtn.type = 'button';
+        schBtn.addEventListener('click', () => setHomeTab('scheduled'));
+        row.append(resBtn, schBtn);
+        empty.append(row);
+      } else if (homeTab === 'scheduled') {
+        empty.append(
+          el('strong', `No upcoming scheduled matches in ${clubLabel}`),
+          el('p', 'Paste your upcoming league fixtures to list all scheduled matches here (streams unlock on match day).')
+        );
+        const row = el('div', null, 'cb-empty-actions');
+        const pasteBtn = el('button', '+ Paste Schedule', 'primary cb-mini-btn'); pasteBtn.type = 'button';
+        pasteBtn.addEventListener('click', () => openPasteSchedule?.());
+        const resBtn = el('button', `Results (${complete})`, 'secondary cb-mini-btn'); resBtn.type = 'button';
+        resBtn.addEventListener('click', () => setHomeTab('complete'));
+        row.append(pasteBtn, resBtn);
+        empty.append(row);
+      } else {
+        empty.append(
+          el('strong', `No completed results in ${clubLabel} yet`),
+          el('p', 'Tap refresh or enter a Match ID.')
+        );
+        const row = el('div', null, 'cb-empty-actions');
+        const refBtn = el('button', 'Refresh ↻', 'primary cb-mini-btn'); refBtn.type = 'button';
         refBtn.addEventListener('click', () => refreshSchedule?.({ force: true }));
-        const allBtn = el('button', 'Open All Matches', 'secondary cb-mini-btn'); allBtn.type = 'button';
-        allBtn.addEventListener('click', () => setPage('matches'));
-        row.append(refBtn, allBtn);
+        const enterBtn = el('button', '+ ID', 'secondary cb-mini-btn'); enterBtn.type = 'button';
+        enterBtn.addEventListener('click', () => ui?.panel('match'));
+        row.append(refBtn, enterBtn);
         empty.append(row);
       }
       track.replaceChildren(empty);
@@ -480,6 +545,20 @@ export function installCricbuzzHub({
 
       article.append(top, body, renderCardFooter(card));
       frag.append(article);
+    }
+    if (homeTab === 'scheduled') {
+      const addMore = el('button', '+ Paste / Add Upcoming Fixtures', 'secondary full cb-mini-btn');
+      addMore.type = 'button';
+      addMore.addEventListener('click', () => openPasteSchedule?.());
+      frag.append(addMore);
+    } else if (allFiltered.length > cards.length) {
+      const moreBtn = el('button', `View all ${allFiltered.length} ${homeTab === 'complete' ? 'results' : 'matches'} in Matches ›`, 'secondary full cb-mini-btn');
+      moreBtn.type = 'button';
+      moreBtn.addEventListener('click', () => {
+        setStatusFilter(homeTab);
+        setPage('matches');
+      });
+      frag.append(moreBtn);
     }
     track.replaceChildren(frag);
   }
@@ -889,5 +968,5 @@ export function installCricbuzzHub({
 
   setPage('home', { scrollTop: false });
   update();
-  return { update, setTab, setPage, setStatusFilter };
+  return { update, setTab, setPage, setHomeTab, setStatusFilter };
 }

@@ -17,14 +17,26 @@ test('bottom navigation replaces Scorecard with Broadcast Studio and wires Home 
   assert.match($('#cbBottomNav button[data-cb-nav="studio"]').text().replace(/\s+/g, ' ').trim(), /Broadcast\s*Studio/i);
 });
 
-test('All Matches feed and status filters are moved out of Home page into the Matches tab view', () => {
+test('Home page shows League selection, + ID, and Live / Schedule / Results tabs while hiding All Matches and Broadcast Studio', () => {
   const $ = load(html);
   assert.equal($('#home').attr('data-cb-page'), 'home');
+  assert.deepEqual(
+    $('#cbLeaguePills button[data-cb-club]').toArray().map(b => $(b).attr('data-cb-club')),
+    ['300', '1507', '157', 'refresh', 'custom']
+  );
+  assert.deepEqual(
+    $('#cbHomeTabs button[data-cb-home-tab]').toArray().map(b => $(b).attr('data-cb-home-tab')),
+    ['live', 'scheduled', 'complete']
+  );
+  assert.deepEqual(
+    $('#cbHomeTabs button[data-cb-home-tab]').toArray().map(b => $(b).text().replace(/^[●\s]+/, '').trim()),
+    ['Live', 'Schedule', 'Results']
+  );
   assert.equal($('#cbLeagueFeedSection #cbStatusPills').length, 1, 'Status filter pills must live inside the Matches feed section');
   assert.equal($('#cbLeagueFeedSection #cbLeagueFeedList').length, 1, 'All Matches feed must live inside #cbLeagueFeedSection');
   assert.equal($('#cbCarouselSection #cbStatusPills').length, 0, 'Status filter pills must not clutter the Home carousel');
-  assert.equal($('#cbBackToMatches').length, 1, 'Back to All Matches control must exist for Match detail view');
-  assert.match(css, /\.cb-app\[data-cb-page="home"\]\s+#cbLeagueFeedSection,\s*\.design-v19\s+\.cb-app\[data-cb-page="home"\]\s+\.cb-broadcast-deck\{display:none\}/);
+  assert.equal($('#cbBackToMatches').length, 1, 'Back navigation control must exist for Match detail view');
+  assert.match(css, /\.cb-app\[data-cb-page="home"\]\s+#cbLeagueFeedSection,\s*\.design-v19\s+\.cb-app\[data-cb-page="home"\]\s+\.cb-broadcast-deck,\s*\.design-v19\s+\.cb-app\[data-cb-page="home"\]\s+#cbMatchCenter\{display:none\}/);
   assert.match(css, /\.cb-app\[data-cb-page="matches"\]\s+#cbCarouselSection/);
   assert.match(css, /\.cb-app\[data-cb-page="studio"\]\s+#cbLeagueBar/);
 });
