@@ -1,30 +1,30 @@
 /* MK97 2.0 — Obsidian Broadcast Control Room Design System.
    Preserves all 304+ studio controls, routes, accessibility and Cool Mode efficiency. */
 :root{
-  --bg-canvas:#040911;
-  --surface-1:rgba(10,20,34,.86);
-  --surface-2:rgba(15,29,48,.92);
-  --surface-solid:#091423;
-  --surface-hover:rgba(24,44,68,.95);
-  --border-subtle:rgba(148,198,232,.15);
-  --border-strong:rgba(125,200,245,.30);
-  --border-accent:rgba(56,189,248,.68);
+  --bg-canvas:#03070e;
+  --surface-1:rgba(9,18,31,.92);
+  --surface-2:rgba(14,26,44,.95);
+  --surface-solid:#081220;
+  --surface-hover:rgba(22,40,64,.96);
+  --border-subtle:rgba(164,206,238,.13);
+  --border-strong:rgba(142,204,246,.26);
+  --border-accent:rgba(66,197,255,.68);
   --blue:#0a84ff;
-  --cyan:#38bdf8;
-  --gold:#f5c542;
+  --cyan:#42c5ff;
+  --gold:#f2c95d;
   --emerald:#10d98c;
   --crimson:#ff2d55;
-  --surface:#081424;
-  --line:#1f3b54;
-  --ink-1:#f4f8fc;
-  --ink-2:#9db6cb;
-  --ink-3:#6f8ca4;
-  --muted:#9db6cb;
+  --surface:#081220;
+  --line:#1d364f;
+  --ink-1:#f5f9fd;
+  --ink-2:#9cb5ca;
+  --ink-3:#6b87a0;
+  --muted:#9cb5ca;
   --radius-sm:8px;
   --radius-md:12px;
   --radius-lg:16px;
   --ease:cubic-bezier(.2,.8,.2,1);
-  --page-background:radial-gradient(ellipse 90% 48% at 50% -10%,rgba(14,165,233,.16),transparent 62%),radial-gradient(ellipse 65% 40% at 85% 95%,rgba(10,132,255,.10),transparent 65%),linear-gradient(180deg,#040911,#06111e 55%,#040b15)
+  --page-background:radial-gradient(ellipse 85% 44% at 50% -12%,rgba(14,165,233,.14),transparent 60%),radial-gradient(ellipse 60% 36% at 88% 96%,rgba(242,201,93,.06),transparent 62%),linear-gradient(180deg,#03070e,#050e1a 55%,#030811)
 }
 
 @keyframes mk97-pulse{
@@ -577,9 +577,34 @@ body.design-v19{
 .design-v19 .telemetry-hud.good{border-color:rgba(16,217,140,.45);color:#9ef5d1}
 .design-v19 .telemetry-hud.warning{border-color:rgba(245,197,66,.55);color:#ffe69b}
 .design-v19 .gimbal-hud{
-  padding:5px 10px;border-radius:999px;border:1px solid rgba(16,217,140,.5);
-  background:rgba(6,38,28,.86);backdrop-filter:blur(8px);color:#9ef5d1;
-  font-size:10px;font-weight:800;letter-spacing:.04em;white-space:nowrap;font-variant-numeric:tabular-nums
+  padding:4px 9px;border-radius:999px;border:1px solid rgba(16,217,140,.46);
+  background:rgba(5,26,20,.92);color:#9ef5d1;
+  font-size:10px;font-weight:800;letter-spacing:.03em;white-space:nowrap;font-variant-numeric:tabular-nums
+}
+.design-v19 .thermal-hud[hidden]{display:none}
+.design-v19 .thermal-hud{
+  padding:4px 9px;border-radius:999px;border:1px solid rgba(66,197,255,.42);
+  background:rgba(6,22,38,.92);color:#9be4ff;
+  font-size:10px;font-weight:800;letter-spacing:.03em;white-space:nowrap
+}
+.design-v19 .thermal-hud.warm{border-color:rgba(242,201,93,.62);background:rgba(58,42,8,.92);color:#ffe7a0}
+.design-v19 .thermal-hud.hot{border-color:rgba(255,68,100,.68);background:rgba(98,14,32,.94);color:#ffd6df}
+.design-v19 .thermal-card{
+  margin:12px 0;padding:13px;border-radius:12px;
+  border:1px solid rgba(66,197,255,.24);
+  background:linear-gradient(150deg,rgba(8,22,38,.95),rgba(4,12,22,.98))
+}
+.design-v19 .thermal-card .status-chip.warm{border-color:rgba(242,201,93,.6);background:rgba(66,48,8,.78);color:#ffe7a0}
+.design-v19 .thermal-card .status-chip.hot{border-color:rgba(255,68,100,.68);background:rgba(104,16,36,.85);color:#ffd8df}
+.design-v19 .framing-guide{
+  background:
+    linear-gradient(90deg,transparent 33.2%,rgba(255,255,255,.22) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.22) 66.6%,transparent 66.8%),
+    linear-gradient(0deg,rgba(242,201,93,.10) 0%,rgba(242,201,93,.10) 19%,rgba(242,201,93,.52) 19.2%,transparent 19.5%,transparent 33.2%,rgba(255,255,255,.20) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.20) 66.6%,transparent 66.8%)!important
+}
+.design-v19 .framing-guide::after{
+  content:'SCOREBOARD SAFE ZONE';position:absolute;left:50%;bottom:4%;transform:translateX(-50%);
+  font-size:9px;font-weight:800;letter-spacing:.14em;color:rgba(242,201,93,.82);
+  padding:2px 8px;border-radius:999px;background:rgba(4,10,18,.72)
 }
 .design-v19 .horizon-guide{
   position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4
@@ -591,7 +616,9 @@ body.design-v19{
 .design-v19 .horizon-guide.level>span{background:rgba(16,217,140,.88);box-shadow:0 0 10px rgba(16,217,140,.5)}
 
 .design-v19 .studio:not(.camera-open) .zoom-tools{display:none}
-.design-v19 .zoom-rail,.design-v19 .fit-button>span{border-color:var(--border-strong);background:rgba(4,15,26,.86);backdrop-filter:blur(8px)}
+.design-v19 .studio:not(.camera-open) .monitor-meta{display:none!important}
+.design-v19 .studio:not(.camera-open) .standby-copy{padding-bottom:54px}
+.design-v19 .zoom-rail,.design-v19 .fit-button>span{border-color:var(--border-strong);background:rgba(4,12,22,.92)}
 .design-v19 .zoom-rail{box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .design-v19 .zoom-rail output{font-variant-numeric:tabular-nums}
 
@@ -660,26 +687,26 @@ body.design-v19{
 .design-v19 .reconnect-banner strong{color:#7dd3fc}
 .design-v19 .reconnect-banner #cancelReconnect{border-color:rgba(56,189,248,.65)}
 
-/* 1-Tap Live Director Dock, Tap-to-Focus Reticle, Sliders & Chapters */
+/* 1-Tap Live Director Dock (Positioned Top-Center so it NEVER overlaps the Bottom Scoreboard!) */
 .design-v19 .director-dock[hidden]{display:none}
 .design-v19 .director-dock{
-  position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:12;
-  display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none;
-  background:rgba(4,12,22,.84);backdrop-filter:blur(10px);border:1px solid var(--border-strong);
-  box-shadow:0 10px 28px rgba(0,0,0,.62)
+  position:absolute;left:50%;top:46px;bottom:auto;transform:translateX(-50%);z-index:12;
+  display:flex;align-items:center;gap:5px;padding:5px 7px;border-radius:999px;max-width:calc(100% - 116px);overflow-x:auto;scrollbar-width:none;
+  background:rgba(4,11,20,.92);border:1px solid var(--border-strong);
+  box-shadow:0 10px 26px rgba(0,0,0,.62)
 }
 .design-v19 .qd-btn{
-  flex:0 0 auto;min-height:34px;min-width:40px;padding:0 10px;border-radius:999px;
-  border:1px solid var(--border-strong);background:rgba(15,32,52,.92);color:#e6f4ff;
-  font-size:11.5px;font-weight:800;letter-spacing:.03em;white-space:nowrap
+  flex:0 0 auto;min-height:32px;min-width:38px;padding:0 9px;border-radius:999px;
+  border:1px solid var(--border-strong);background:rgba(14,28,46,.95);color:#e6f4ff;
+  font-size:11px;font-weight:800;letter-spacing:.03em;white-space:nowrap
 }
 .design-v19 .qd-btn:hover:not(:disabled){border-color:var(--cyan);background:rgba(24,52,82,.98);color:#fff}
-.design-v19 .qd-four{border-color:rgba(16,217,140,.6);background:rgba(8,66,46,.9);color:#9ef5d1}
-.design-v19 .qd-six{border-color:rgba(182,115,255,.65);background:rgba(58,22,98,.9);color:#eed9ff}
-.design-v19 .qd-wkt{border-color:rgba(255,68,100,.68);background:rgba(104,16,34,.92);color:#ffd4dc}
-.design-v19 .qd-mark{border-color:rgba(245,197,66,.68);background:rgba(72,52,8,.9);color:#ffe89c}
-.design-v19 .player-controls>#directorToggle.active{color:var(--gold);background:rgba(245,197,66,.16);border:1px solid rgba(245,197,66,.45);border-radius:8px}
-body.studio-fullscreen .director-dock{bottom:max(74px,calc(env(safe-area-inset-bottom) + 66px))}
+.design-v19 .qd-four{border-color:rgba(16,217,140,.6);background:rgba(8,66,46,.92);color:#9ef5d1}
+.design-v19 .qd-six{border-color:rgba(182,115,255,.65);background:rgba(58,22,98,.92);color:#eed9ff}
+.design-v19 .qd-wkt{border-color:rgba(255,68,100,.68);background:rgba(104,16,34,.94);color:#ffd4dc}
+.design-v19 .qd-mark{border-color:rgba(242,201,93,.68);background:rgba(72,52,8,.92);color:#ffe89c}
+.design-v19 .player-controls>#directorToggle.active{color:var(--gold);background:rgba(242,201,93,.16);border:1px solid rgba(242,201,93,.45);border-radius:8px}
+body.studio-fullscreen .director-dock{top:max(106px,calc(env(safe-area-inset-top) + 98px));bottom:auto}
 
 @keyframes mk97-focus-ring{
   0%{transform:translate(-50%,-50%) scale(1.32);opacity:1}
@@ -717,9 +744,10 @@ body.studio-fullscreen .director-dock{bottom:max(74px,calc(env(safe-area-inset-b
 .design-v19 .readiness-strip{
   position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:10;
   display:flex;align-items:center;justify-content:center;gap:5px;padding:4px 6px;border-radius:999px;max-width:calc(100% - 12px);overflow:hidden;
-  background:rgba(4,12,22,.84);backdrop-filter:blur(8px);border:1px solid var(--border-subtle);
-  box-shadow:0 8px 24px rgba(0,0,0,.45)
+  background:rgba(4,10,18,.94);border:1px solid var(--border-subtle);
+  box-shadow:0 8px 24px rgba(0,0,0,.48)
 }
+.design-v19 .studio.camera-open .readiness-strip{top:44px;bottom:auto}
 .design-v19 .ready-pill{
   display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:2px 8px;border-radius:999px;
   border:1px solid rgba(148,198,232,.24);background:rgba(12,24,40,.92);color:#b7cde0;
@@ -999,7 +1027,7 @@ body.studio-fullscreen .stage-header{
   left:max(10px,env(safe-area-inset-left))!important;right:max(10px,env(safe-area-inset-right))!important;
   z-index:32!important;grid-template-columns:36px minmax(0,1fr) auto!important;grid-template-rows:auto!important;
   gap:8px!important;padding:6px 10px!important;border-radius:14px!important;
-  background:linear-gradient(180deg,rgba(4,10,18,.82),rgba(4,10,18,.48))!important;backdrop-filter:blur(8px);
+  background:rgba(4,10,18,.92)!important;border:1px solid rgba(164,206,238,.22)!important;
   transition:opacity .22s ease,transform .22s ease
 }
 body.studio-fullscreen .stage-header>.screen-steps,
@@ -1012,8 +1040,8 @@ body.studio-fullscreen .player-controls{
   left:50%!important;right:auto!important;transform:translateX(-50%)!important;
   width:min(calc(100% - 20px),680px)!important;height:54px!important;z-index:32!important;
   display:flex!important;align-items:center!important;gap:10px!important;padding:6px 12px!important;
-  border-radius:999px!important;background:rgba(5,13,23,.82)!important;backdrop-filter:blur(10px);
-  border:1px solid rgba(148,198,232,.26)!important;box-shadow:0 12px 32px rgba(0,0,0,.65)!important;
+  border-radius:999px!important;background:rgba(4,10,18,.92)!important;
+  border:1px solid rgba(164,206,238,.24)!important;box-shadow:0 12px 32px rgba(0,0,0,.65)!important;
   transition:opacity .22s ease,transform .22s ease
 }
 body.studio-fullscreen .player-controls .red-pill{min-height:38px!important;width:auto!important;padding:0 16px!important;font-size:13.5px!important;border-radius:999px!important}
@@ -1024,7 +1052,7 @@ body.studio-fullscreen.fs-controls-hidden .stage-header{opacity:0;pointer-events
 body.studio-fullscreen.fs-controls-hidden .player-controls{opacity:.18}
 body.studio-fullscreen.fs-controls-hidden .player-controls:hover{opacity:1}
 
-/* Cool Mode & Reduced Motion Efficiency */
-body.eco-streaming *{box-shadow:none!important;backdrop-filter:none!important;transition:none!important;animation:none!important}
-body.eco-streaming .stadium-edge,body.eco-streaming .field-lines{opacity:.2!important}
+/* Thermal Shield, Cool Mode & Reduced Motion Zero-Heat Efficiency */
+body.eco-streaming *,body.thermal-cool *{box-shadow:none!important;backdrop-filter:none!important;transition:none!important;animation:none!important}
+body.eco-streaming .stadium-edge,body.eco-streaming .field-lines,body.thermal-cool .stadium-edge,body.thermal-cool .field-lines{opacity:.14!important}
 @media(prefers-reduced-motion:reduce){.design-v19 *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

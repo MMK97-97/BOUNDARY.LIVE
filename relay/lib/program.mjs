@@ -15,13 +15,13 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
   const fltThreads = Math.max(1, Math.min(2, Math.round(Number(filterThreads) || 1)));
   const audioKbps = Math.max(64, Math.min(192, Math.round(Number(audioBitrateKbps) || 128)));
   const cameraFilter = framing === 'fill'
-    ? `scale=${width}:${height}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${width}:${height}`
-    : `scale=w=min(iw\\,${width}):h=min(ih\\,${height}):force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
+    ? `scale=${width}:${height}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=${width}:${height}`
+    : `scale=w=min(iw\\,${width}):h=min(ih\\,${height}):force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-progress', 'pipe:2',
     '-protocol_whitelist', 'pipe', '-probesize', '1500000', '-analyzeduration', '1000000',
     '-f', mimeType.toLowerCase().startsWith('video/webm') ? 'matroska' : 'mov', '-i', 'pipe:0',
     '-thread_queue_size', '16', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
-    '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[1:v]scale=${width}:${height}[graphic];[cam][graphic]overlay=shortest=1:format=auto,format=yuv420p[out]`,
+    '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[1:v]scale=${width}:${height}:flags=lanczos[graphic];[cam][graphic]overlay=shortest=1:format=auto,format=yuv420p[out]`,
     '-map', '[out]', '-map', '0:a:0?', '-c:v', 'libx264', '-threads', String(encThreads), '-filter_complex_threads', String(fltThreads), '-preset', preset, '-tune', 'zerolatency',
     ...(preset === 'ultrafast' ? [] : ['-profile:v', 'high']), '-level:v', '4.1', '-pix_fmt', 'yuv420p', '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
     '-b:v', `${bitrateKbps}k`, '-maxrate', `${bitrateKbps}k`, '-minrate', `${bitrateKbps}k`, '-bufsize', `${bitrateKbps * 2}k`,

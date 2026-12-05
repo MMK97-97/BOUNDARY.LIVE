@@ -2,9 +2,10 @@
 // 100% local in-browser processing — zero external calls, zero frame retention, zero data collection.
 
 export const STABILIZER_MODES = Object.freeze({
-  off: { id: 'off', label: 'Off (Raw camera)', crop: 0, followAlpha: 1, maxRollDeg: 0, horizonLock: false },
-  smooth: { id: 'smooth', label: 'Gimbal EIS (Smooth pan)', crop: 0.08, followAlpha: 0.14, maxRollDeg: 0, horizonLock: false },
-  pro: { id: 'pro', label: 'Pro Gimbal (EIS + Horizon Lock)', crop: 0.11, followAlpha: 0.09, maxRollDeg: 8, horizonLock: true }
+  hardware: { id: 'hardware', label: 'Hardware OIS · Cool (Zero Heat)', crop: 0, followAlpha: 1, maxRollDeg: 0, horizonLock: false, zeroCopy: true },
+  off: { id: 'off', label: 'Off (Raw native sensor)', crop: 0, followAlpha: 1, maxRollDeg: 0, horizonLock: false, zeroCopy: true },
+  smooth: { id: 'smooth', label: 'Software Gimbal EIS (Smooth pan)', crop: 0.07, followAlpha: 0.14, maxRollDeg: 0, horizonLock: false, zeroCopy: false },
+  pro: { id: 'pro', label: 'Pro Gimbal (EIS + Horizon Lock)', crop: 0.10, followAlpha: 0.09, maxRollDeg: 8, horizonLock: true, zeroCopy: false }
 });
 
 export const PICTURE_PROFILES = Object.freeze({
@@ -146,7 +147,7 @@ export class GimbalFilter {
   }
   step({ dxNorm = 0, dyNorm = 0, contrast = 10 } = {}) {
     const cfg = this.config;
-    if (cfg.id === 'off') {
+    if (cfg.zeroCopy || cfg.id === 'off' || cfg.id === 'hardware') {
       return { offsetXNorm: 0, offsetYNorm: 0, rollDeg: 0, scale: 1 };
     }
     const maxShift = cfg.crop * 0.85;
@@ -177,9 +178,10 @@ export class GimbalFilter {
   }
 }
 
-export async function applyHardwareStabilization(track, mode = 'smooth') {
+export async function applyHardwareStabilization(track, mode = 'hardware') {
   if (!track?.getCapabilities || !track?.applyConstraints) return { applied: false, features: [] };
-  const active = normalizeStabilizerMode(mode) !== 'off';
+  const normalized = normalizeStabilizerMode(mode);
+  const active = normalized !== 'off';
   const caps = track.getCapabilities() || {};
   const constraint = {};
   const features = [];
@@ -193,13 +195,29 @@ export async function applyHardwareStabilization(track, mode = 'smooth') {
         if (best) { constraint[key] = best; features.push(key); }
       }
     }
+    // Subtle optical clarity enhancement when supported by the camera ISP (zero CPU cost)
+    if (caps.sharpness && Number.isFinite(caps.sharpness.min) && Number.isFinite(caps.sharpness.max) && caps.sharpness.max > caps.sharpness.min) {
+      const mid = (caps.sharpness.min + caps.sharpness.max) / 2;
+      const targetSharpness = Math.min(caps.sharpness.max, mid + (caps.sharpness.max - caps.sharpness.min) * 0.14);
+      constraint.sharpness = Number(targetSharpness.toFixed(2));
+      features.push('optical-sharpness');
+    }
   }
   if (!features.length) return { applied: false, features: [] };
   try {
     await track.applyConstraints({ advanced: [constraint] });
     return { applied: true, features };
   } catch {
-    return { applied: false, features: [] };
+    // Fallback without sharpness if a driver rejects combined advanced constraints
+    delete constraint.sharpness;
+    const filtered = features.filter(f => f !== 'optical-sharpness');
+    if (!filtered.length) return { applied: false, features: [] };
+    try {
+      await track.applyConstraints({ advanced: [constraint] });
+      return { applied: true, features: filtered };
+    } catch {
+      return { applied: false, features: [] };
+    }
   }
 }
 
@@ -274,6 +292,8 @@ export class GimbalStabilizer {
     this.fps = 30;
     this.horizonSensorActive = false;
     this.lastTelemetryAt = 0;
+    this.frameIndex = 0;
+    this.hardwareApplied = false;
     this.lastState = { offsetXNorm: 0, offsetYNorm: 0, rollDeg: 0 };
     this._onOrientation = e => {
       if (!this.running || !this.filter.config.horizonLock) return;
@@ -304,9 +324,10 @@ export class GimbalStabilizer {
     const videoTrack = rawStream?.getVideoTracks?.()[0];
     if (!videoTrack) return rawStream;
 
-    await applyHardwareStabilization(videoTrack, this.mode);
+    const hw = await applyHardwareStabilization(videoTrack, this.mode);
+    this.hardwareApplied = Boolean(hw.applied);
     const chosenAudio = Array.isArray(audioTracks) ? audioTracks : rawStream.getAudioTracks();
-    const needsCanvas = this.mode !== 'off' || this.pictureProfile !== 'natural';
+    const needsCanvas = !STABILIZER_MODES[this.mode]?.zeroCopy || this.pictureProfile !== 'natural';
     if (!needsCanvas) {
       if (chosenAudio !== rawStream.getAudioTracks() && typeof this.env.MediaStream === 'function') {
         this.outputStream = new this.env.MediaStream([videoTrack, ...chosenAudio]);
@@ -429,7 +450,9 @@ export class GimbalStabilizer {
     let dxNorm = 0;
     let dyNorm = 0;
     let contrast = 0;
-    if (this.mode !== 'off' && this.analysisCtx) {
+    // Half-rate EIS projection analysis halves GPU->CPU readback power & phone heat with smooth motion tracking
+    const analyzeThisFrame = (++this.frameIndex % 2 === 1) || !this.filter.lastProj;
+    if (!STABILIZER_MODES[this.mode]?.zeroCopy && this.analysisCtx && analyzeThisFrame) {
       try {
         this.analysisCtx.drawImage(this.sourceVideo, 0, 0, 64, 36);
         const data = this.analysisCtx.getImageData(0, 0, 64, 36).data;
@@ -453,7 +476,9 @@ export class GimbalStabilizer {
     const ctx = this.ctx;
     const filterCss = PICTURE_PROFILES[this.pictureProfile]?.filter || 'none';
     ctx.save();
-    if ('filter' in ctx) ctx.filter = filterCss;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if ('filter' in ctx && filterCss !== 'none') ctx.filter = filterCss;
     ctx.translate(vw / 2 + tx, vh / 2 + ty);
     if (Math.abs(rollRad) > 1e-4) ctx.rotate(-rollRad);
     ctx.scale(totalScale, totalScale);
@@ -471,7 +496,9 @@ export class GimbalStabilizer {
   emitTelemetry() {
     this.onTelemetry({
       mode: this.mode,
-      active: this.running && this.mode !== 'off',
+      active: (this.running && !STABILIZER_MODES[this.mode]?.zeroCopy) || (this.mode === 'hardware' && Boolean(this.rawStream)),
+      zeroCopy: !this.running,
+      hardwareApplied: this.hardwareApplied,
       horizonActive: this.running && this.filter.config.horizonLock && this.horizonSensorActive,
       rollDeg: this.lastState.rollDeg || 0,
       shiftX: this.lastState.offsetXNorm || 0,

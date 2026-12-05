@@ -19,7 +19,8 @@ import { GimbalStabilizer, STABILIZER_MODES, PICTURE_PROFILES, normalizeStabiliz
 import { BroadcastAudioProcessor, AUDIO_PRESETS, normalizeAudioPreset, clampMicGain } from './audio-studio.mjs';
 import { BroadcastMoments } from './moments.mjs';
 import { runNetworkProbe } from './network-probe.mjs';
-import { LocalClipRecorder } from './local-recorder.mjs';
+import { LocalClipRecorder, RECORDING_PROFILES, normalizeRecordingQuality } from './local-recorder.mjs';
+import { ThermalGuardian, THERMAL_STATES } from './thermal-guardian.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -37,7 +38,7 @@ const state = { stream: null, rawStream: null, camera: null, zoom: null, recorde
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, networkProbe: null, networkTesting: false, gimbalMode: 'smooth', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'smooth', active: false, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
+  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, recQuality: 'high', thermalShield: true, thermalState: THERMAL_STATES.cool, thermalWarned: false, networkProbe: null, networkTesting: false, gimbalMode: 'hardware', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'hardware', active: false, zeroCopy: true, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -49,7 +50,9 @@ state.overlayTicker = saved('ticker') || '';
 state.coolMode = saved('coolMode') === '1';
 state.autoDim = saved('autoDim') === '1';
 state.backgroundStream = saved('backgroundStream') !== '0';
-state.gimbalMode = normalizeStabilizerMode(saved('gimbalMode') || 'smooth');
+state.gimbalMode = normalizeStabilizerMode(saved('gimbalMode') || 'hardware');
+state.recQuality = normalizeRecordingQuality(saved('recQuality') || 'high');
+state.thermalShield = saved('thermalShield') !== '0';
 state.pictureProfile = normalizePictureProfile(saved('pictureProfile') || 'natural');
 state.audioPreset = normalizeAudioPreset(saved('audioPreset') || 'wind');
 state.micGain = clampMicGain(saved('micGain') || 1);
@@ -62,6 +65,8 @@ if ($('autoDimBattery')) $('autoDimBattery').checked = state.autoDim;
 if ($('backgroundStreamToggle')) $('backgroundStreamToggle').checked = state.backgroundStream;
 if ($('autoReconnectToggle')) $('autoReconnectToggle').checked = state.autoReconnect;
 if ($('gimbalModeSelect')) $('gimbalModeSelect').value = state.gimbalMode;
+if ($('recQualitySelect')) $('recQualitySelect').value = state.recQuality;
+if ($('thermalShieldToggle')) $('thermalShieldToggle').checked = state.thermalShield;
 if ($('pictureProfileSelect')) $('pictureProfileSelect').value = state.pictureProfile;
 if ($('audioPresetSelect')) $('audioPresetSelect').value = state.audioPreset;
 if ($('micGainSlider')) $('micGainSlider').value = String(state.micGain);
@@ -143,7 +148,9 @@ function renderGimbalHud(t = state.gimbalTelemetry) {
     if (active) {
       $('gimbalHud').textContent = state.gimbalMode === 'pro'
         ? `⚖ GIMBAL · ${t.horizonActive ? `HORIZON ${t.rollDeg >= 0 ? '+' : ''}${t.rollDeg.toFixed(1)}°` : 'PRO EIS'}`
-        : '⚖ GIMBAL EIS';
+        : state.gimbalMode === 'hardware'
+          ? '⚖ OIS · COOL'
+          : '⚖ GIMBAL EIS';
     }
   }
   if ($('horizonGuide')) {
@@ -156,6 +163,44 @@ function renderGimbalHud(t = state.gimbalTelemetry) {
       if (bar) bar.style.transform = `rotate(${(-deg).toFixed(1)}deg)`;
     }
   }
+}
+function renderThermalState(t = state.thermalState) {
+  state.thermalState = t || THERMAL_STATES.cool;
+  const id = state.thermalState.id || 'cool';
+  const zeroCopy = Boolean(!stabilizer.running);
+  if ($('thermalHud')) {
+    $('thermalHud').hidden = !state.stream;
+    $('thermalHud').textContent = state.thermalState.label;
+    $('thermalHud').className = 'thermal-hud' + (id === 'warm' || id === 'hot' ? ' ' + id : '');
+  }
+  if ($('thermalBadge')) {
+    $('thermalBadge').textContent = state.thermalState.label;
+    $('thermalBadge').className = 'status-chip ' + (id === 'cool' || id === 'optimal' ? 'ready' : id);
+  }
+  if ($('thermalDetail')) {
+    $('thermalDetail').textContent = id === 'hot'
+      ? 'Device warming detected. Thermal Shield paused non-essential GPU effects — tap Cool Down Now (OLED Blackout) to cut screen heat immediately.'
+      : id === 'warm'
+        ? 'Phone is slightly warm. Keep Hardware OIS (Zero Heat) enabled or enable OLED Blackout to lower temperature.'
+        : zeroCopy
+          ? 'Zero-copy hardware camera path active (0% canvas overhead). GPU blur & glow animations stay off while streaming.'
+          : 'Software EIS canvas active. Switch stabilization to Hardware OIS · Zero Heat if broadcasting long matches in direct sun.';
+  }
+  document.body.classList.toggle('thermal-cool', Boolean(state.thermalShield && (state.live || state.starting || id === 'warm' || id === 'hot')));
+  if (state.live && state.thermalShield && id === 'hot' && !state.thermalWarned) {
+    state.thermalWarned = true;
+    notice('Phone warming up — Thermal Shield minimized UI GPU load. Tap Battery Screen to darken display and cool fast.', 'warning');
+  }
+}
+const thermalGuardian = new ThermalGuardian({ onChange: renderThermalState });
+function syncThermalConfig() {
+  thermalGuardian.setConfig({
+    enabled: state.thermalShield,
+    hardwarePassthrough: !stabilizer.running,
+    coolMode: state.coolMode,
+    batteryLevel: state.batteryLevel,
+    charging: state.batteryCharging
+  });
 }
 const stabilizer = new GimbalStabilizer({ mode: state.gimbalMode, pictureProfile: state.pictureProfile, onTelemetry: renderGimbalHud });
 const bgKeeper = createBackgroundKeeper({
@@ -293,16 +338,21 @@ function updateControls() {
     const isOn = state.gimbalMode !== 'off';
     $('gimbalButton').setAttribute('aria-pressed', String(isOn));
     $('gimbalButton').setAttribute('aria-label', `Gimbal stabilization: ${STABILIZER_MODES[state.gimbalMode]?.label || 'Off'}`);
-    $('gimbalButton').classList.toggle('active', state.gimbalMode === 'smooth');
+    $('gimbalButton').classList.toggle('active', state.gimbalMode === 'hardware' || state.gimbalMode === 'smooth');
     $('gimbalButton').classList.toggle('pro', state.gimbalMode === 'pro');
   }
   if ($('gimbalStatus')) {
-    $('gimbalStatus').textContent = state.gimbalMode === 'pro'
-      ? 'Pro Gimbal active: smooths shake (11% crop margin) + levels horizon tilt with gyroscope.'
-      : state.gimbalMode === 'smooth'
-        ? 'Gimbal EIS active: smooths handheld micro-shake while keeping cricket pans fluid.'
-        : 'Off: streams the raw native camera feed directly with zero processing overhead.';
+    $('gimbalStatus').textContent = state.gimbalMode === 'hardware'
+      ? 'Hardware OIS active (Zero Heat): uses the camera sensor’s built-in stabilizer with 0% canvas crop — sharpest clarity and coolest phone.'
+      : state.gimbalMode === 'pro'
+        ? 'Pro Gimbal active: smooths handheld shake (10% margin) + levels horizon tilt with gyroscope.'
+        : state.gimbalMode === 'smooth'
+          ? 'Software Gimbal EIS active: half-rate motion smoothing for handheld shooting.'
+          : 'Off: streams raw native camera sensor directly with zero processing overhead.';
   }
+  if ($('recQualitySelect')) $('recQualitySelect').disabled = state.localRecording;
+  if ($('thermalCoolBtn')) $('thermalCoolBtn').disabled = !state.live;
+  document.body.classList.toggle('thermal-cool', Boolean(state.thermalShield && (state.live || state.starting || state.thermalState?.level >= 2)));
   if ($('orientationSelect')) $('orientationSelect').disabled = locked || state.cameraBusy;
   if ($('pictureProfileSelect')) $('pictureProfileSelect').disabled = (locked && !stabilizer.running) || state.cameraBusy;
   if ($('audioPresetSelect')) $('audioPresetSelect').disabled = (locked && !audioStudio.active) || state.cameraBusy;
@@ -345,6 +395,7 @@ function updateControls() {
     $('orientationButton').classList.toggle('active', isLocked);
   }
   renderGimbalHud();
+  renderThermalState();
   for (const id of DESTS) $('dest-' + id).disabled = locked || !state.info?.destinations.find(d => d.id === id)?.configured;
   $('startHint').textContent = state.live ? 'Camera upload active. Background keep-alive is on — tap Mini PiP on phones before switching apps.'
     : state.stopping ? 'Finishing the current stream…' : state.starting ? 'Connecting and preparing the encoder…' : issue() || 'Ready. Check your platform previews after starting.';
@@ -466,9 +517,13 @@ $('clearLocalData')?.addEventListener('click', async () => {
   state.backgroundStream = true;
   if ($('backgroundStreamToggle')) $('backgroundStreamToggle').checked = true;
   bgKeeper.setEnabled(true);
-  state.gimbalMode = 'smooth';
-  if ($('gimbalModeSelect')) $('gimbalModeSelect').value = 'smooth';
-  stabilizer.setMode('smooth');
+  state.gimbalMode = 'hardware';
+  if ($('gimbalModeSelect')) $('gimbalModeSelect').value = 'hardware';
+  stabilizer.setMode('hardware');
+  state.recQuality = 'high';
+  if ($('recQualitySelect')) $('recQualitySelect').value = 'high';
+  state.thermalShield = true;
+  if ($('thermalShieldToggle')) $('thermalShieldToggle').checked = true;
   state.orientationLock = 'auto';
   if ($('orientationSelect')) $('orientationSelect').value = 'auto';
   state.pictureProfile = 'natural';
@@ -808,6 +863,7 @@ async function rebuildMediaPipeline() {
   stabilizer.setPictureProfile(state.pictureProfile);
   const activeStream = await stabilizer.attach(state.rawStream, { fps: targetFps, audioTracks: processedAudio });
   state.stream = activeStream;
+  syncThermalConfig();
   return activeStream;
 }
 function setupExposure(track) {
@@ -872,6 +928,9 @@ async function openCamera(deviceId = '') {
     state.torchSupported = Boolean(caps.torch); state.torchOn = false;
     $('cameraSpec').textContent = `${state.camera.width} × ${state.camera.height} · ${Math.round(state.camera.frameRate || targetFps)} fps${state.coolMode ? ' · Cool' : ''}${state.gimbalMode !== 'off' ? ' · Gimbal' : ''}`;
     health('video', `${captureProfile(state.camera)}p camera ready${state.gimbalMode !== 'off' ? ' · stabilized' : ''}`, 'good'); setupZoom(track); setupExposure(track);
+    state.thermalWarned = false;
+    syncThermalConfig();
+    thermalGuardian.start();
     wakeLock(true);
     await listCameras().catch(() => {});
     notice(fellBackAuto
@@ -888,6 +947,7 @@ async function openCamera(deviceId = '') {
 function closeCamera(update = true) {
   if (state.live || state.starting) return;
   if (localRecorder.recording) localRecorder.stop();
+  thermalGuardian.stop();
   cancelAutoReconnect();
   stabilizer.detach();
   audioStudio.detach();
@@ -1383,6 +1443,7 @@ async function setCoolMode(enabled) {
   state.coolMode = Boolean(enabled);
   save('coolMode', state.coolMode ? '1' : '0');
   if ($('coolModeToggle')) $('coolModeToggle').checked = state.coolMode;
+  syncThermalConfig();
   updateControls();
   if (state.stream && !state.live && !state.starting && !state.stopping) await openCamera(state.camera?.deviceId || '');
   else notice(state.coolMode ? 'Cool & Battery Saver enabled (24 fps, hardware codec & lower heat).' : 'Standard 30 fps capture restored.', 'info');
@@ -1480,8 +1541,10 @@ function toggleLocalRecording() {
   if (!state.stream) return notice('Open the camera first to record a local HD backup.', 'info');
   try {
     const label = state.score ? `${state.score.batting}-vs-${state.score.bowling}` : 'Cricket-Studio';
-    localRecorder.start(state.stream, { matchLabel: label });
-    notice('Local HD backup recording started (saved only to your device Downloads when stopped).', 'success');
+    const height = Math.min(Number(state.camera?.width) || 1920, Number(state.camera?.height) || 1080);
+    localRecorder.start(state.stream, { matchLabel: label, quality: state.recQuality, resolutionHeight: height });
+    const prof = RECORDING_PROFILES[state.recQuality]?.label || 'Broadcast HD';
+    notice(`Local recording started (${prof} · saved directly to your device Downloads).`, 'success');
   } catch (err) {
     notice(err?.message || 'Could not start local recording.', 'error');
   }
@@ -1492,10 +1555,10 @@ async function applyBroadcastProfile(profileId) {
   if (state.live || state.starting || state.stopping || state.cameraBusy) return;
   tapHaptic(18);
   const profiles = {
-    pro1080: { res: '1080', quality: 'balanced', cool: false, dim: false, gimbal: 'smooth', audio: 'wind', text: 'Pro 1080p Broadcast applied (1080p · 30fps · Gimbal EIS · Wind-Cut).' },
-    match720: { res: '720', quality: 'balanced', cool: false, dim: false, gimbal: 'smooth', audio: 'wind', text: 'Match 720p Balanced applied (720p · 30fps · Gimbal EIS · reliable 4G/5G).' },
-    cool720: { res: '720', quality: 'balanced', cool: true, dim: true, gimbal: 'smooth', audio: 'wind', text: 'Hot Phone Cool Preset applied (720p · 24fps · low heat · auto OLED dim).' },
-    low480: { res: '480', quality: 'balanced', cool: true, dim: false, gimbal: 'off', audio: 'wind', text: 'Weak Signal 480p Safe Mode applied (480p · 24fps · minimal bandwidth).' }
+    pro1080: { res: '1080', quality: 'balanced', cool: false, dim: false, gimbal: 'hardware', audio: 'wind', text: 'Pro 1080p Broadcast applied (1080p · 30fps · Hardware OIS Zero-Heat · Wind-Cut).' },
+    match720: { res: '720', quality: 'balanced', cool: false, dim: false, gimbal: 'hardware', audio: 'wind', text: 'Match 720p Balanced applied (720p · 30fps · Hardware OIS Zero-Heat · reliable 4G/5G).' },
+    cool720: { res: '720', quality: 'balanced', cool: true, dim: true, gimbal: 'hardware', audio: 'wind', text: 'Hot Phone Cool Preset applied (720p · 24fps · Zero-Heat OIS · auto OLED dim).' },
+    low480: { res: '480', quality: 'balanced', cool: true, dim: false, gimbal: 'hardware', audio: 'wind', text: 'Weak Signal 480p Safe Mode applied (480p · 24fps · Zero-Heat OIS · minimal bandwidth).' }
   };
   const p = profiles[profileId];
   if (!p) return;
@@ -1672,9 +1735,25 @@ async function setGimbalMode(mode) {
 }
 $('gimbalModeSelect')?.addEventListener('change', () => setGimbalMode($('gimbalModeSelect').value));
 $('gimbalButton')?.addEventListener('click', () => {
-  const order = ['off', 'smooth', 'pro'];
+  const order = ['hardware', 'smooth', 'pro', 'off'];
   const next = order[(order.indexOf(state.gimbalMode) + 1) % order.length];
   setGimbalMode(next);
+});
+$('recQualitySelect')?.addEventListener('change', () => {
+  state.recQuality = normalizeRecordingQuality($('recQualitySelect').value);
+  save('recQuality', state.recQuality);
+  updateControls();
+  notice(`Local recording clarity: ${RECORDING_PROFILES[state.recQuality].label}.`, 'info');
+});
+$('thermalShieldToggle')?.addEventListener('change', () => {
+  state.thermalShield = Boolean($('thermalShieldToggle').checked);
+  save('thermalShield', state.thermalShield ? '1' : '0');
+  syncThermalConfig();
+  updateControls();
+});
+$('thermalCoolBtn')?.addEventListener('click', () => {
+  if (!state.live) return notice('Start streaming first to switch into zero-heat OLED blackout mode.', 'info');
+  openBatteryScreen();
 });
 async function setOrientationMode(mode) {
   if (state.live || state.starting || state.stopping || state.cameraBusy) return;
@@ -1809,6 +1888,7 @@ if (typeof navigator !== 'undefined' && navigator.getBattery) {
   navigator.getBattery().then(b => {
     const chk = () => {
       state.batteryLevel = b.level; state.batteryCharging = b.charging;
+      syncThermalConfig();
       updateTelemetryHud();
       if (b.level <= 0.20 && !b.charging && state.live) notice(`Battery low (${Math.round(b.level * 100)}%). Tap 'Battery screen' to save power.`, 'warning');
     };

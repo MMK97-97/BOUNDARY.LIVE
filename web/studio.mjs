@@ -601,9 +601,11 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     const rows = [
       ['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'],
       ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'],
-      ['Gimbal stabilization', state.gimbalMode === 'pro' ? 'Pro EIS + Horizon Lock' : state.gimbalMode === 'smooth' ? 'Smooth EIS' : 'Off'],
+      ['Gimbal stabilization', state.gimbalMode === 'hardware' ? 'Hardware OIS (Zero Heat)' : state.gimbalMode === 'pro' ? 'Pro EIS + Horizon Lock' : state.gimbalMode === 'smooth' ? 'Software EIS' : 'Off'],
+      ['Thermal guardian', state.thermalState?.badge || 'Cool · Hardware passthrough'],
       ['Picture look', state.pictureProfile === 'vivid' ? 'Cricket Vivid' : state.pictureProfile === 'dusk' ? 'Dusk / Floodlights' : 'Natural'],
       ['Audio filter', state.audioPreset === 'commentary' ? 'Commentary Voice Boost' : state.audioPreset === 'wind' ? 'Outdoor Wind-Cut' : 'Raw ground audio'],
+      ['Recording clarity', state.recQuality === 'master' ? 'Studio Master · 16 Mbps' : state.recQuality === 'compact' ? 'Cool & Compact · 5.5 Mbps' : 'Broadcast HD · 10 Mbps'],
       ['Orientation', state.orientationLock === 'landscape' ? 'Landscape locked' : state.orientationLock === 'portrait' ? 'Portrait locked' : 'Auto rotate'],
       ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : state.networkProbe?.rttMs != null ? `${state.networkProbe.rttMs} ms (tested)` : '—'],
       ['Uplink test', state.networkProbe?.uploadMbps != null ? `${state.networkProbe.uploadMbps} Mbps (${state.networkProbe.label})` : 'Not tested'],

@@ -22,9 +22,11 @@ export function supportedMimes(Recorder) {
   // Prefer fragmented H.264/AAC MP4 (Chrome 126+ & Safari) or VP8/Opus WebM (Android/Firefox).
   // Never pick video/webm;codecs=h264,opus: Chrome omits SPS/PPS avcC headers in live MKV chunks, producing audio-only / blank video in FFmpeg.
   const candidates = [
-    'video/mp4;codecs=avc1.42E028,mp4a.40.2',
-    'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
+    // Prefer H.264 High Profile (CABAC) for ~25-30% sharper sports video at the same bitrate, then Main, then Baseline
+    'video/mp4;codecs=avc1.640029,mp4a.40.2',
     'video/mp4;codecs=avc1.640028,mp4a.40.2',
+    'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
+    'video/mp4;codecs=avc1.42E028,mp4a.40.2',
     'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4;codecs=avc1,mp4a.40.2',
     'video/mp4',

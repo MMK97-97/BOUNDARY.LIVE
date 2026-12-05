@@ -2,11 +2,31 @@
 // Records the active camera MediaStream directly in browser memory and saves to user's Downloads.
 // Zero cloud storage, zero upload, zero telemetry, zero retention after download.
 
+export const RECORDING_PROFILES = Object.freeze({
+  master: { id: 'master', label: 'Studio Master · Ultra Sharp', bitrate1080: 16_000_000, bitrate720: 10_000_000, bitrate480: 5_000_000, audioBps: 192_000 },
+  high: { id: 'high', label: 'Broadcast HD · High Clarity (Recommended)', bitrate1080: 10_000_000, bitrate720: 6_500_000, bitrate480: 3_500_000, audioBps: 192_000 },
+  compact: { id: 'compact', label: 'Cool & Compact · Long Match Saver', bitrate1080: 5_500_000, bitrate720: 3_500_000, bitrate480: 1_800_000, audioBps: 128_000 }
+});
+
+export function normalizeRecordingQuality(quality) {
+  return Object.hasOwn(RECORDING_PROFILES, quality) ? quality : 'high';
+}
+
+export function recordingBitrates(quality = 'high', resolutionHeight = 1080) {
+  const p = RECORDING_PROFILES[normalizeRecordingQuality(quality)];
+  const h = Number(resolutionHeight) || 1080;
+  const videoBitsPerSecond = h >= 1000 ? p.bitrate1080 : h >= 680 ? p.bitrate720 : p.bitrate480;
+  return { videoBitsPerSecond, audioBitsPerSecond: p.audioBps };
+}
+
 export function chooseLocalMime(Recorder = globalThis.MediaRecorder) {
   if (!Recorder || typeof Recorder.isTypeSupported !== 'function') return '';
   const candidates = [
-    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    // High Profile H.264 MP4 gives crispest edges and universal phone/TV/YouTube playback
+    'video/mp4;codecs=avc1.640029,mp4a.40.2',
     'video/mp4;codecs=avc1.640028,mp4a.40.2',
+    'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4',
     'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
@@ -53,16 +73,24 @@ export class LocalClipRecorder {
     return this.recording && this.startedAt ? Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000)) : 0;
   }
 
-  start(stream, { matchLabel = '', videoBitsPerSecond = 5_000_000 } = {}) {
+  start(stream, { matchLabel = '', quality = 'high', resolutionHeight = 1080, videoBitsPerSecond = null, audioBitsPerSecond = null } = {}) {
     if (this.recording) return true;
     if (!stream) throw new Error('Open the camera first before starting local recording.');
     const R = this._Recorder || (typeof window !== 'undefined' ? window.MediaRecorder : globalThis.MediaRecorder);
     if (!R) throw new Error('Local recording is not supported in this browser.');
     const mimeType = chooseLocalMime(R);
+    const rates = recordingBitrates(quality, resolutionHeight);
+    const vBps = Number(videoBitsPerSecond) || rates.videoBitsPerSecond;
+    const aBps = Number(audioBitsPerSecond) || rates.audioBitsPerSecond;
     let rec = null;
     const optionTries = mimeType
-      ? [{ mimeType, videoBitsPerSecond }, { mimeType }, {}]
-      : [{ videoBitsPerSecond }, {}];
+      ? [
+          { mimeType, videoBitsPerSecond: vBps, audioBitsPerSecond: aBps },
+          { mimeType, videoBitsPerSecond: vBps },
+          { mimeType },
+          {}
+        ]
+      : [{ videoBitsPerSecond: vBps, audioBitsPerSecond: aBps }, { videoBitsPerSecond: vBps }, {}];
     let lastErr = null;
     for (const opts of optionTries) {
       try {

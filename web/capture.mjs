@@ -26,7 +26,12 @@ export async function openNativeCamera(media, resolution = '1080', deviceId = ''
       let stream;
       try {
         stream = await media.getUserMedia({ video, audio });
-        if (!captureReady(stream.getVideoTracks()[0]?.getSettings(), size)) {
+        const vTrack = stream.getVideoTracks()[0];
+        const aTrack = stream.getAudioTracks()[0];
+        // Signal hardware encoders for crisp sports motion & full-spectrum natural pitch/commentary audio
+        try { if (vTrack && 'contentHint' in vTrack) vTrack.contentHint = 'motion'; } catch {}
+        try { if (aTrack && 'contentHint' in aTrack) aTrack.contentHint = 'music'; } catch {}
+        if (!captureReady(vTrack?.getSettings(), size)) {
           const error = new Error('The camera cannot provide the selected native resolution. Choose Auto or a supported resolution.');
           error.name = 'OverconstrainedError'; throw error;
         }
