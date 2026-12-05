@@ -201,6 +201,137 @@ export function isMatchResultPublished(score) {
   if (!result || /^(?:null|undefined|none|n\/a|pending|in\s*progress|live|-+|—+)$/i.test(result)) return false;
   return true;
 }
+
+const MONTH_NAMES = Object.freeze({
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+  may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12
+});
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function validCalendarDate(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(year, month - 1, day);
+  if (probe.getFullYear() !== year || probe.getMonth() !== month - 1 || probe.getDate() !== day) return null;
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const display = `${SHORT_MONTHS[month - 1]} ${day}, ${year}`;
+  return { year, month, day, iso, display };
+}
+
+export function parseMatchDate(rawDate, now = new Date()) {
+  const ref = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date(now || Date.now());
+  const text = clean(rawDate, 80);
+  if (!text) return null;
+  const low = text.toLowerCase();
+  if (/\btoday\b/.test(low)) return validCalendarDate(ref.getFullYear(), ref.getMonth() + 1, ref.getDate());
+  if (/\btomorrow\b/.test(low)) {
+    const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + 1);
+    return validCalendarDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
+  if (/\byesterday\b/.test(low)) {
+    const d = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - 1);
+    return validCalendarDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  }
+
+  // ISO YYYY-MM-DD or YYYY/MM/DD
+  let m = text.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  if (m) return validCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]));
+
+  // US MM/DD/YYYY or MM-DD-YYYY (or 2-digit year)
+  m = text.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b/);
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+    const a = Number(m[1]), b = Number(m[2]);
+    // Standard US MM/DD/YYYY; fall back to DD/MM/YYYY only when first number > 12
+    return a > 12 && b <= 12 ? validCalendarDate(y, b, a) : validCalendarDate(y, a, b);
+  }
+
+  // Month Name + Day (+ optional Year), e.g. "Dec 5, 2026" or "Nov 12 · 09:00 AM"
+  m = text.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(20\d{2}))?\b/i);
+  if (m) {
+    const month = MONTH_NAMES[m[1].toLowerCase()];
+    const day = Number(m[2]);
+    const year = m[3] ? Number(m[3]) : ref.getFullYear();
+    return validCalendarDate(year, month, day);
+  }
+
+  // Day + Month Name (+ optional Year), e.g. "05 Dec 2026"
+  m = text.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?(?:\s*,?\s*(20\d{2}))?\b/i);
+  if (m) {
+    const day = Number(m[1]);
+    const month = MONTH_NAMES[m[2].toLowerCase()];
+    const year = m[3] ? Number(m[3]) : ref.getFullYear();
+    return validCalendarDate(year, month, day);
+  }
+
+  // Short MM/DD without year (e.g. "12/05 09:00 AM")
+  m = text.match(/\b(\d{1,2})\/(\d{1,2})\b/);
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    return a > 12 && b <= 12 ? validCalendarDate(ref.getFullYear(), b, a) : validCalendarDate(ref.getFullYear(), a, b);
+  }
+  return null;
+}
+
+export function matchStreamEligibility(matchOrScore, { now = new Date() } = {}) {
+  if (!matchOrScore || typeof matchOrScore !== 'object') {
+    return { allowed: true, reason: 'none', code: '', matchDate: '', displayDate: '', label: '', message: '' };
+  }
+  const status = String(matchOrScore.status || '').toLowerCase();
+  const result = clean(matchOrScore.result, 100);
+  const hasFinalResult = Boolean(result && /\b(?:won by|match tied|it is a tie|abandoned|forfeited|no result|drawn?)\b/i.test(result));
+  if (status === 'complete' || isMatchResultPublished(matchOrScore) || (status !== 'live' && status !== 'break' && hasFinalResult)) {
+    return {
+      allowed: false,
+      reason: 'complete',
+      code: 'MATCH_COMPLETE',
+      matchDate: '',
+      displayDate: '',
+      label: 'Scorecard only',
+      message: 'Completed matches cannot be streamed. Only the scorecard can be viewed.'
+    };
+  }
+  if (status === 'live' || status === 'break') {
+    return { allowed: true, reason: 'live', code: '', matchDate: '', displayDate: '', label: 'Live · Stream Ready', message: '' };
+  }
+  const ref = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date(now || Date.now());
+  const rawDate = matchOrScore.stats?.date || matchOrScore.date || '';
+  const parsed = parseMatchDate(rawDate, ref);
+  if (status === 'scheduled' && parsed) {
+    const today = validCalendarDate(ref.getFullYear(), ref.getMonth() + 1, ref.getDate());
+    if (parsed.iso === today.iso) {
+      return {
+        allowed: true,
+        reason: 'match_day',
+        code: '',
+        matchDate: parsed.iso,
+        displayDate: parsed.display,
+        label: 'Match Day · Ready',
+        message: ''
+      };
+    }
+    const isPast = parsed.iso < today.iso;
+    return {
+      allowed: false,
+      reason: isPast ? 'past_match_day' : 'not_match_day',
+      code: 'NOT_MATCH_DAY',
+      matchDate: parsed.iso,
+      displayDate: parsed.display,
+      label: isPast ? `Match day passed (${parsed.display})` : `Match day: ${parsed.display}`,
+      message: `Matches can only be streamed on match day (${parsed.display}).`
+    };
+  }
+  return {
+    allowed: true,
+    reason: status === 'scheduled' ? 'scheduled_no_date' : 'open',
+    code: '',
+    matchDate: parsed?.iso || '',
+    displayDate: parsed?.display || '',
+    label: status === 'scheduled' ? 'Match Day' : '',
+    message: ''
+  };
+}
 export function scoreLines(score, now = Date.now()) {
   if (!score) return ['MK97  |  CRICKET', 'Waiting for score feed'];
   const delayed = score.stale || now - score.fetchedAt > 30000;

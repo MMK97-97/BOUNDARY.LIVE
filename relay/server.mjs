@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v46', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v46' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v47', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v47' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -353,7 +353,7 @@ const server = http.createServer(async (req, res) => {
         const input = req.method === 'POST' ? await body(req, 65536) : Object.fromEntries(url.searchParams.entries());
         const ids = validateIds(input.clubId || '300', '1');
         const league = validateLeague(input.league) || scores.leagues.get(ids.clubId) || 'FWCWL';
-        const result = await discoverLeagueSchedule({ clubId: ids.clubId, league, fetchFn: fetch, force: Boolean(input.force === true || input.force === '1' || input.refresh === '1') });
+        const result = await discoverLeagueSchedule({ clubId: ids.clubId, league, limit: Number(input.limit) || 30, fetchFn: fetch, force: Boolean(input.force === true || input.force === '1' || input.refresh === '1') });
         return json(res, 200, result);
       }
       if (req.method === 'GET' && url.pathname === '/api/score') return json(res, 200, scores.snapshot());

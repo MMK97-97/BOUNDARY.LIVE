@@ -1,4 +1,5 @@
 import { calculateEquation } from './score-graphic.mjs';
+import { matchStreamEligibility } from './score-data.mjs';
 const $ = id => document.getElementById(id);
 export function installHome({ state, ui, loadMatch, notice, onView = () => {} }) {
   function openStudio(panel) {
@@ -49,6 +50,10 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
           $('homeHeroDetail').textContent = eq.isScheduled
             ? (s.stats?.date || s.detail || 'Scheduled · Auto-switches to live when scoring begins')
             : (s.result || (eq.isChasing && eq.runsNeeded != null ? `Need ${eq.runsNeeded} off ${eq.ballsLeft}b · Target ${eq.target} · CRR ${eq.crr}` : `v ${s.bowling} · CRR ${eq.crr} · Proj ${eq.projected}`));
+        }
+        if ($('homeHeroGoStudio')) {
+          const elig = matchStreamEligibility(s);
+          $('homeHeroGoStudio').hidden = !elig.allowed;
         }
         if ($('homeHeroBalls')) {
           const frag = document.createDocumentFragment();

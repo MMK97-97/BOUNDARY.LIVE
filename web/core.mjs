@@ -1,4 +1,5 @@
 import { matchReference } from './cricclubs-reference.mjs';
+import { matchStreamEligibility } from './score-data.mjs';
 export const PROFILES = Object.freeze({ balanced: { bitrate: 8_000_000, fps: 30 }, detail: { bitrate: 14_000_000, fps: 30 } });
 import { captureReady } from './capture.mjs';
 export { SIZES, captureReady } from './capture.mjs';
@@ -61,12 +62,16 @@ export function duration(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0));
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(v => String(v).padStart(2, '0')).join(':');
 }
-export function preflight({ connected, encoderReady, camera, destinations, overlay, score, resolution = '1080' }) {
+export function preflight({ connected, encoderReady, camera, destinations, overlay, score, resolution = '1080', now = new Date() }) {
   if (!connected) return 'Connect your cloud studio first.';
   if (!encoderReady) return 'The relay needs FFmpeg and a font. Check its setup.';
   if (!camera) return 'Open the camera to continue.';
   if (!captureReady(camera, resolution)) return `${resolution === 'auto' ? 'At least 480p native capture' : resolution + 'p native capture'} is required. Choose Auto or a supported camera resolution.`;
   if (!destinations.length) return 'Select at least one configured destination.';
   if (overlay && !score) return 'Load a scorecard, or turn off the score overlay.';
+  if (score) {
+    const eligibility = matchStreamEligibility(score, { now });
+    if (!eligibility.allowed) return eligibility.message;
+  }
   return null;
 }

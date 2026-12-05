@@ -14,7 +14,7 @@ import { installMatchSelection } from './match-setup.mjs';
 import { installSavedStudio } from './saved-studio.mjs';
 import { installStudioAccount } from './studio-account.mjs';
 import { calculateEquation } from './score-graphic.mjs';
-import { isMatchResultPublished } from './score-data.mjs';
+import { isMatchResultPublished, matchStreamEligibility } from './score-data.mjs';
 import { createBackgroundKeeper } from './background-stream.mjs';
 import { GimbalStabilizer, STABILIZER_MODES, PICTURE_PROFILES, normalizeStabilizerMode, normalizePictureProfile, applyHardwareExposure, applyTapFocus, requestMotionSensorPermission } from './stabilizer.mjs';
 import { BroadcastAudioProcessor, AUDIO_PRESETS, normalizeAudioPreset, clampMicGain } from './audio-studio.mjs';
@@ -257,9 +257,15 @@ function issue() {
 }
 function updateControls() {
   const locked = state.live || state.starting || state.stopping;
-  $('goLive').disabled = locked || state.cameraBusy || state.scoreLoading || state.connecting || Boolean(state.destinationBusy) || Boolean(state.youtubeBusy);
-  $('goLive').setAttribute('aria-label', issue() ? 'Set up stream before starting' : 'Start camera upload');
-  $('goLive').hidden = state.live || state.stopping;
+  const matchElig = state.score ? matchStreamEligibility(state.score) : { allowed: true, reason: 'none', message: '' };
+  $('goLive').disabled = locked || state.cameraBusy || state.scoreLoading || state.connecting || Boolean(state.destinationBusy) || Boolean(state.youtubeBusy) || !matchElig.allowed;
+  $('goLive').setAttribute('aria-label', !matchElig.allowed ? matchElig.message : issue() ? 'Set up stream before starting' : 'Start camera upload');
+  $('goLive').hidden = state.live || state.stopping || !matchElig.allowed;
+  if ($('transportHint') && !state.live && !state.stopping) {
+    $('transportHint').textContent = !matchElig.allowed
+      ? (state.score?.status === 'complete' ? 'Completed match · Scorecard only' : (matchElig.label || 'Streams open on match day'))
+      : 'One camera. One upload.';
+  }
   $('stopLive').hidden = !(state.live || state.stopping);
   $('stopLive').disabled = state.stopping;
   $('stopLive').textContent = state.stopping ? 'Stopping…' : '■ Stop stream';
@@ -376,7 +382,7 @@ function updateControls() {
   if ($('readinessStrip')) {
     $('readinessStrip').hidden = Boolean(state.live || state.starting || state.stopping);
     const cloudOk = Boolean(state.session && state.info?.encoder?.ready);
-    const matchOk = !$('overlayToggle')?.checked || Boolean(state.score);
+    const matchOk = (!state.score || matchElig.allowed) && (!$('overlayToggle')?.checked || Boolean(state.score));
     const destOk = currentDestinations().length > 0;
     const camOk = Boolean(state.stream && state.camera && captureReady(state.camera, state.captureResolution));
     const setPill = (id, ok, label) => {
@@ -386,7 +392,7 @@ function updateControls() {
       el.replaceChildren(document.createElement('i'), document.createTextNode(ok ? `${label} ✓` : label));
     };
     setPill('readyCloud', cloudOk, 'Cloud');
-    setPill('readyMatch', matchOk, 'Match');
+    setPill('readyMatch', matchOk, !matchElig.allowed ? (state.score?.status === 'complete' ? 'Final · View only' : 'Not Match Day') : 'Match');
     setPill('readyDest', destOk, 'Platform');
     setPill('readyCamera', camOk, 'Camera');
   }
@@ -701,8 +707,10 @@ function renderScheduleLists() {
       teams.textContent = `${m.team1 || 'Team A'} vs ${m.team2 || 'Team B'}`;
       const meta = document.createElement('div');
       meta.className = 'schedule-meta';
+      const elig = matchStreamEligibility(m);
+      const streamTag = m.status === 'complete' ? 'Scorecard only' : (!elig.allowed ? `🔒 ${elig.label || 'Match day only'}` : '');
       const scoreSummary = [m.t1Score ? `${m.t1Code || 'T1'} ${m.t1Score}` : '', m.t2Score ? `${m.t2Code || 'T2'} ${m.t2Score}` : ''].filter(Boolean).join(' · ');
-      meta.textContent = [scoreSummary, m.date, m.ground, m.result, m.series].filter(Boolean).join(' · ') || `${m.league || 'CricClubs'} · Club ${m.clubId}`;
+      meta.textContent = [scoreSummary, m.date, m.ground, m.result, streamTag, m.series].filter(Boolean).join(' · ') || `${m.league || 'CricClubs'} · Club ${m.clubId}`;
       btn.append(head, teams, meta);
       btn.addEventListener('click', async () => {
         if (state.live || state.starting || state.stopping || state.scoreLoading) {
@@ -724,30 +732,64 @@ function renderScheduleLists() {
   cricbuzzUI?.update();
 }
 
+function readSavedCustomSchedule(clubId) {
+  try {
+    const raw = saved('schedule.' + clubId);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(m => m && m.clubId && m.matchId) : [];
+  } catch { return []; }
+}
+function saveCustomSchedule(clubId, items) {
+  try {
+    const cleanItems = (Array.isArray(items) ? items : []).filter(m => m && String(m.clubId) === String(clubId) && m.matchId).slice(0, 60);
+    save('schedule.' + clubId, JSON.stringify(cleanItems));
+  } catch {}
+}
+function mergeLeagueMatches(discovered, customItems) {
+  const byKey = new Map();
+  for (const item of customItems || []) {
+    if (item?.clubId && item?.matchId) byKey.set(`${item.clubId}:${item.matchId}`, item);
+  }
+  for (const item of discovered || []) {
+    if (!item?.clubId || !item?.matchId) continue;
+    const key = `${item.clubId}:${item.matchId}`;
+    const prev = byKey.get(key);
+    byKey.set(key, prev ? { ...prev, ...item, date: item.date || prev.date || '', ground: item.ground || prev.ground || '' } : item);
+  }
+  return sortScheduleMatches([...byKey.values()]);
+}
+
 let scheduleEpoch = 0;
 async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '', force = false } = {}) {
   const club = String(clubId || '').trim();
   if (!/^[1-9][0-9]{0,11}$/.test(club)) return;
   const resolvedLeague = league || saved('league.' + club) || knownLeague(club)?.league || 'FWCWL';
   const gen = ++scheduleEpoch;
+  const switchingClub = state.scheduleClubId && state.scheduleClubId !== club;
+  state.scheduleClubId = club;
+  state.scheduleLeague = resolvedLeague;
+  if (switchingClub) {
+    state.scheduleMatches = readSavedCustomSchedule(club);
+  }
   state.scheduleLoading = true;
   state.scheduleNote = '';
   renderScheduleLists();
   matchUI?.update();
   try {
     const res = state.session
-      ? await api('/api/league/schedule', { method: 'POST', body: JSON.stringify({ clubId: club, league: resolvedLeague, force }), timeoutMs: 20000 })
-      : await fetchPublicSchedule({ clubId: club, league: resolvedLeague, force });
+      ? await api('/api/league/schedule', { method: 'POST', body: JSON.stringify({ clubId: club, league: resolvedLeague, limit: 30, force }), timeoutMs: 25000 })
+      : await fetchPublicSchedule({ clubId: club, league: resolvedLeague, limit: 30, force });
     if (gen !== scheduleEpoch) return;
     state.scheduleClubId = res.clubId || club;
     state.scheduleLeague = res.league || resolvedLeague;
-    state.scheduleMatches = res.matches || [];
+    state.scheduleMatches = mergeLeagueMatches(res.matches || [], readSavedCustomSchedule(state.scheduleClubId));
     state.scheduleNote = state.scheduleMatches.length ? '' : 'No active matches returned for this club. Enter a Match ID manually or paste schedule text.';
   } catch (err) {
     if (gen !== scheduleEpoch) return;
     state.scheduleClubId = club;
     state.scheduleLeague = resolvedLeague;
-    state.scheduleMatches = [];
+    state.scheduleMatches = readSavedCustomSchedule(club);
     state.scheduleNote = err?.message || 'Could not scan CricClubs schedule directly. Enter a Match ID above or paste your schedule.';
   } finally {
     if (gen === scheduleEpoch) {
@@ -780,11 +822,21 @@ $('homeScheduleSearch')?.addEventListener('input', event => {
 
 $('homeSchedulePasteApply')?.addEventListener('click', () => {
   try {
-    const club = $('clubInput').value.trim() || '300';
+    const club = state.scheduleClubId || $('clubInput').value.trim() || '300';
     const league = saved('league.' + club) || knownLeague(club)?.league || 'FWCWL';
     const parsed = parseLeagueScheduleInput($('homeSchedulePasteText')?.value || '', { clubId: club, league });
+    const byClub = new Map();
+    for (const item of parsed) {
+      if (!byClub.has(item.clubId)) byClub.set(item.clubId, readSavedCustomSchedule(item.clubId));
+      const existingCustom = byClub.get(item.clubId);
+      const map = new Map(existingCustom.map(m => [`${m.clubId}:${m.matchId}`, m]));
+      map.set(`${item.clubId}:${item.matchId}`, item);
+      byClub.set(item.clubId, [...map.values()]);
+    }
+    for (const [cid, list] of byClub) saveCustomSchedule(cid, list);
     const existing = new Map((state.scheduleMatches || []).map(m => [`${m.clubId}:${m.matchId}`, m]));
     for (const item of parsed) {
+      if (item.clubId !== club) continue;
       const k = `${item.clubId}:${item.matchId}`;
       const prev = existing.get(k);
       existing.set(k, prev ? { ...prev, ...item, status: prev.status !== 'scheduled' ? prev.status : item.status } : item);
@@ -1190,6 +1242,15 @@ function createLiveRecorder(stream, bitrate, coolMode) {
 }
 async function startStream() {
   if (state.starting || state.live || state.stopping || state.destinationBusy || state.youtubeBusy) return;
+  if (state.score) {
+    const elig = matchStreamEligibility(state.score);
+    if (!elig.allowed) {
+      $('startHint').textContent = elig.message;
+      notice(elig.message, 'error');
+      ui?.panel('match');
+      return;
+    }
+  }
   // Refresh real track settings and adapt resolution if sensor reported a valid lower profile.
   const liveTrack = rawVideoTrack();
   if (liveTrack && liveTrack.readyState === 'live') {
@@ -1939,17 +2000,25 @@ cricbuzzUI = installCricbuzzHub({
   openStudio: () => homeUI.openStudio(),
   loadMatch: loadSelectedMatch,
   selectLeague: clubId => {
-    const preset = $('homeLeaguePreset');
-    if (preset && [...preset.options].some(o => o.value === clubId)) {
-      preset.value = clubId;
-      preset.dispatchEvent(new Event('change'));
-    } else {
-      if ($('clubInput')) $('clubInput').value = clubId;
-      if ($('homeClubInput')) $('homeClubInput').value = clubId;
-      refreshLeagueSchedule({ clubId, force: true });
+    const league = knownLeague(clubId)?.league || saved('league.' + clubId) || 'FWCWL';
+    const known = knownLeague(clubId);
+    if ($('clubInput')) $('clubInput').value = clubId;
+    if ($('homeClubInput')) $('homeClubInput').value = clubId;
+    if ($('leaguePreset')) $('leaguePreset').value = known ? clubId : 'custom';
+    if ($('homeLeaguePreset')) $('homeLeaguePreset').value = known ? clubId : 'custom';
+    const summary = $('leagueDetails')?.querySelector?.('summary');
+    if (summary) summary.textContent = `${known?.label || league} · Club ${clubId}`;
+    state.scheduleFilter = 'all';
+    refreshLeagueSchedule({ clubId, league, force: false });
+  },
+  refreshSchedule: opts => refreshLeagueSchedule({ clubId: state.scheduleClubId || $('clubInput').value || '300', ...opts }),
+  openPasteSchedule: () => {
+    ui?.panel('match');
+    if ($('homeSchedulePasteBox')) {
+      $('homeSchedulePasteBox').hidden = false;
+      $('homeSchedulePasteText')?.focus();
     }
   },
-  refreshSchedule: opts => refreshLeagueSchedule(opts),
   notice
 });
 setupUI = installStreamSetup({ state, api, ui, updateControls, openCamera: () => { homeUI.openStudio(); return openCamera(); }, returnToStudio: () => homeUI.openStudio(), refreshInfo });

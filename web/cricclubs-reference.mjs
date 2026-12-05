@@ -4,7 +4,7 @@ import { validateIds } from './score-data.mjs';
 // other leagues without allowing the browser to choose an upstream host.
 export const CRICCLUBS_LEAGUES = Object.freeze([
   Object.freeze({ clubId: '300', league: 'FWCWL', label: 'FWCWL' }),
-  Object.freeze({ clubId: '1507', league: 'TampaCricket', label: 'Tampa Cricket' }),
+  Object.freeze({ clubId: '1507', league: 'TampaCricket', label: 'TPL · Tampa Cricket' }),
   Object.freeze({ clubId: '157', league: 'TCL', label: 'TCL' })
 ]);
 export const knownLeague = clubId => CRICCLUBS_LEAGUES.find(item => item.clubId === String(clubId));

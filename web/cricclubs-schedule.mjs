@@ -2,9 +2,9 @@ import { clean, validateIds } from './score-data.mjs';
 import { knownLeague, validateLeague } from './cricclubs-reference.mjs';
 
 export const KNOWN_FRONTIERS = Object.freeze({
-  '300': 994,
-  '1507': 3905,
-  '157': 6135
+  '300': 1006,
+  '1507': 3941,
+  '157': 6231
 });
 
 const STATUS_RANK = Object.freeze({ live: 0, scheduled: 1, complete: 2 });
@@ -131,10 +131,10 @@ async function fetchOverlayRaw(clubId, matchId, fetchFn, timeoutMs = 6000) {
   return { kind: hasValues ? 'data' : 'empty', raw };
 }
 
-export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetchFn = fetch, limit = 16, cacheMs = CACHE_TTL_MS, force = false, now = Date.now } = {}) {
+export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetchFn = fetch, limit = 30, cacheMs = CACHE_TTL_MS, force = false, now = Date.now } = {}) {
   const validClubId = validateIds(clubId, '1').clubId;
   const resolvedLeague = validateLeague(league) || knownLeague(validClubId)?.league || 'FWCWL';
-  const targetLimit = Math.max(4, Math.min(24, Number(limit) || 16));
+  const targetLimit = Math.max(4, Math.min(40, Number(limit) || 30));
   const useCache = !force && fetchFn === fetch && cacheMs > 0 && !seedMatchId;
 
   if (useCache) {
@@ -146,7 +146,7 @@ export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetc
 
   const fetched = new Map();
   let requestCount = 0;
-  const MAX_REQUESTS = 44;
+  const MAX_REQUESTS = 76;
 
   const loadOne = async idNum => {
     const id = Math.floor(Number(idNum));
@@ -210,9 +210,9 @@ export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetc
         frontier = highestHit;
       }
     } else {
-      // Seed missed: walk downward by doubling step, then binary search.
+      // Seed missed: walk downward tightly for recent IDs, then double step and binary search.
       let lowHit = 0;
-      let step = 16;
+      let step = 4;
       let missedCeiling = seed;
       while (seed - step >= 1 && requestCount < MAX_REQUESTS) {
         const probeId = Math.max(1, seed - step);
@@ -222,7 +222,7 @@ export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetc
           break;
         }
         missedCeiling = probeId;
-        step *= 2;
+        step = step < 16 ? step + 4 : step * 2;
       }
       if (lowHit === 0 && seed > 1 && requestCount < MAX_REQUESTS) {
         for (const anchor of [1, 10, 50, 200]) {
@@ -269,21 +269,24 @@ export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetc
     }
   }
 
-  // Also check 1..2 IDs just above frontier for newly created scheduled matches.
+  // Probe several IDs above frontier in parallel so skipped IDs (e.g. gap before a live/scheduled match) are never missed.
   if (frontier > 0) {
-    await loadOne(frontier + 1);
-    if (fetched.get(String(frontier + 1))) frontier += 1;
+    const ahead = [1, 2, 3, 4, 5, 6].map(off => frontier + off);
+    await Promise.all(ahead.map(idNum => loadOne(idNum)));
+    for (const idNum of ahead) {
+      if (fetched.get(String(idNum)) && idNum > frontier) frontier = idNum;
+    }
   }
 
-  // Collect recent matches backward from frontier in bounded batches.
+  // Collect recent live, scheduled & completed matches backward from frontier in parallel batches.
   if (frontier > 0) {
     const startFrom = frontier;
-    const minId = Math.max(1, startFrom - Math.max(targetLimit + 4, 20));
+    const minId = Math.max(1, startFrom - Math.max(targetLimit + 8, 28));
     const pendingIds = [];
     for (let idNum = startFrom; idNum >= minId; idNum--) {
       if (!fetched.has(String(idNum))) pendingIds.push(idNum);
     }
-    const BATCH = 4;
+    const BATCH = 6;
     for (let i = 0; i < pendingIds.length && requestCount < MAX_REQUESTS; i += BATCH) {
       const batch = pendingIds.slice(i, i + BATCH);
       await Promise.all(batch.map(idNum => loadOne(idNum)));
