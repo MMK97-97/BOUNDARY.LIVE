@@ -58,8 +58,21 @@ export class LiveProgram extends EventEmitter {
     }
   }
   enqueue(event) {
-    if (!['team', 'player', 'batting', 'bowling', 'summary', 'four', 'six', 'wicket'].includes(event.type) || this.queue.length >= 12 || this.closing) return false;
-    this.queue.push({ ...event, frames: this.eventFrames, queuedAt: Date.now() }); return true;
+    if (!['team', 'player', 'batting', 'bowling', 'summary', 'four', 'six', 'wicket', 'banner'].includes(event.type) || this.queue.length >= 12 || this.closing) return false;
+    const frames = Math.max(this.eventFrames, Math.min(this.graphicFps * 6, Math.round(Number(event.frames) || this.eventFrames)));
+    this.queue.push({ ...event, frames, queuedAt: Date.now() }); return true;
+  }
+  banner(title, subtitle = '') {
+    const cleanTitle = String(title ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 48);
+    if (!cleanTitle) throw new Error('Enter a banner message first.');
+    const cleanSub = String(subtitle ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 68);
+    return this.enqueue({
+      type: 'banner',
+      id: `banner:${randomBytes(6).toString('hex')}`,
+      title: cleanTitle,
+      subtitle: cleanSub,
+      frames: Math.max(this.eventFrames, Math.round(4 * this.graphicFps))
+    });
   }
   cards(kind) {
     if (!['batting', 'bowling', 'summary', 'four', 'six', 'wicket'].includes(kind) || !this.score) throw new Error('Load a scorecard first.');
@@ -72,7 +85,7 @@ export class LiveProgram extends EventEmitter {
     }
     return this.enqueue({ type: kind, id: `manual:${randomBytes(6).toString('hex')}`, over: Math.floor(Number(this.score.overs)), cards });
   }
-  snapshot() { return { cards: this.score ? this.detector.cards(this.score) : null, current: this.current ? { type: this.current.type, remaining: Math.max(0, (this.eventFrames - this.current.position) / this.graphicFps) } : null }; }
+  snapshot() { return { cards: this.score ? this.detector.cards(this.score) : null, current: this.current ? { type: this.current.type, remaining: Math.max(0, ((this.current.frames || this.eventFrames) - this.current.position) / this.graphicFps) } : null }; }
   pump() {
     if (this.dead || this.startedAt === null || this.blocked || this.encoder.stdio[3].destroyed) return;
     const target = this.realtime ? Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000) : this.outputFrames + 3;
@@ -81,10 +94,11 @@ export class LiveProgram extends EventEmitter {
         while (this.queue.length) { const job = this.queue.shift(); if (Date.now() - job.queuedAt > 30000) continue; this.current = { ...job, position: 0 }; break; }
       }
       const png = this.renderer.frame(this.score, this.current, this.showOverlay);
-      if (this.current?.position === 0) this.emit('graphic', { type: this.current.type, duration: 2, png: png.toString('base64') });
+      const limit = this.current ? (this.current.frames || this.eventFrames) : this.eventFrames;
+      if (this.current?.position === 0) this.emit('graphic', { type: this.current.type, duration: Math.max(1, Math.round(limit / this.graphicFps)), png: png.toString('base64') });
       if (!this.encoder.stdio[3].write(png)) { this.blocked = true; this.encoder.stdio[3].once('drain', () => { this.blocked = false; }); }
       this.outputFrames++;
-      if (this.current && ++this.current.position >= this.eventFrames) { this.current = null; this.emit('graphic', null); }
+      if (this.current && ++this.current.position >= limit) { this.current = null; this.emit('graphic', null); }
     }
   }
   stop(graceful) {

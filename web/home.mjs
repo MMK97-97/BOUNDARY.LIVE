@@ -1,3 +1,4 @@
+import { calculateEquation } from './score-graphic.mjs';
 const $ = id => document.getElementById(id);
 export function installHome({ state, ui, loadMatch, notice, onView = () => {} }) {
   function openStudio(panel) {
@@ -10,6 +11,7 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     ui.closeDrawer(); $('home').hidden = false; $('studio').hidden = true; document.body.classList.add('at-home'); onView('home'); $('enterStudio').focus();
   }
   $('enterStudio').addEventListener('click', () => openStudio());
+  $('homeHeroGoStudio')?.addEventListener('click', () => openStudio());
   $('backButton').addEventListener('click', home);
   for (const button of document.querySelectorAll('[data-home-panel]')) button.addEventListener('click', () => {
     openStudio(button.dataset.homePanel);
@@ -32,6 +34,35 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     $('homeMatchDetail').textContent = s ? (s.status === 'scheduled' ? ([s.stats?.date, s.ground, s.series].filter(Boolean).join(' · ') || 'Waiting for CricClubs live scoring to start') : (s.teams?.map(t => `${t.name} ${t.runs}/${t.wickets} (${t.overs})`).join(' · ') || `v ${s.bowling}`)) : state.scoreError || 'Enter your Match ID (or scorecard URL) to scrape live match data.';
     $('homeMatchResult').textContent = s ? [s.result || s.stats?.scoreNeededText || s.stats?.toss || s.series || '', s.stats?.date ? `Date: ${s.stats.date}` : ''].filter(Boolean).join(' · ') : '';
     $('homeSource').textContent = s ? `${s.source} · Club ${s.clubId} / Match ${s.matchId} · ${state.scoreTransport === 'relay' ? 'relay feed' : 'direct feed'} · ${s.stale ? 'last verified' : 'fetched'} ${new Date(s.fetchedAt).toLocaleTimeString()}` : 'Scorecard, commentary and stats from your selected match appear here.';
+    if ($('homeMatchHero')) {
+      $('homeMatchHero').hidden = !s;
+      if (s) {
+        const eq = calculateEquation(s);
+        const badge = $('homeHeroStatus');
+        if (badge) {
+          badge.textContent = s.stale ? '◷ DELAYED' : s.status === 'complete' ? '✓ FINAL' : s.status === 'scheduled' ? '◷ SCHEDULED' : '● LIVE MATCH';
+          badge.className = 'home-hero-badge ' + (s.status === 'complete' ? 'complete' : s.status === 'scheduled' ? 'scheduled' : 'live');
+        }
+        if ($('homeHeroSeries')) $('homeHeroSeries').textContent = [s.series, s.ground].filter(Boolean).join(' · ') || `Club ${s.clubId} · Match #${s.matchId}`;
+        if ($('homeHeroScore')) $('homeHeroScore').textContent = eq.isScheduled ? `${s.batting} vs ${s.bowling}` : `${s.batting} ${s.runs}/${s.wickets} (${s.overs} ov)`;
+        if ($('homeHeroDetail')) {
+          $('homeHeroDetail').textContent = eq.isScheduled
+            ? (s.stats?.date || s.detail || 'Scheduled · Auto-switches to live when scoring begins')
+            : (s.result || (eq.isChasing && eq.runsNeeded != null ? `Need ${eq.runsNeeded} off ${eq.ballsLeft}b · Target ${eq.target} · CRR ${eq.crr}` : `v ${s.bowling} · CRR ${eq.crr} · Proj ${eq.projected}`));
+        }
+        if ($('homeHeroBalls')) {
+          const frag = document.createDocumentFragment();
+          for (const raw of (s.balls || []).slice(-6)) {
+            const b = String(raw);
+            const chip = document.createElement('span');
+            chip.className = 'hero-ball' + (b === '4' ? ' four' : b === '6' ? ' six' : /w/i.test(b) && !/wd/i.test(b) ? ' wicket' : '');
+            chip.textContent = b === '.' ? '0' : b;
+            frag.append(chip);
+          }
+          $('homeHeroBalls').replaceChildren(frag);
+        }
+      }
+    }
     $('homeRelayState').textContent = state.session ? state.info?.encoder.ready ? 'Relay connected' : 'Encoder needs attention' : 'Connect your cloud studio';
     const ready = state.info?.destinations?.filter(d => d.configured).map(d => d.id) || [];
     $('homePlatformState').textContent = ready.length ? `Ready: ${ready.join(', ')}` : 'Choose your destinations';

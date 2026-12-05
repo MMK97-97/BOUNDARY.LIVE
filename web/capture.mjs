@@ -9,10 +9,11 @@ export function captureReady(settings, resolution = '1080') {
   const profile = captureProfile(settings);
   return Boolean(profile && (resolution === 'auto' || SIZES[resolution] && Number(profile) >= Number(resolution)));
 }
-export async function openNativeCamera(media, resolution = '1080', deviceId = '', portrait = false, { frameRate = 30 } = {}) {
+export async function openNativeCamera(media, resolution = '1080', deviceId = '', portrait = false, { frameRate = 30, facingMode = 'environment' } = {}) {
   const sizes = resolution === 'auto' ? ['1080', '720', '480'] : SIZES[resolution] ? [resolution] : [];
   const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
   const fps = Math.max(15, Math.min(60, Number(frameRate) || 30));
+  const facing = facingMode === 'user' ? 'user' : 'environment';
   let lastError;
   for (const size of sizes) {
     const target = SIZES[size];
@@ -20,7 +21,7 @@ export async function openNativeCamera(media, resolution = '1080', deviceId = ''
     // Some cameras expose a larger sensor mode rather than an exact 16:9 mode.
     for (const [w, h, exact] of [...orientations.map(pair => [...pair, true]), [...orientations[0], false]]) {
       const video = { width: { [exact ? 'exact' : 'ideal']: w }, height: { [exact ? 'exact' : 'ideal']: h }, frameRate: { ideal: fps },
-        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) };
+        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: facing } }) };
       if (media.getSupportedConstraints?.().resizeMode) video.resizeMode = 'none';
       let stream;
       try {

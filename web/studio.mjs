@@ -341,6 +341,20 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   $('triggerFour')?.addEventListener('click', () => sendControl({ type: 'card', kind: 'four' }));
   $('triggerSix')?.addEventListener('click', () => sendControl({ type: 'card', kind: 'six' }));
   $('triggerWicket')?.addEventListener('click', () => sendControl({ type: 'card', kind: 'wicket' }));
+  const sendBanner = raw => {
+    const clean = String(raw || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 48);
+    if (!clean) return notice('Enter a breaking announcement text first.', 'info');
+    if (sendControl({ type: 'banner', title: clean, subtitle: state.score?.series || '' })) {
+      if ($('bannerInput')) $('bannerInput').value = '';
+      notice(`Banner on air (4s): ${clean}`, 'success');
+    }
+  };
+  $('sendBannerBtn')?.addEventListener('click', () => sendBanner($('bannerInput')?.value));
+  $('bannerInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendBanner($('bannerInput').value); } });
+  $('bannerPresets')?.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-banner-preset]');
+    if (btn && !btn.disabled) sendBanner(btn.dataset.bannerPreset);
+  });
   $('volumeButton').addEventListener('click', () => { if (!$('micToggle').disabled) $('micToggle').click(); });
   async function watch() { const url = safeWatch($('watchUrl').value.trim()); try { localStorage.setItem('boundary.watch', url); } catch {} return url; }
   $('copyWatch').addEventListener('click', async () => { try { const url = await watch(); await navigator.clipboard.writeText(url); notice('Public broadcast link copied.', 'success'); } catch (e) { $('watchUrl').focus(); $('watchUrl').select(); notice(e.message || 'Copy the selected public link manually.', 'error'); } });
@@ -591,7 +605,9 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
       ['Picture look', state.pictureProfile === 'vivid' ? 'Cricket Vivid' : state.pictureProfile === 'dusk' ? 'Dusk / Floodlights' : 'Natural'],
       ['Audio filter', state.audioPreset === 'commentary' ? 'Commentary Voice Boost' : state.audioPreset === 'wind' ? 'Outdoor Wind-Cut' : 'Raw ground audio'],
       ['Orientation', state.orientationLock === 'landscape' ? 'Landscape locked' : state.orientationLock === 'portrait' ? 'Portrait locked' : 'Auto rotate'],
-      ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'],
+      ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : state.networkProbe?.rttMs != null ? `${state.networkProbe.rttMs} ms (tested)` : '—'],
+      ['Uplink test', state.networkProbe?.uploadMbps != null ? `${state.networkProbe.uploadMbps} Mbps (${state.networkProbe.label})` : 'Not tested'],
+      ['Local backup REC', state.localRecording ? 'Recording to device' : 'Off'],
       ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'],
       ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'],
       ['On-air graphic', a?.current?.type || 'Live camera'],
@@ -634,7 +650,8 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     if (!state.camera) $('cameraSpec').textContent = `${state.captureResolution === 'auto' ? 'Auto' : state.captureResolution + 'p'} target · ${state.coolMode ? '24 fps (Cool)' : '30 fps'}`;
     for (const id of ['youtube', 'facebook']) $(id + 'Resolution').textContent = `${state.camera?.height ? captureProfile(state.camera) + 'p' : state.captureResolution === 'auto' ? 'Auto' : state.captureResolution + 'p'} · ${state.camera?.height > state.camera?.width ? 'portrait' : 'landscape'}`;
     for (const b of $('resolutionOptions').querySelectorAll('button')) { b.disabled = locked || state.cameraBusy; b.classList.toggle('selected', b.dataset.resolution === state.captureResolution); b.setAttribute('aria-pressed', String(b.dataset.resolution === state.captureResolution)); }
-    for (const id of ['showBatting', 'showBowling', 'showSummary', 'triggerFour', 'triggerSix', 'triggerWicket']) if ($(id)) $(id).disabled = !state.live || !state.programEnabled;
+    for (const id of ['showBatting', 'showBowling', 'showSummary', 'triggerFour', 'triggerSix', 'triggerWicket', 'sendBannerBtn']) if ($(id)) $(id).disabled = !state.live || !state.programEnabled;
+    if ($('bannerPresets')) for (const btn of $('bannerPresets').querySelectorAll('button[data-banner-preset]')) btn.disabled = !state.live || !state.programEnabled;
     if (lastPreviewOff !== state.previewOff) {
       lastPreviewOff = state.previewOff;
       $('previewToggle').replaceChildren(icon(state.previewOff ? 'play' : 'pause'), el('span', state.previewOff ? 'Resume local monitor' : 'Pause local monitor'));
@@ -666,6 +683,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     else if (k === 'w' && state.live && !$('quickWicket')?.disabled) { e.preventDefault(); $('quickWicket').click(); }
     else if (k === 's' && state.live && !$('quickSummary')?.disabled) { e.preventDefault(); $('quickSummary').click(); }
     else if (k === 'k' && state.live && $('markMomentBtn')) { e.preventDefault(); $('markMomentBtn').click(); }
+    else if (k === 'r' && state.stream && !$('recordClipBtn')?.disabled) { e.preventDefault(); $('recordClipBtn').click(); }
   });
   return { panel, closeDrawer, update, score, graphics, graphic, resetMonitor, fullscreen, exitFullscreen: exitFullscreenMode, applyOrientationLock, frameMonitor: settleFrame };
 }

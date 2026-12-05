@@ -18,6 +18,8 @@ import { createBackgroundKeeper } from './background-stream.mjs';
 import { GimbalStabilizer, STABILIZER_MODES, PICTURE_PROFILES, normalizeStabilizerMode, normalizePictureProfile, applyHardwareExposure, applyTapFocus, requestMotionSensorPermission } from './stabilizer.mjs';
 import { BroadcastAudioProcessor, AUDIO_PRESETS, normalizeAudioPreset, clampMicGain } from './audio-studio.mjs';
 import { BroadcastMoments } from './moments.mjs';
+import { runNetworkProbe } from './network-probe.mjs';
+import { LocalClipRecorder } from './local-recorder.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -35,7 +37,7 @@ const state = { stream: null, rawStream: null, camera: null, zoom: null, recorde
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, gimbalMode: 'smooth', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'smooth', active: false, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
+  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, networkProbe: null, networkTesting: false, gimbalMode: 'smooth', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'smooth', active: false, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -68,6 +70,38 @@ if ($('orientationSelect')) $('orientationSelect').value = state.orientationLock
 if ($('autoEndOnResult')) $('autoEndOnResult').checked = state.autoEndOnResult;
 const audioStudio = new BroadcastAudioProcessor({ preset: state.audioPreset, gain: state.micGain });
 const moments = new BroadcastMoments();
+function tapHaptic(pattern = 18) {
+  try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(pattern); } catch {}
+}
+let recTickTimer = null;
+function updateRecBadge() {
+  const active = Boolean(localRecorder.recording);
+  state.localRecording = active;
+  if ($('recBadge')) {
+    $('recBadge').hidden = !active;
+    if (active) {
+      const s = localRecorder.elapsedSeconds();
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      const mb = (localRecorder.bytes / 1048576).toFixed(1);
+      $('recBadge').textContent = `● REC ${mm}:${ss}${localRecorder.bytes > 0 ? ` · ${mb} MB` : ''}`;
+    }
+  }
+}
+const localRecorder = new LocalClipRecorder({
+  onStateChange: snap => {
+    state.localRecording = snap.recording;
+    clearInterval(recTickTimer);
+    recTickTimer = snap.recording ? setInterval(updateRecBadge, 1000) : null;
+    updateRecBadge();
+    updateControls();
+  },
+  onSaved: ({ filename, bytes, durationSeconds }) => {
+    const mb = (bytes / 1048576).toFixed(1);
+    notice(`Local HD backup saved to your device (${filename} · ${mb} MB · ${durationSeconds}s). Zero cloud retention.`, 'success');
+  },
+  onError: msg => notice(msg, 'error')
+});
 function renderMoments() {
   const list = moments.list();
   if ($('momentsCount')) $('momentsCount').textContent = `${list.length} moment${list.length === 1 ? '' : 's'}`;
@@ -213,6 +247,47 @@ function updateControls() {
     $('openPipBtn').textContent = state.pipActive ? 'Close mini preview (PiP)' : (pipAvailable ? 'Float mini preview (PiP)' : 'Mini preview (PiP unavailable)');
   }
   if ($('gimbalModeSelect')) $('gimbalModeSelect').disabled = locked || state.cameraBusy;
+  const flipLocked = locked || state.cameraBusy;
+  if ($('flipCameraBtn')) {
+    $('flipCameraBtn').disabled = flipLocked;
+    $('flipCameraBtn').classList.toggle('active', state.facingMode === 'user');
+    $('flipCameraBtn').setAttribute('aria-label', state.facingMode === 'user' ? 'Front camera active · Tap to switch to Rear' : 'Rear camera active · Tap to switch to Front');
+  }
+  if ($('flipCameraPanelBtn')) {
+    $('flipCameraPanelBtn').disabled = flipLocked;
+    $('flipCameraPanelBtn').textContent = state.facingMode === 'user' ? '⇄ Switch to Rear Pitch Cam' : '⇄ Switch to Front Cam';
+  }
+  const canRec = Boolean(state.stream && localRecorder.isSupported());
+  if ($('recordClipBtn')) {
+    $('recordClipBtn').disabled = !canRec && !state.localRecording;
+    $('recordClipBtn').classList.toggle('recording', state.localRecording);
+    $('recordClipBtn').setAttribute('aria-pressed', String(state.localRecording));
+    $('recordClipBtn').setAttribute('aria-label', state.localRecording ? 'Stop and save local backup clip' : 'Record local HD backup to device');
+  }
+  if ($('recordClipPanelBtn')) {
+    $('recordClipPanelBtn').disabled = !canRec && !state.localRecording;
+    $('recordClipPanelBtn').setAttribute('aria-pressed', String(state.localRecording));
+    $('recordClipPanelBtn').textContent = state.localRecording ? '■ Stop & Save Local Backup' : '● Record Local HD Backup';
+  }
+  if ($('broadcastProfiles')) {
+    for (const btn of $('broadcastProfiles').querySelectorAll('button[data-broadcast-profile]')) {
+      btn.disabled = locked || state.cameraBusy;
+      const p = btn.dataset.broadcastProfile;
+      const activeProfile = (p === 'pro1080' && state.captureResolution === '1080' && !state.coolMode)
+        || (p === 'match720' && state.captureResolution === '720' && !state.coolMode)
+        || (p === 'cool720' && state.captureResolution === '720' && state.coolMode)
+        || (p === 'low480' && state.captureResolution === '480');
+      btn.classList.toggle('active', activeProfile);
+      btn.setAttribute('aria-pressed', String(activeProfile));
+    }
+  }
+  if ($('runNetworkTest')) {
+    $('runNetworkTest').disabled = locked || state.networkTesting;
+    $('runNetworkTest').textContent = state.networkTesting ? 'Testing uplink…' : '⚡ Test Live Uplink';
+  }
+  if ($('applyNetworkRec')) {
+    $('applyNetworkRec').disabled = locked || state.cameraBusy || !state.networkProbe;
+  }
   if ($('gimbalButton')) {
     $('gimbalButton').disabled = locked || state.cameraBusy;
     const isOn = state.gimbalMode !== 'off';
@@ -767,10 +842,10 @@ async function openCamera(deviceId = '') {
     let openedStream;
     let fellBackAuto = false;
     try {
-      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, wantPortrait, { frameRate: targetFps });
+      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, wantPortrait, { frameRate: targetFps, facingMode: state.facingMode });
     } catch (err) {
       if (err?.name === 'OverconstrainedError' && state.captureResolution !== 'auto') {
-        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, wantPortrait, { frameRate: targetFps });
+        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, wantPortrait, { frameRate: targetFps, facingMode: state.facingMode });
         const actual = captureProfile(openedStream.getVideoTracks()[0]?.getSettings());
         state.captureResolution = actual || 'auto';
         fellBackAuto = true;
@@ -812,6 +887,7 @@ async function openCamera(deviceId = '') {
 }
 function closeCamera(update = true) {
   if (state.live || state.starting) return;
+  if (localRecorder.recording) localRecorder.stop();
   cancelAutoReconnect();
   stabilizer.detach();
   audioStudio.detach();
@@ -1147,7 +1223,7 @@ async function startStream() {
       else if (message.type === 'warning') notice(message.message);
       else if (message.type === 'graphic') {
         ui?.graphic(message.graphic);
-        if (state.live && message.graphic?.type && ['four', 'six', 'wicket', 'team', 'player', 'summary'].includes(message.graphic.type)) {
+        if (state.live && message.graphic?.type && ['four', 'six', 'wicket', 'team', 'player', 'summary', 'banner'].includes(message.graphic.type)) {
           moments.record({ kind: message.graphic.type, score: state.score });
           renderMoments();
         }
@@ -1265,9 +1341,9 @@ function stopStream() {
   const ws = state.socket;
   setTimeout(() => { if (state.socket === ws && state.stopping) { cleanupStream(); notice('Upload stopped. Confirm broadcast status in each platform.'); } }, 10000);
 }
-$('goLive').addEventListener('click', startStream);
-$('stopLive').addEventListener('click', () => { $('stopConfirm').hidden = false; $('confirmStop').focus(); });
-$('confirmStop').addEventListener('click', stopStream); $('cancelStop').addEventListener('click', () => { $('stopConfirm').hidden = true; $('stopLive').focus(); });
+$('goLive').addEventListener('click', () => { tapHaptic([24, 30, 24]); startStream(); });
+$('stopLive').addEventListener('click', () => { tapHaptic(30); $('stopConfirm').hidden = false; $('confirmStop').focus(); });
+$('confirmStop').addEventListener('click', () => { tapHaptic([35, 35, 35]); stopStream(); }); $('cancelStop').addEventListener('click', () => { $('stopConfirm').hidden = true; $('stopLive').focus(); });
 $('autoEndOnResult')?.addEventListener('change', () => {
   state.autoEndOnResult = Boolean($('autoEndOnResult').checked);
   save('autoEndOnResult', state.autoEndOnResult ? '1' : '0');
@@ -1366,6 +1442,7 @@ $('directorToggle')?.addEventListener('click', () => {
 const quickCards = [['quickFour', 'four', 'FOUR!'], ['quickSix', 'six', 'MAXIMUM SIX!'], ['quickWicket', 'wicket', 'WICKET!'], ['quickBat', 'batting', 'Batting Card'], ['quickBowl', 'bowling', 'Bowling Card'], ['quickSummary', 'summary', 'Match Summary']];
 for (const [id, kind, label] of quickCards) {
   $(id)?.addEventListener('click', () => {
+    tapHaptic(kind === 'wicket' ? [22, 24, 22] : 16);
     if (sendControl({ type: 'card', kind })) {
       if (['four', 'six', 'wicket', 'summary'].includes(kind)) {
         moments.record({ kind, label, score: state.score });
@@ -1376,9 +1453,115 @@ for (const [id, kind, label] of quickCards) {
 }
 $('markMomentBtn')?.addEventListener('click', () => {
   if (!state.live) return;
+  tapHaptic(20);
   const entry = moments.record({ kind: 'highlight', label: '★ Highlight Moment', score: state.score });
   renderMoments();
   if (entry) notice(`Highlight bookmarked at ${Math.floor(entry.offsetSeconds / 60)}:${String(entry.offsetSeconds % 60).padStart(2, '0')}. Copy chapters from Share.`, 'success');
+});
+async function flipCameraLens() {
+  if (state.live || state.starting || state.stopping || state.cameraBusy) return;
+  tapHaptic(16);
+  state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+  updateControls();
+  if (state.stream) {
+    await openCamera('');
+  } else {
+    notice(state.facingMode === 'user' ? 'Front camera selected. Tap Open camera to preview.' : 'Rear pitch camera selected. Tap Open camera to preview.', 'info');
+  }
+}
+$('flipCameraBtn')?.addEventListener('click', flipCameraLens);
+$('flipCameraPanelBtn')?.addEventListener('click', flipCameraLens);
+function toggleLocalRecording() {
+  tapHaptic(24);
+  if (localRecorder.recording) {
+    localRecorder.stop();
+    return;
+  }
+  if (!state.stream) return notice('Open the camera first to record a local HD backup.', 'info');
+  try {
+    const label = state.score ? `${state.score.batting}-vs-${state.score.bowling}` : 'Cricket-Studio';
+    localRecorder.start(state.stream, { matchLabel: label });
+    notice('Local HD backup recording started (saved only to your device Downloads when stopped).', 'success');
+  } catch (err) {
+    notice(err?.message || 'Could not start local recording.', 'error');
+  }
+}
+$('recordClipBtn')?.addEventListener('click', toggleLocalRecording);
+$('recordClipPanelBtn')?.addEventListener('click', toggleLocalRecording);
+async function applyBroadcastProfile(profileId) {
+  if (state.live || state.starting || state.stopping || state.cameraBusy) return;
+  tapHaptic(18);
+  const profiles = {
+    pro1080: { res: '1080', quality: 'balanced', cool: false, dim: false, gimbal: 'smooth', audio: 'wind', text: 'Pro 1080p Broadcast applied (1080p · 30fps · Gimbal EIS · Wind-Cut).' },
+    match720: { res: '720', quality: 'balanced', cool: false, dim: false, gimbal: 'smooth', audio: 'wind', text: 'Match 720p Balanced applied (720p · 30fps · Gimbal EIS · reliable 4G/5G).' },
+    cool720: { res: '720', quality: 'balanced', cool: true, dim: true, gimbal: 'smooth', audio: 'wind', text: 'Hot Phone Cool Preset applied (720p · 24fps · low heat · auto OLED dim).' },
+    low480: { res: '480', quality: 'balanced', cool: true, dim: false, gimbal: 'off', audio: 'wind', text: 'Weak Signal 480p Safe Mode applied (480p · 24fps · minimal bandwidth).' }
+  };
+  const p = profiles[profileId];
+  if (!p) return;
+  state.captureResolution = p.res;
+  $('qualitySelect').value = p.quality;
+  state.autoDim = p.dim; save('autoDim', p.dim ? '1' : '0');
+  if ($('autoDimBattery')) $('autoDimBattery').checked = p.dim;
+  state.gimbalMode = p.gimbal; save('gimbalMode', p.gimbal);
+  if ($('gimbalModeSelect')) $('gimbalModeSelect').value = p.gimbal;
+  stabilizer.setMode(p.gimbal);
+  state.audioPreset = p.audio; save('audioPreset', p.audio);
+  if ($('audioPresetSelect')) $('audioPresetSelect').value = p.audio;
+  audioStudio.setPreset(p.audio);
+  await setCoolMode(p.cool);
+  notice(p.text, 'success');
+}
+$('broadcastProfiles')?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-broadcast-profile]');
+  if (btn && !btn.disabled) applyBroadcastProfile(btn.dataset.broadcastProfile);
+});
+$('runNetworkTest')?.addEventListener('click', async () => {
+  if (state.live || state.starting || state.networkTesting) return;
+  const targetRelay = state.relay || $('relayUrl')?.value?.trim() || (location.protocol.startsWith('http') ? location.origin : '');
+  if (!targetRelay) return notice('Enter or connect your cloud studio address first.', 'error');
+  tapHaptic(16);
+  state.networkTesting = true;
+  if ($('networkGradeBadge')) { $('networkGradeBadge').textContent = 'Testing…'; $('networkGradeBadge').className = 'status-chip'; }
+  if ($('networkTestResult')) $('networkTestResult').textContent = 'Measuring live RTT & uplink bandwidth to your cloud studio…';
+  updateControls();
+  try {
+    const result = await runNetworkProbe({
+      relayUrl: relayOrigin(targetRelay),
+      sessionToken: state.session || '',
+      origin: location.origin
+    });
+    state.networkProbe = result;
+    state.rttMs = result.rttMs;
+    if ($('networkGradeBadge')) {
+      $('networkGradeBadge').textContent = result.label;
+      $('networkGradeBadge').className = 'status-chip ' + (result.grade === 'excellent' || result.grade === 'good' ? 'ready' : result.grade === 'poor' ? 'bad' : '');
+    }
+    if ($('networkTestResult')) {
+      const speedTxt = result.uploadMbps != null ? `${result.uploadMbps} Mbps upload · ` : '';
+      $('networkTestResult').textContent = `${speedTxt}${result.rttMs} ms ping — ${result.summary}`;
+    }
+    if ($('applyNetworkRec')) {
+      $('applyNetworkRec').hidden = false;
+      $('applyNetworkRec').textContent = `Apply ${result.recommendedResolution}p${result.recommendCoolMode ? ' Cool' : ''} Recommended`;
+    }
+    notice(`Uplink test complete: ${result.uploadMbps != null ? result.uploadMbps + ' Mbps · ' : ''}${result.rttMs} ms (${result.label}).`, result.grade === 'poor' ? 'warning' : 'success');
+  } catch (err) {
+    if ($('networkGradeBadge')) { $('networkGradeBadge').textContent = 'Unavailable'; $('networkGradeBadge').className = 'status-chip'; }
+    if ($('networkTestResult')) $('networkTestResult').textContent = err?.message || 'Could not reach cloud studio for uplink test.';
+    notice(err?.message || 'Could not complete uplink speed test.', 'error');
+  } finally {
+    state.networkTesting = false;
+    updateControls();
+  }
+});
+$('applyNetworkRec')?.addEventListener('click', async () => {
+  const probe = state.networkProbe;
+  if (!probe || state.live || state.starting || state.stopping || state.cameraBusy) return;
+  const profileId = probe.recommendedResolution === '1080' ? 'pro1080'
+    : probe.recommendedResolution === '480' ? 'low480'
+      : probe.recommendCoolMode ? 'cool720' : 'match720';
+  await applyBroadcastProfile(profileId);
 });
 $('copyMomentsBtn')?.addEventListener('click', async () => {
   const title = state.score ? `${state.score.batting} vs ${state.score.bowling}${state.score.series ? ' · ' + state.score.series : ''}` : 'MK97 Live Broadcast';

@@ -52,6 +52,7 @@ export class BroadcastMoments {
       team: 'Team Milestone',
       player: 'Player Milestone',
       summary: 'Match Summary',
+      banner: 'Live Announcement',
       highlight: 'Key Moment'
     }[kind] || 'Moment');
 

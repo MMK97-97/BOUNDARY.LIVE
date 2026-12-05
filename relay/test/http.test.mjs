@@ -215,3 +215,25 @@ test('hardened security headers, anti-tracking policy, zero-data public config a
   assert.equal(buildJson.name, 'MK97');
   assert.ok(typeof buildJson.build === 'string' && buildJson.build.length > 0);
 });
+
+test('network-test endpoint requires session auth, enforces 256 KB ceiling, and measures bytes cleanly', async () => {
+  const unauth = await fetch(base + '/api/network-test', { method: 'POST', headers: { Origin: origin }, body: new Uint8Array(1024) });
+  assert.equal(unauth.status, 401);
+
+  const okRes = await fetch(base + '/api/network-test', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${session}`, 'Content-Type': 'application/octet-stream' },
+    body: new Uint8Array(65536)
+  });
+  assert.equal(okRes.status, 200);
+  const okJson = await okRes.json();
+  assert.equal(okJson.ok, true);
+  assert.equal(okJson.bytes, 65536);
+
+  const tooBig = await fetch(base + '/api/network-test', {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${session}`, 'Content-Type': 'application/octet-stream' },
+    body: new Uint8Array(270000)
+  });
+  assert.equal(tooBig.status, 413);
+});

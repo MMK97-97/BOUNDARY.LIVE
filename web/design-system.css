@@ -753,6 +753,58 @@ body.studio-fullscreen .director-dock{bottom:max(74px,calc(env(safe-area-inset-b
 
 .design-v19 .version-pill{display:inline-block;padding:2px 7px;border-radius:999px;border:1px solid var(--border-subtle);background:rgba(12,28,48,.75);color:#8adfff;font-weight:700;font-size:10px;letter-spacing:.03em}
 
+/* v42: Live Match Hero Card, Broadcast Profiles, Network Probe, Local Backup REC & Lower-Third Banner */
+.design-v19 .home-match-hero[hidden]{display:none}
+.design-v19 .home-match-hero{
+  margin:0 0 16px;padding:15px 16px;border-radius:16px;text-align:left;
+  border:1px solid rgba(245,197,66,.46);
+  background:linear-gradient(145deg,rgba(10,32,58,.96),rgba(5,15,28,.98));
+  box-shadow:0 14px 32px rgba(0,0,0,.45),0 0 24px rgba(245,197,66,.12)
+}
+.design-v19 .home-hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.design-v19 .home-hero-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:900;letter-spacing:.06em;border:1px solid rgba(255,68,100,.6);background:rgba(128,16,38,.85);color:#ffe0e6}
+.design-v19 .home-hero-badge.scheduled{border-color:rgba(245,197,66,.55);background:rgba(76,56,10,.78);color:#ffe69b}
+.design-v19 .home-hero-badge.complete{border-color:rgba(16,217,140,.52);background:rgba(9,62,44,.82);color:#9ef5d1}
+.design-v19 .home-hero-series{font-size:11px;color:#9cc2df;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .home-hero-score{display:block;font-size:22px;font-weight:900;color:#fff;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-bottom:3px}
+.design-v19 .home-hero-detail{margin:0 0 11px;font-size:12px;color:#c7e2f5;line-height:1.4}
+.design-v19 .home-hero-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.design-v19 .home-hero-balls{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.design-v19 .hero-ball{
+  display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:999px;
+  font-size:11px;font-weight:800;color:#eaf5ff;background:#1a334d;border:1px solid rgba(148,198,232,.25);font-variant-numeric:tabular-nums
+}
+.design-v19 .hero-ball.four{background:#007d57;border-color:#57f287;color:#fff}
+.design-v19 .hero-ball.six{background:#6320aa;border-color:#f5c542;color:#ffe69b}
+.design-v19 .hero-ball.wicket{background:#b81838;border-color:#ff7a94;color:#fff}
+.design-v19 .small-hero-btn{min-height:36px;padding:0 14px;font-size:12px;border-radius:10px;white-space:nowrap}
+
+.design-v19 .top-actions>#flipCameraBtn.active{color:var(--cyan);background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.5)}
+@keyframes mk97-rec-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,45,85,.55)}50%{box-shadow:0 0 0 6px rgba(255,45,85,0)}}
+.design-v19 .rec-btn.recording{color:#ff4568!important;border:1px solid rgba(255,69,104,.65)!important;background:rgba(116,16,38,.78)!important;border-radius:9px;animation:mk97-rec-pulse 1.4s ease-in-out infinite}
+.design-v19 .rec-badge[hidden]{display:none}
+.design-v19 .rec-badge{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+  font-size:10.5px;font-weight:900;letter-spacing:.04em;font-variant-numeric:tabular-nums;
+  background:rgba(130,14,38,.9);border:1px solid rgba(255,92,122,.7);color:#ffe2e8
+}
+
+.design-v19 .banner-control-box{margin-top:14px;padding-top:13px;border-top:1px solid var(--border-subtle)}
+.design-v19 .banner-control-box label{display:block;font-size:12px;font-weight:700;color:#dbeeff;margin-bottom:6px}
+.design-v19 .profile-preset-box,.design-v19 .network-test-box{
+  margin:12px 0;padding:12px;border-radius:12px;border:1px solid var(--border-subtle);background:rgba(5,16,28,.85)
+}
+.design-v19 .profile-preset-box>strong{display:block;font-size:12.5px;color:#eaf6ff;margin-bottom:8px}
+.design-v19 .broadcast-profiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.design-v19 .broadcast-profiles button{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 10px;border-radius:10px;text-align:left;
+  border:1px solid var(--border-subtle);background:rgba(10,24,42,.9);color:#e6f4ff;font-size:12px;font-weight:800
+}
+.design-v19 .broadcast-profiles button small{font-size:10px;font-weight:600;color:var(--ink-2)}
+.design-v19 .broadcast-profiles button.active{border-color:var(--gold);background:rgba(68,50,8,.65);color:#ffe9a6}
+.design-v19 .broadcast-profiles button.active small{color:#f5d57a}
+.design-v19 .network-test-box .status-chip.bad{border-color:rgba(255,68,100,.6);background:rgba(104,16,36,.8);color:#ffd8df}
+
 /* Tables, Tabs & Metrics */
 .design-v19 .data-table{font-size:12px;font-variant-numeric:tabular-nums}
 .design-v19 .data-table th{color:var(--ink-3);font-weight:700;text-transform:uppercase;font-size:10px;letter-spacing:.06em;border-bottom:1px solid var(--border-strong);padding:8px 4px}
@@ -873,13 +925,15 @@ body.at-auth>.notice,body.at-auth>.dismiss-notice{top:max(12px,env(safe-area-ins
   .design-v19 .studio-tool-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-column:1;grid-row:3;height:70px;padding:0;gap:7px}
   .design-v19 .studio-tool-grid button{min-height:0;width:100%;font-size:10px;gap:4px;padding:7px 3px;border-radius:12px}
   .design-v19 .studio-tool-grid button>span{width:24px;height:24px}.design-v19 .studio-tool-grid svg{width:22px;height:22px}
-  .design-v19 .player-controls{grid-row:4;height:86px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-rows:44px 21px;gap:6px 10px;padding:7px 9px;align-items:center;border-radius:14px}
+  .design-v19 .player-controls{grid-row:4;height:86px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto auto;grid-template-rows:44px 21px;gap:6px 8px;padding:7px 9px;align-items:center;border-radius:14px}
   .design-v19 .player-controls .red-pill{grid-column:1/-1;grid-row:1;min-height:44px;font-size:15.5px;width:100%;padding:0 10px}
   .design-v19 .player-controls .jump-live{grid-column:1;grid-row:2;border:0;font-size:11px;padding:0;min-height:22px;gap:6px}
   .design-v19 .player-controls .jump-live i{width:7px;height:7px}
   .design-v19 .player-controls .timer{grid-column:2;grid-row:2;font-size:12.5px;min-width:0;padding:0;border:0}
   .design-v19 .player-controls #volumeButton{grid-column:3;grid-row:2;min-height:22px;min-width:25px;padding:0;border:0}
-  .design-v19 .player-controls #fullscreenBottom{grid-column:4;grid-row:2;min-height:22px;min-width:25px;padding:0;margin:0}
+  .design-v19 .player-controls #recordClipBtn{grid-column:4;grid-row:2;min-height:22px;min-width:25px;padding:0;border:0}
+  .design-v19 .player-controls #directorToggle{grid-column:5;grid-row:2;min-height:22px;min-width:25px;padding:0;border:0}
+  .design-v19 .player-controls #fullscreenBottom{grid-column:6;grid-row:2;min-height:22px;min-width:25px;padding:0;margin:0}
   .design-v19 .player-controls .icon-button svg{width:20px;height:20px}
   .design-v19 .publish-reminder{display:none}
   .design-v19 .studio-menu{top:60px;right:10px}

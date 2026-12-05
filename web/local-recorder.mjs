@@ -1,0 +1,173 @@
+// 100% On-Device Local Match / Highlight Clip Recorder.
+// Records the active camera MediaStream directly in browser memory and saves to user's Downloads.
+// Zero cloud storage, zero upload, zero telemetry, zero retention after download.
+
+export function chooseLocalMime(Recorder = globalThis.MediaRecorder) {
+  if (!Recorder || typeof Recorder.isTypeSupported !== 'function') return '';
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1.640028,mp4a.40.2',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
+  ];
+  return candidates.find(m => {
+    try { return Recorder.isTypeSupported(m); } catch { return false; }
+  }) || '';
+}
+
+export function buildClipFilename({ matchLabel = '', mimeType = 'video/mp4', now = new Date() } = {}) {
+  const pad = n => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const slug = String(matchLabel || '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+  const ext = /^video\/webm/i.test(mimeType) ? 'webm' : 'mp4';
+  return `MK97-${slug ? slug + '-' : ''}${stamp}.${ext}`;
+}
+
+export class LocalClipRecorder {
+  constructor({ onStateChange = () => {}, onSaved = () => {}, onError = () => {}, Recorder = null, saveBlob = null } = {}) {
+    this.onStateChange = onStateChange;
+    this.onSaved = onSaved;
+    this.onError = onError;
+    this._Recorder = Recorder;
+    this._saveBlob = saveBlob;
+    this.recorder = null;
+    this.chunks = [];
+    this.bytes = 0;
+    this.startedAt = 0;
+    this.mimeType = '';
+    this.matchLabel = '';
+    this.recording = false;
+  }
+
+  isSupported() {
+    const R = this._Recorder || (typeof window !== 'undefined' ? window.MediaRecorder : globalThis.MediaRecorder);
+    return Boolean(R);
+  }
+
+  elapsedSeconds() {
+    return this.recording && this.startedAt ? Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000)) : 0;
+  }
+
+  start(stream, { matchLabel = '', videoBitsPerSecond = 5_000_000 } = {}) {
+    if (this.recording) return true;
+    if (!stream) throw new Error('Open the camera first before starting local recording.');
+    const R = this._Recorder || (typeof window !== 'undefined' ? window.MediaRecorder : globalThis.MediaRecorder);
+    if (!R) throw new Error('Local recording is not supported in this browser.');
+    const mimeType = chooseLocalMime(R);
+    let rec = null;
+    const optionTries = mimeType
+      ? [{ mimeType, videoBitsPerSecond }, { mimeType }, {}]
+      : [{ videoBitsPerSecond }, {}];
+    let lastErr = null;
+    for (const opts of optionTries) {
+      try {
+        rec = new R(stream, opts);
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (!rec) throw lastErr || new Error('Could not initialize local recorder.');
+
+    this.chunks = [];
+    this.bytes = 0;
+    this.matchLabel = matchLabel;
+    this.mimeType = rec.mimeType || mimeType || 'video/webm';
+    this.recorder = rec;
+    this.startedAt = Date.now();
+    this.recording = true;
+
+    rec.ondataavailable = event => {
+      const sz = event?.data?.size ?? event?.data?.byteLength ?? 0;
+      if (event?.data && sz > 0) {
+        this.chunks.push(event.data);
+        this.bytes += sz;
+      }
+    };
+    rec.onerror = err => {
+      const msg = err?.error?.message || 'Local recording encountered an error.';
+      this._reset();
+      this.onError(msg);
+      this.onStateChange(this.snapshot());
+    };
+    rec.onstop = () => {
+      const chunks = this.chunks;
+      const mime = this.mimeType || 'video/webm';
+      const label = this.matchLabel;
+      const totalBytes = this.bytes;
+      const secs = this.startedAt ? Math.max(1, Math.round((Date.now() - this.startedAt) / 1000)) : 0;
+      this._reset();
+      this.onStateChange(this.snapshot());
+      if (!chunks.length || totalBytes === 0) return;
+      try {
+        const blob = new Blob(chunks, { type: mime });
+        const filename = buildClipFilename({ matchLabel: label, mimeType: mime });
+        this._download(blob, filename);
+        this.onSaved({ filename, bytes: blob.size || totalBytes, durationSeconds: secs, mimeType: mime });
+      } catch (e) {
+        this.onError(e?.message || 'Could not save the local recording file.');
+      }
+    };
+
+    try {
+      rec.start(1000);
+    } catch (err) {
+      this._reset();
+      throw err;
+    }
+    this.onStateChange(this.snapshot());
+    return true;
+  }
+
+  stop() {
+    if (!this.recording || !this.recorder) return false;
+    try {
+      if (this.recorder.state !== 'inactive') this.recorder.stop();
+      else this._reset();
+      return true;
+    } catch {
+      this._reset();
+      this.onStateChange(this.snapshot());
+      return false;
+    }
+  }
+
+  _download(blob, filename) {
+    if (typeof this._saveBlob === 'function') {
+      this._saveBlob(blob, filename);
+      return;
+    }
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 10000);
+  }
+
+  _reset() {
+    this.recorder = null;
+    this.chunks = [];
+    this.bytes = 0;
+    this.startedAt = 0;
+    this.recording = false;
+  }
+
+  snapshot() {
+    return {
+      recording: this.recording,
+      bytes: this.bytes,
+      elapsedSeconds: this.elapsedSeconds(),
+      mimeType: this.mimeType
+    };
+  }
+}

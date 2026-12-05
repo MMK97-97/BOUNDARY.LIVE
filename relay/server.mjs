@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v41', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v41' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v42', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v42' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -371,6 +371,15 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (req.method === 'GET' && url.pathname === '/api/graphics') return json(res, 200, active?.sessionId === authenticated.id && active.program ? active.program.snapshot() : { cards: null, current: null });
+      if (req.method === 'POST' && url.pathname === '/api/network-test') {
+        const started = Date.now();
+        let bytes = 0;
+        for await (const chunk of req) {
+          bytes += chunk.length;
+          if (bytes > 262144) throw Object.assign(new Error('Network test payload exceeds 256 KB limit.'), { status: 413 });
+        }
+        return json(res, 200, { ok: true, bytes, serverMs: Math.max(0, Date.now() - started) });
+      }
       if (req.method === 'POST' && url.pathname === '/api/ticket') return json(res, 201, { ticket: sessions.ticket(authenticated.id, originOf(req)) });
       if (req.method === 'POST' && url.pathname === '/api/logout') {
         if (authenticated.deviceId) { await devices.remove(authenticated.deviceId); res.setHeader('Set-Cookie', devices.clearCookie()); revokeDeviceSessions(authenticated.deviceId); }
@@ -663,6 +672,7 @@ wss.on('connection', (ws, req) => {
         else if (session && !session.ending && session.program) {
           try {
             if (message.type === 'card') session.program.cards(message.kind);
+            else if (message.type === 'banner' && typeof message.title === 'string') session.program.banner(message.title, message.subtitle);
             else if (message.type === 'overlay' && typeof message.enabled === 'boolean') session.program.showOverlay = message.enabled;
             else if (message.type === 'overlayStyle' && ['gold', 'shield', 'dual', 'cyan', 'classic'].includes(message.style)) session.program.renderer.style = message.style;
             else if (message.type === 'ticker' && typeof message.text === 'string') session.program.renderer.ticker = message.text.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 72);

@@ -620,6 +620,18 @@ function renderMomentStinger(event, score) {
     g += text(sub, 636, 761, 21, '#ffd6de', 'font-weight="600"');
     return g;
   }
+  if (event.type === 'banner') {
+    const title = short(event.title || 'LIVE BROADCAST UPDATE', 44).toUpperCase();
+    const sub = short(event.subtitle || (score ? `${score.batting || ''} ${score.runs ?? '—'}/${score.wickets ?? '—'} (${score.overs ?? '—'} ov)` : 'MK97 LIVE STUDIO'), 62);
+    let g = '<defs><linearGradient id="bannerBg" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#061a33"/><stop offset="55%" stop-color="#0a2d57"/><stop offset="100%" stop-color="#05162b"/></linearGradient><linearGradient id="bannerAccent" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#ffe27a"/><stop offset="100%" stop-color="#e59d18"/></linearGradient></defs>';
+    g += '<rect x="300" y="655" width="1320" height="118" rx="16" fill="url(#bannerBg)" fill-opacity="0.96" stroke="#f5cb39" stroke-width="3.5"/>';
+    g += '<rect x="300" y="655" width="18" height="118" rx="6" fill="url(#bannerAccent)"/>';
+    g += '<rect x="342" y="676" width="166" height="34" rx="8" fill="#f5cb39"/>';
+    g += text('LIVE UPDATE', 425, 700, 19, '#071320', 'text-anchor="middle" font-weight="900" letter-spacing="1.6"');
+    g += text(title, 344, 750, 35, '#ffffff', 'font-weight="900" letter-spacing="1.2"');
+    if (sub) g += text(sub, 1590, 702, 22, '#bfe5ff', 'text-anchor="end" font-weight="700"');
+    return g;
+  }
   return '';
 }
 
@@ -703,7 +715,7 @@ export function graphicSvg(score, event = null, showScore = true, brandLogo = ''
     g += text(event.milestone, 960, 515, 190, '#fff', 'text-anchor="middle" font-weight="700"');
     g += text('RUNS', 960, 580, 36, '#b6d3ef', 'text-anchor="middle" letter-spacing="8"');
     g += text(short(event.title, 35), 960, 681, 43, '#fff', 'text-anchor="middle" font-weight="700"');
-  } else if (event && ['four', 'six', 'wicket'].includes(event.type)) {
+  } else if (event && ['four', 'six', 'wicket', 'banner'].includes(event.type)) {
     g += renderMomentStinger(event, score);
   } else if (event && event.type === 'summary') {
     g += renderSummaryCard(score, event);
