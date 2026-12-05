@@ -365,7 +365,8 @@ export function installCricbuzzHub({
       const rates = el('div', null, 'cb-live-rates');
       if (!eq.isScheduled) {
         rates.append(el('span', `CRR ${eq.crr}`));
-        if (eq.isChasing && eq.rrr) rates.append(el('span', `REQ ${eq.rrr}`, 'req'));
+        if (eq.isComplete) rates.append(el('span', 'FINAL', 'final'));
+        else if (eq.isChasing && eq.rrr) rates.append(el('span', `REQ ${eq.rrr}`, 'req'));
         else if (!eq.isChasing) rates.append(el('span', `PROJ ${eq.projected}`));
       }
       scoreRow.append(rates);
