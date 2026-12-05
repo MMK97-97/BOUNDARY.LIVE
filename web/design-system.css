@@ -715,17 +715,17 @@ body.studio-fullscreen .director-dock{bottom:max(74px,calc(env(safe-area-inset-b
 /* Pre-Flight Readiness Pills, Ticker Presets, Momentum Meter & Build Pill */
 .design-v19 .readiness-strip[hidden]{display:none}
 .design-v19 .readiness-strip{
-  position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:10;
-  display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none;
-  background:rgba(4,12,22,.82);backdrop-filter:blur(8px);border:1px solid var(--border-subtle);
+  position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:10;
+  display:flex;align-items:center;justify-content:center;gap:5px;padding:4px 6px;border-radius:999px;max-width:calc(100% - 12px);overflow:hidden;
+  background:rgba(4,12,22,.84);backdrop-filter:blur(8px);border:1px solid var(--border-subtle);
   box-shadow:0 8px 24px rgba(0,0,0,.45)
 }
 .design-v19 .ready-pill{
-  display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 10px;border-radius:999px;
-  border:1px solid rgba(148,198,232,.24);background:rgba(12,24,40,.9);color:#b7cde0;
-  font-size:11px;font-weight:700;white-space:nowrap;flex:0 0 auto
+  display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:2px 8px;border-radius:999px;
+  border:1px solid rgba(148,198,232,.24);background:rgba(12,24,40,.92);color:#b7cde0;
+  font-size:10px;font-weight:750;white-space:nowrap;flex:0 0 auto
 }
-.design-v19 .ready-pill>i{width:7px;height:7px;border-radius:50%;background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.55)}
+.design-v19 .ready-pill>i{width:6px;height:6px;border-radius:50%;background:#f59e0b;box-shadow:0 0 8px rgba(245,158,11,.55);flex-shrink:0}
 .design-v19 .ready-pill.ready{border-color:rgba(16,217,140,.52);background:rgba(8,52,38,.88);color:#aef8db}
 .design-v19 .ready-pill.ready>i{background:var(--emerald);box-shadow:0 0 8px rgba(16,217,140,.7)}
 .design-v19 .ready-pill:hover{border-color:var(--cyan);color:#fff}
@@ -907,13 +907,18 @@ body.at-auth>.notice,body.at-auth>.dismiss-notice{top:max(12px,env(safe-area-ins
   .design-v19 .studio{grid-template-columns:minmax(0,1fr);grid-template-rows:106px minmax(0,1fr) 70px 86px;gap:8px;padding:10px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
   .design-v19 .stage-header{grid-template-columns:34px minmax(0,1fr) auto;grid-template-rows:60px 34px;gap:5px 8px;align-items:center}
   .design-v19 .stage-header>.icon-button{width:34px;height:34px;min-width:34px;min-height:34px;padding:6px;grid-column:1}
-  .design-v19 .stage-header .match-heading{grid-column:2;align-self:center}
+  .design-v19 .stage-header .match-heading{grid-column:2;align-self:center;min-width:0;overflow:hidden}
+  .design-v19 .stage-header .live-line{min-width:0;overflow:hidden;flex-wrap:nowrap}
   .design-v19 .studio-caption{font-size:7.5px;letter-spacing:.16em;margin-bottom:3px}
-  .design-v19 .status-tag{font-size:9px;padding:4px 7px}.design-v19 .match-heading h2{font-size:14.5px}.design-v19 .match-heading p{font-size:9.5px}
+  .design-v19 .status-tag{font-size:9px;padding:4px 7px;flex-shrink:0}.design-v19 .match-heading h2{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.design-v19 .match-heading p{font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .design-v19 .stage-header .resolution-options{display:none}
-  .design-v19 .top-actions{grid-column:3;gap:4px}
+  .design-v19 .top-actions{grid-column:3;gap:4px;flex-shrink:0}
   .design-v19 .top-actions>.icon-button{width:30px;height:30px;min-width:30px;min-height:30px;padding:6px}
   .design-v19 .top-actions svg{width:16px;height:16px}
+  .design-v19 .top-actions #castButton,.design-v19 .top-actions #settingsButton,.design-v19 .top-actions #orientationButton{display:none}
+  .design-v19 .studio:not(.camera-open) .top-actions #pipButton{display:none}
+  .design-v19 .readiness-strip{gap:4px;padding:4px 5px}
+  .design-v19 .ready-pill{padding:2px 6.5px;font-size:9.5px;min-height:24px}
   .design-v19 .stage-header>.screen-steps{grid-column:1/-1;grid-row:2;width:100%;justify-self:center;max-width:360px}
   .design-v19 .viewfinder{grid-column:1;grid-row:2;min-height:0;border-radius:14px}
   .design-v19 .standby-copy{padding:12px 24px 16px}
