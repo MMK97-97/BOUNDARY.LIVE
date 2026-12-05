@@ -1056,3 +1056,269 @@ body.studio-fullscreen.fs-controls-hidden .player-controls:hover{opacity:1}
 body.eco-streaming *,body.thermal-cool *{box-shadow:none!important;backdrop-filter:none!important;transition:none!important;animation:none!important}
 body.eco-streaming .stadium-edge,body.eco-streaming .field-lines,body.thermal-cool .stadium-edge,body.thermal-cool .field-lines{opacity:.14!important}
 @media(prefers-reduced-motion:reduce){.design-v19 *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* ==========================================================================
+   v46: Cricbuzz-Style App Architecture (Dark Broadcast Emerald Edition)
+   ========================================================================== */
+:root{
+  --cb-emerald:#009270;
+  --cb-emerald-bright:#00c896;
+  --cb-emerald-deep:#006850;
+  --cb-card:#0a1524;
+  --cb-card-2:#0e1c2f;
+}
+
+.design-v19 .cb-app{background:#040a12;padding-bottom:0}
+.design-v19 .cb-app .stadium-edge{display:none}
+.design-v19 .cb-legacy-hero{display:none!important}
+
+/* Signature Cricbuzz Emerald Top App Bar */
+.design-v19 .cb-header{
+  position:sticky;top:0;z-index:30;max-width:none;width:100%;
+  min-height:60px!important;height:auto;
+  padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left))!important;
+  background:linear-gradient(135deg,#008a69 0%,#006d53 100%);
+  border-bottom:1px solid rgba(110,255,214,.22);
+  box-shadow:0 4px 18px rgba(0,0,0,.42);
+  grid-template-columns:40px minmax(0,1fr) auto!important;gap:8px!important
+}
+.design-v19 .cb-header .brand-wordmark{width:128px!important;height:44px!important;justify-self:start!important}
+.design-v19 .cb-header .icon-button{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.18);color:#fff;min-width:36px;min-height:36px;width:36px;height:36px;padding:6px;border-radius:10px}
+.design-v19 .cb-header .icon-button:hover{background:rgba(0,0,0,.38);border-color:rgba(255,255,255,.4)}
+.design-v19 .cb-header .profile-button{background:#06231c;border-color:rgba(160,255,226,.55);width:34px;height:34px;min-width:34px;min-height:34px}
+.design-v19 .cb-header-pill{
+  display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;
+  font-size:10px;font-weight:900;letter-spacing:.06em;white-space:nowrap;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.28);color:#e7fff8
+}
+.design-v19 .cb-header-pill.live,.design-v19 .cb-header-pill.on-air{background:#d9163c;border-color:#ff8ea3;color:#fff}
+.design-v19 .cb-app .home-menu{top:60px}
+
+/* Content Shell with Safe Bottom Nav Clearance */
+.design-v19 .cb-content{
+  max-width:1020px;margin:0 auto;
+  padding:14px 14px max(96px,calc(env(safe-area-inset-bottom) + 88px))!important
+}
+.design-v19 .cb-section-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px
+}
+.design-v19 .cb-section-kicker{
+  font-size:11px;font-weight:900;letter-spacing:.12em;color:var(--cb-emerald-bright);text-transform:uppercase
+}
+
+/* League Quick-Switcher Pills */
+.design-v19 .cb-league-pills{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.design-v19 .cb-league-pills button{
+  flex:0 0 auto;min-height:30px;padding:3px 11px;border-radius:999px;
+  border:1px solid var(--border-subtle);background:var(--cb-card);color:#b9d4e8;
+  font-size:11.5px;font-weight:750;white-space:nowrap
+}
+.design-v19 .cb-league-pills button.active{
+  background:var(--cb-emerald);border-color:var(--cb-emerald-bright);color:#fff
+}
+.design-v19 .cb-league-pills button:hover:not(.active){border-color:var(--cb-emerald-bright);color:#fff}
+
+/* Cricbuzz Horizontal Swipeable Live Match Cards Carousel */
+.design-v19 .cb-carousel-section{margin-bottom:16px}
+.design-v19 .cb-carousel-track{
+  display:flex;gap:11px;overflow-x:auto;scroll-snap-type:x mandatory;
+  padding:2px 2px 8px;scrollbar-width:thin;scrollbar-color:#1b453b transparent
+}
+.design-v19 .cb-card{
+  flex:0 0 min(286px,84vw);scroll-snap-align:start;
+  display:flex;flex-direction:column;border-radius:14px;overflow:hidden;
+  background:var(--cb-card);border:1px solid var(--border-subtle);
+  box-shadow:0 8px 22px rgba(0,0,0,.38)
+}
+.design-v19 .cb-card.active{border-color:var(--cb-emerald-bright);box-shadow:0 10px 26px rgba(0,146,112,.22)}
+.design-v19 .cb-card-top{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 11px;background:rgba(255,255,255,.03);border-bottom:1px solid rgba(164,206,238,.09)
+}
+.design-v19 .cb-card-series{font-size:10.5px;font-weight:650;color:#8faec7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .cb-pill{
+  flex-shrink:0;padding:2px 7px;border-radius:999px;font-size:9.5px;font-weight:900;letter-spacing:.05em
+}
+.design-v19 .cb-pill.live{background:#b91334;color:#ffe5ea}
+.design-v19 .cb-pill.complete{background:rgba(0,146,112,.26);color:#7bf5d3;border:1px solid rgba(0,200,150,.38)}
+.design-v19 .cb-pill.scheduled{background:rgba(242,201,93,.18);color:#ffe494;border:1px solid rgba(242,201,93,.35)}
+
+.design-v19 .cb-card-body{
+  display:flex;flex-direction:column;gap:8px;padding:11px;text-align:left;background:none;border:0;color:var(--ink-1);cursor:pointer;width:100%
+}
+.design-v19 .cb-card-body:hover{background:rgba(255,255,255,.02)}
+.design-v19 .cb-team-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.design-v19 .cb-team-left{display:flex;align-items:center;gap:8px;min-width:0}
+.design-v19 .cb-team-left b{font-size:13px;font-weight:750;color:#f3f8fc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .cb-flag{
+  display:inline-grid;place-items:center;width:28px;height:20px;border-radius:5px;font-style:normal;
+  font-size:9px;font-weight:900;letter-spacing:.02em;flex-shrink:0;
+  background:linear-gradient(135deg,#008a69,#005843);color:#fff
+}
+.design-v19 .cb-flag.t2{background:linear-gradient(135deg,#1d5fb8,#0f346c)}
+.design-v19 .cb-team-score{font-size:13px;font-weight:850;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.design-v19 .cb-card-summary{margin:2px 0 0;font-size:11px;font-weight:650;color:#5ee8c0;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.design-v19 .cb-card-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  padding:6px 9px;background:rgba(4,10,18,.78);border-top:1px solid rgba(164,206,238,.09)
+}
+.design-v19 .cb-link-btn{
+  background:none;border:0;color:#9fc1d9;font-size:11px;font-weight:700;padding:4px 7px;border-radius:6px;min-height:28px
+}
+.design-v19 .cb-link-btn:hover{background:rgba(255,255,255,.07);color:#fff}
+.design-v19 .cb-stream-btn{
+  margin-left:auto;background:rgba(0,146,112,.22);border:1px solid rgba(0,200,150,.48);
+  color:#89f9db;font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;min-height:28px
+}
+.design-v19 .cb-stream-btn:hover{background:var(--cb-emerald);color:#fff}
+
+.design-v19 .cb-carousel-empty{
+  width:100%;padding:16px;border-radius:14px;background:var(--cb-card);border:1px dashed rgba(0,200,150,.32);text-align:left
+}
+.design-v19 .cb-carousel-empty strong{display:block;font-size:14px;color:#fff;margin-bottom:4px}
+.design-v19 .cb-carousel-empty p{font-size:12px;color:var(--ink-2);margin:0 0 10px}
+.design-v19 .cb-empty-actions{display:flex;gap:8px;flex-wrap:wrap}
+.design-v19 .cb-mini-btn{min-height:36px!important;padding:0 14px!important;font-size:12px!important}
+
+/* Cricbuzz Interactive 4-Tab Match Center */
+.design-v19 .cb-match-center{
+  border-radius:16px;overflow:hidden;margin-bottom:18px;
+  background:var(--cb-card);border:1px solid var(--border-subtle);
+  box-shadow:0 12px 30px rgba(0,0,0,.42)
+}
+.design-v19 .cb-center-empty{padding:18px 16px}
+.design-v19 .cb-center-empty .welcome{margin:0 0 14px}
+.design-v19 .cb-center-empty .welcome h1{font-size:24px;margin-bottom:5px}
+.design-v19 .cb-center-empty .welcome .eyebrow{color:var(--cb-emerald-bright)}
+.design-v19 .cb-empty-cta-row{display:flex;gap:10px;flex-wrap:wrap}
+.design-v19 .cb-empty-cta-row button{flex:1 1 140px}
+
+.design-v19 .cb-tabs[hidden],.design-v19 .cb-center-body[hidden],.design-v19 .cb-center-empty[hidden]{display:none}
+.design-v19 .cb-tabs{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  background:#07111e;border-bottom:1px solid var(--border-subtle)
+}
+.design-v19 .cb-tabs button{
+  min-height:44px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;
+  color:#8fb0c9;font-size:12.5px;font-weight:750;letter-spacing:.01em;padding:0 4px
+}
+.design-v19 .cb-tabs button.active{color:#fff;border-bottom-color:var(--cb-emerald-bright);background:rgba(0,146,112,.14)}
+.design-v19 .cb-center-body{padding:14px}
+
+.design-v19 .cb-live-head{padding-bottom:12px;border-bottom:1px solid var(--border-subtle);margin-bottom:12px}
+.design-v19 .cb-live-score-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.design-v19 .cb-live-main{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.design-v19 .cb-live-team{font-size:14px;font-weight:850;color:var(--cb-emerald-bright);letter-spacing:.03em;text-transform:uppercase}
+.design-v19 .cb-live-runs{font-size:28px;font-weight:900;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.design-v19 .cb-live-overs{font-size:13.5px;font-weight:650;color:#a5c2d9;font-variant-numeric:tabular-nums}
+.design-v19 .cb-live-rates{display:flex;gap:8px;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;color:#b8d7ee}
+.design-v19 .cb-live-rates .req{color:var(--gold)}
+.design-v19 .cb-live-status{margin:6px 0 0;font-size:12.5px;font-weight:700;color:#5ee8c0;line-height:1.4}
+
+.design-v19 .cb-recent-rail{
+  display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;margin-bottom:12px;
+  background:#060f1b;border:1px solid rgba(164,206,238,.10);overflow-x:auto;scrollbar-width:none
+}
+.design-v19 .cb-recent-label{font-size:10.5px;font-weight:800;color:#7e9fb8;text-transform:uppercase;letter-spacing:.06em;flex-shrink:0}
+.design-v19 .cb-recent-balls{display:flex;align-items:center;gap:5px;flex-wrap:nowrap}
+.design-v19 .cb-ball{
+  display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:999px;
+  font-size:11px;font-weight:850;font-variant-numeric:tabular-nums;
+  background:#15293e;color:#dfeef9;border:1px solid rgba(164,206,238,.2)
+}
+.design-v19 .cb-ball.four{background:#008a69;border-color:#4ff5c9;color:#fff}
+.design-v19 .cb-ball.six{background:#6622b3;border-color:#f2c95d;color:#ffea9e}
+.design-v19 .cb-ball.wicket{background:#c41638;border-color:#ff8da3;color:#fff}
+.design-v19 .cb-ball.extra{background:#523c08;border-color:#f2c95d;color:#ffe69b}
+
+.design-v19 .cb-table-wrap{overflow-x:auto;margin-bottom:10px;border:1px solid rgba(164,206,238,.11);border-radius:10px;background:#07111e}
+.design-v19 .cb-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.design-v19 .cb-table th{
+  text-align:left;padding:7px 8px;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;
+  color:#7e9fb8;background:rgba(255,255,255,.03);border-bottom:1px solid rgba(164,206,238,.12)
+}
+.design-v19 .cb-table td{padding:8px;border-bottom:1px solid rgba(164,206,238,.07);color:#e4f1fa}
+.design-v19 .cb-table tr:last-child td{border-bottom:0}
+.design-v19 .cb-table th.num,.design-v19 .cb-table td.num{text-align:right;white-space:nowrap}
+.design-v19 .cb-table tr.cb-row-active td:first-child{color:#6cf7cf;font-weight:800}
+.design-v19 .cb-cell-sub{display:block;font-size:10px;color:#82a2bb;font-weight:500;margin-top:2px}
+
+.design-v19 .cb-key-stats{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;
+  padding:10px;border-radius:10px;background:#07111e;border:1px solid rgba(164,206,238,.10);margin-bottom:12px
+}
+.design-v19 .cb-key-stats span{display:block;font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:#7d9eb8}
+.design-v19 .cb-key-stats strong{display:block;font-size:12px;font-weight:750;color:#eef7fd;margin-top:2px}
+
+.design-v19 .cb-live-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.design-v19 .cb-live-actions>.primary{flex:1 1 200px;background:linear-gradient(135deg,#009c77,#007559);border-color:rgba(100,255,214,.55);box-shadow:0 6px 18px rgba(0,146,112,.32)}
+.design-v19 .cb-live-actions>.secondary{flex:0 1 auto;min-width:92px}
+
+/* Scorecard Innings Accordion, Commentary & Info */
+.design-v19 .cb-innings-card{border:1px solid var(--border-subtle);border-radius:12px;background:#071220;margin:0 0 10px;padding:0;overflow:hidden}
+.design-v19 .cb-innings-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;
+  background:rgba(0,146,112,.14);color:#fff;font-size:13px;cursor:pointer;list-style:none
+}
+.design-v19 .cb-innings-total{font-size:12.5px;font-weight:850;color:#6ef5cf;font-variant-numeric:tabular-nums}
+.design-v19 .cb-innings-card .cb-table-wrap{margin:10px;border-radius:8px}
+.design-v19 .cb-fow-line{margin:0 12px 12px;font-size:11px;color:#99b8cf;line-height:1.5}
+
+.design-v19 .cb-comm-list{display:grid;gap:8px}
+.design-v19 .cb-comm-row{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-radius:10px;background:#07111e;border:1px solid rgba(164,206,238,.09)}
+.design-v19 .cb-comm-over{
+  flex-shrink:0;min-width:38px;text-align:center;padding:3px 6px;border-radius:7px;
+  font-size:11px;font-weight:850;font-variant-numeric:tabular-nums;background:#13263a;color:#cde5f7
+}
+.design-v19 .cb-comm-over.four{background:#008a69;color:#fff}
+.design-v19 .cb-comm-over.six{background:#6622b3;color:#ffe69b}
+.design-v19 .cb-comm-over.wicket{background:#c41638;color:#fff}
+.design-v19 .cb-comm-text{margin:0;font-size:12.5px;line-height:1.48;color:#e3f1fb}
+.design-v19 .cb-comm-empty{padding:12px;border-radius:10px;background:#07111e;border:1px solid rgba(164,206,238,.10)}
+.design-v19 .cb-comm-empty strong{display:block;color:#fff;margin-bottom:4px;font-size:13.5px}
+.design-v19 .cb-comm-empty p{margin:0 0 10px;font-size:12px;color:var(--ink-2);line-height:1.5}
+
+.design-v19 .cb-info-list{display:grid;margin:0}
+.design-v19 .cb-info-list>div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:10px;padding:9px 2px;border-bottom:1px solid rgba(164,206,238,.10);font-size:12.5px}
+.design-v19 .cb-info-list>div:last-child{border-bottom:0}
+.design-v19 .cb-info-list dt{color:#7d9eb8;font-weight:700}
+.design-v19 .cb-info-list dd{margin:0;color:#eef7fd;text-align:right;overflow-wrap:anywhere}
+
+/* Broadcast Studio Command Deck on Home */
+.design-v19 .cb-broadcast-deck{margin-top:6px}
+.design-v19 .cb-broadcast-deck .home-tiles{gap:10px}
+.design-v19 .cb-broadcast-deck .home-tile{min-height:126px;padding:14px 10px;gap:8px;border-radius:14px}
+.design-v19 .cb-broadcast-deck .home-tile svg{width:32px;height:32px;padding:6px}
+.design-v19 .cb-broadcast-deck .home-tile strong{font-size:15px}
+.design-v19 .cb-broadcast-deck .home-tile>span{font-size:11px}
+.design-v19 .cb-tile-golive{border-color:rgba(0,200,150,.48)!important;background:linear-gradient(155deg,rgba(0,112,86,.45),rgba(7,18,30,.96))!important}
+.design-v19 .cb-status-strip{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:12px;padding:10px 13px}
+.design-v19 .cb-status-strip>p,.design-v19 .cb-status-strip>small{margin:0;grid-column:auto;font-size:11.5px}
+
+/* Fixed Cricbuzz 5-Tab Bottom Navigation Bar (Home Only) */
+.design-v19 .cb-bottom-nav{
+  display:none;position:fixed;left:0;right:0;bottom:0;z-index:28;
+  grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;
+  padding:5px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  background:#071320;border-top:1px solid rgba(164,206,238,.16);
+  box-shadow:0 -8px 24px rgba(0,0,0,.55)
+}
+body.at-home .cb-bottom-nav{display:grid}
+.design-v19 .cb-bottom-nav button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-height:48px;padding:4px 2px;background:none;border:0;border-radius:10px;color:#8ba9c2;font-size:10px;font-weight:750
+}
+.design-v19 .cb-bottom-nav button svg{width:21px;height:21px;stroke-width:1.9}
+.design-v19 .cb-bottom-nav button.active{color:var(--cb-emerald-bright)}
+.design-v19 .cb-bottom-nav button.cb-nav-live{
+  background:linear-gradient(135deg,#009c77,#007257);color:#fff;
+  border:1px solid rgba(110,255,218,.48);border-radius:12px;margin:0 3px;
+  box-shadow:0 4px 14px rgba(0,146,112,.38)
+}
+.design-v19 .cb-bottom-nav button.cb-nav-live svg{color:#fff}
+
+@media(max-width:760px){
+  .design-v19 .cb-broadcast-deck .home-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .design-v19 .cb-header .brand-wordmark{width:112px!important;height:38px!important}
+}

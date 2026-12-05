@@ -7,6 +7,7 @@ import { createFeed, fetchPublicSchedule } from './feed.mjs';
 import { parseLeagueScheduleInput, sortScheduleMatches, filterScheduleMatches } from './cricclubs-schedule.mjs';
 import { subscribeRelayScores } from './score-live.mjs';
 import { installHome } from './home.mjs';
+import { installCricbuzzHub } from './cricbuzz-hub.mjs';
 import { installStreamSetup } from './stream-setup.mjs';
 import { CRICCLUBS_LEAGUES, knownLeague } from './cricclubs-reference.mjs';
 import { installMatchSelection } from './match-setup.mjs';
@@ -24,6 +25,7 @@ import { ThermalGuardian, THERMAL_STATES } from './thermal-guardian.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
+let cricbuzzUI = null;
 let setupUI = null;
 let matchUI = null;
 let savedUI = null;
@@ -407,6 +409,7 @@ function updateControls() {
   ui?.update();
   youtubeUI?.update();
   homeUI?.update();
+  cricbuzzUI?.update();
   setupUI?.update();
   matchUI?.update();
   savedUI?.update();
@@ -718,6 +721,7 @@ function renderScheduleLists() {
     }
     root.replaceChildren(frag);
   }
+  cricbuzzUI?.update();
 }
 
 let scheduleEpoch = 0;
@@ -1929,6 +1933,25 @@ async function refreshInfo() {
 }
 youtubeUI = installYouTube({ state, api, notice, refreshInfo, updateControls, closePanel: () => homeUI.openStudio() });
 homeUI = installHome({ state, ui, loadMatch: loadSelectedMatch, notice, openCamera, onView: view => interfaceUI?.viewChanged(view) });
+cricbuzzUI = installCricbuzzHub({
+  state,
+  ui,
+  openStudio: () => homeUI.openStudio(),
+  loadMatch: loadSelectedMatch,
+  selectLeague: clubId => {
+    const preset = $('homeLeaguePreset');
+    if (preset && [...preset.options].some(o => o.value === clubId)) {
+      preset.value = clubId;
+      preset.dispatchEvent(new Event('change'));
+    } else {
+      if ($('clubInput')) $('clubInput').value = clubId;
+      if ($('homeClubInput')) $('homeClubInput').value = clubId;
+      refreshLeagueSchedule({ clubId, force: true });
+    }
+  },
+  refreshSchedule: opts => refreshLeagueSchedule(opts),
+  notice
+});
 setupUI = installStreamSetup({ state, api, ui, updateControls, openCamera: () => { homeUI.openStudio(); return openCamera(); }, returnToStudio: () => homeUI.openStudio(), refreshInfo });
 matchUI = installMatchSelection({ state, onLeagueSelected: ({ clubId, league }) => refreshLeagueSchedule({ clubId, league }), onRefreshSchedule: () => refreshLeagueSchedule({ force: true }) });
 accountUI=installStudioAccount({state,api,notice,updateControls,connectIdentity});
