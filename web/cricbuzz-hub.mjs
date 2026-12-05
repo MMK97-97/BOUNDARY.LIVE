@@ -5,6 +5,7 @@
 import { calculateEquation, parseOversToBalls } from './score-graphic.mjs';
 import { matchStreamEligibility } from './score-data.mjs';
 import { knownLeague } from './cricclubs-reference.mjs';
+import { leagueFixturesUrl } from './cricclubs-schedule.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -107,6 +108,7 @@ export function buildCarouselCards({ score = null, scheduleMatches = [], filter 
     cards.push({
       clubId: String(m.clubId),
       matchId: String(m.matchId),
+      fixtureOnly: Boolean(m.fixtureOnly || !/^[1-9]\d{0,11}$/.test(String(m.matchId))),
       league: m.league || '',
       status,
       series: m.series || m.league || leagueShortName(m.clubId),
@@ -140,6 +142,7 @@ export function installCricbuzzHub({
   loadMatch,
   selectLeague,
   refreshSchedule,
+  scrapeSchedule,
   openPasteSchedule,
   notice
 }) {
@@ -297,6 +300,15 @@ export function installCricbuzzHub({
   });
 
   async function openCardMatch(card, preferredTab = '', { fromMatches = false } = {}) {
+    if (card.fixtureOnly) {
+      if (!card.streamAllowed) {
+        notice(card.streamMessage || 'Scheduled fixture — match ID activates on match day.', 'info');
+      } else {
+        notice(`Match day fixture (${card.team1} vs ${card.team2}). Enter the live CricClubs Match ID to load & stream.`, 'info');
+        ui?.panel('match');
+      }
+      return false;
+    }
     if (state.live || state.starting || state.stopping) {
       notice('Stop the active stream before switching matches.', 'error');
       return false;
@@ -320,6 +332,11 @@ export function installCricbuzzHub({
     const elig = matchStreamEligibility(card.raw || card);
     if (!elig.allowed) {
       notice(elig.message, 'error');
+      return;
+    }
+    if (card.fixtureOnly) {
+      notice(`Match day fixture ready (${card.team1} vs ${card.team2}). Enter its CricClubs Match ID to start streaming.`, 'info');
+      ui?.panel('match');
       return;
     }
     if (!card.active && !state.live && !state.starting) {
@@ -426,10 +443,11 @@ export function installCricbuzzHub({
     const bCard = el('button', 'Scorecard', 'cb-link-btn'); bCard.type = 'button';
     bLive.addEventListener('click', () => openCardMatch(card, card.status === 'scheduled' ? 'info' : 'live'));
     bCard.addEventListener('click', () => openCardMatch(card, 'scorecard'));
-    foot.append(bLive, bCard);
+    if (!card.fixtureOnly) foot.append(bLive, bCard);
+    else foot.append(el('span', card.date || 'Upcoming fixture', 'cb-fixture-date'));
 
     if (card.streamAllowed) {
-      const bStream = el('button', 'Stream →', 'cb-stream-btn'); bStream.type = 'button';
+      const bStream = el('button', card.fixtureOnly ? 'Match ID →' : 'Stream →', 'cb-stream-btn'); bStream.type = 'button';
       bStream.addEventListener('click', () => streamCardMatch(card));
       foot.append(bStream);
     } else {
@@ -457,7 +475,9 @@ export function installCricbuzzHub({
       live, scheduled, complete,
       state.scheduleLoading,
       state.scoreLoading,
-      cards.map(c => `${c.clubId}:${c.matchId}:${c.status}:${c.t1Score}:${c.t2Score}:${c.summary}:${c.active}:${c.streamAllowed}`)
+      state.scheduleScrape?.state || '',
+      state.scheduleScrape?.message || '',
+      cards.map(c => `${c.clubId}:${c.matchId}:${c.status}:${c.t1Score}:${c.t2Score}:${c.summary}:${c.active}:${c.streamAllowed}:${c.fixtureOnly}`)
     ]);
     if (sig === lastCarouselSig) return;
     lastCarouselSig = sig;
@@ -465,6 +485,38 @@ export function installCricbuzzHub({
       track.scrollLeft = 0;
     }
     lastClubRendered = activeClub;
+
+    const leaguePath = state.scheduleLeague || knownLeague(activeClub)?.league || 'FWCWL';
+    const fixturesHref = (() => { try { return leagueFixturesUrl(activeClub, leaguePath); } catch { return ''; } })();
+
+    const makeScheduleScrapeTools = () => {
+      const box = el('div', null, 'cb-scrape-bar');
+      const actions = el('div', null, 'cb-empty-actions');
+      const scrapeBtn = el('button', state.scheduleLoading ? `Scraping ${clubLabel}…` : `↻ Scrape ${clubLabel} Schedule`, 'primary cb-mini-btn');
+      scrapeBtn.type = 'button';
+      scrapeBtn.disabled = Boolean(state.scheduleLoading);
+      scrapeBtn.addEventListener('click', () => scrapeSchedule?.());
+      const pasteBtn = el('button', '+ Import HTML / Paste', 'secondary cb-mini-btn');
+      pasteBtn.type = 'button';
+      pasteBtn.addEventListener('click', () => openPasteSchedule?.());
+      actions.append(scrapeBtn, pasteBtn);
+      if (fixturesHref) {
+        const ext = el('a', `Open ${clubLabel} on CricClubs ↗`, 'button-link secondary cb-mini-btn');
+        ext.href = fixturesHref;
+        ext.target = '_blank';
+        ext.rel = 'noopener noreferrer';
+        actions.append(ext);
+      }
+      box.append(actions);
+      if (state.scheduleScrape?.state === 'blocked') {
+        box.append(el('p', `CricClubs blocked automated schedule HTML scraping (${state.scheduleScrape.code || 'HTTP 403'}). Open ${clubLabel} on CricClubs in your browser, save or copy the schedule, then tap "+ Import HTML / Paste".`, 'cb-scrape-note'));
+      } else if (state.scheduleScrape?.state === 'ok') {
+        box.append(el('p', `✓ Scraped ${state.scheduleScrape.count} fixtures from ${clubLabel} on CricClubs.`, 'cb-scrape-note good'));
+      } else if (state.scheduleScrape?.state === 'error' && state.scheduleScrape?.message) {
+        box.append(el('p', state.scheduleScrape.message, 'cb-scrape-note'));
+      }
+      return box;
+    };
 
     if (!cards.length) {
       const empty = el('div', null, 'cb-carousel-empty');
@@ -476,7 +528,7 @@ export function installCricbuzzHub({
       } else if (homeTab === 'live') {
         empty.append(
           el('strong', `No live matches in ${clubLabel} right now`),
-          el('p', 'Check upcoming Schedule or completed Results below, or tap + ID to load any match.')
+          el('p', 'Check upcoming Schedule or completed Results, or tap + ID to load any match.')
         );
         const row = el('div', null, 'cb-empty-actions');
         const resBtn = el('button', `View Results (${complete})`, 'primary cb-mini-btn'); resBtn.type = 'button';
@@ -487,16 +539,10 @@ export function installCricbuzzHub({
         empty.append(row);
       } else if (homeTab === 'scheduled') {
         empty.append(
-          el('strong', `No upcoming scheduled matches in ${clubLabel}`),
-          el('p', 'Paste your upcoming league fixtures to list all scheduled matches here (streams unlock on match day).')
+          el('strong', `${clubLabel} Upcoming Schedule`),
+          el('p', `Scrape ${clubLabel} fixtures via your connected cloud studio, or open ${clubLabel} on CricClubs and import/paste the schedule (streams unlock on match day).`)
         );
-        const row = el('div', null, 'cb-empty-actions');
-        const pasteBtn = el('button', '+ Paste Schedule', 'primary cb-mini-btn'); pasteBtn.type = 'button';
-        pasteBtn.addEventListener('click', () => openPasteSchedule?.());
-        const resBtn = el('button', `Results (${complete})`, 'secondary cb-mini-btn'); resBtn.type = 'button';
-        resBtn.addEventListener('click', () => setHomeTab('complete'));
-        row.append(pasteBtn, resBtn);
-        empty.append(row);
+        empty.append(makeScheduleScrapeTools());
       } else {
         empty.append(
           el('strong', `No completed results in ${clubLabel} yet`),
@@ -515,10 +561,13 @@ export function installCricbuzzHub({
     }
 
     const frag = document.createDocumentFragment();
+    if (homeTab === 'scheduled') {
+      frag.append(makeScheduleScrapeTools());
+    }
     for (const card of cards) {
       const article = el('article', null, 'cb-card' + (card.active ? ' active' : '') + ` status-${card.status}`);
       const top = el('div', null, 'cb-card-top');
-      const series = el('span', `${card.series} · #${card.matchId}`, 'cb-card-series');
+      const series = el('span', card.fixtureOnly ? `${card.series}${card.ground ? ` · ${card.ground}` : ''}` : `${card.series} · #${card.matchId}`, 'cb-card-series');
       const badge = el(
         'span',
         card.status === 'live' ? '● LIVE' : card.status === 'complete' ? 'RESULT' : 'SCHEDULED',
@@ -546,12 +595,7 @@ export function installCricbuzzHub({
       article.append(top, body, renderCardFooter(card));
       frag.append(article);
     }
-    if (homeTab === 'scheduled') {
-      const addMore = el('button', '+ Paste / Add Upcoming Fixtures', 'secondary full cb-mini-btn');
-      addMore.type = 'button';
-      addMore.addEventListener('click', () => openPasteSchedule?.());
-      frag.append(addMore);
-    } else if (allFiltered.length > cards.length) {
+    if (homeTab !== 'scheduled' && allFiltered.length > cards.length) {
       const moreBtn = el('button', `View all ${allFiltered.length} ${homeTab === 'complete' ? 'results' : 'matches'} in Matches ›`, 'secondary full cb-mini-btn');
       moreBtn.type = 'button';
       moreBtn.addEventListener('click', () => {

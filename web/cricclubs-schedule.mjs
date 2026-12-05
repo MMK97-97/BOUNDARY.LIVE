@@ -1,5 +1,11 @@
-import { clean, validateIds } from './score-data.mjs';
+import { clean, parseMatchDate, validateIds } from './score-data.mjs';
 import { knownLeague, validateLeague } from './cricclubs-reference.mjs';
+
+export function leagueFixturesUrl(clubId, league = '') {
+  const validClubId = validateIds(clubId, '1').clubId;
+  const resolvedLeague = validateLeague(league) || knownLeague(validClubId)?.league || 'FWCWL';
+  return `https://cricclubs.com/${resolvedLeague}/fixtures.do?clubId=${validClubId}`;
+}
 
 export const KNOWN_FRONTIERS = Object.freeze({
   '300': 1006,
@@ -68,6 +74,11 @@ export function sortScheduleMatches(list) {
   return [...list].sort((a, b) => {
     const rankDiff = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
     if (rankDiff !== 0) return rankDiff;
+    if (a.status === 'scheduled' && b.status === 'scheduled') {
+      const da = parseMatchDate(a.date)?.iso || '';
+      const db = parseMatchDate(b.date)?.iso || '';
+      if (da && db && da !== db) return da < db ? -1 : 1;
+    }
     return (Number(b.matchId) || 0) - (Number(a.matchId) || 0);
   });
 }
@@ -313,65 +324,112 @@ export async function discoverLeagueSchedule({ clubId, league, seedMatchId, fetc
 
 export function parseLeagueScheduleInput(rawText, { clubId, league } = {}) {
   const input = String(rawText ?? '');
-  if (!input.trim()) throw new Error('Paste CricClubs fixture text, scorecard URLs, or schedule HTML first.');
-  if (input.length > 512_000) throw new Error('Pasted schedule text is too large (limit 512 KB).');
+  if (!input.trim()) throw new Error('Paste CricClubs fixture text, scorecard URLs, or saved fixtures HTML first.');
+  if (input.length > 2_000_000) throw new Error('Imported schedule exceeds the 2 MB limit.');
+  if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(input)) {
+    throw new Error('This looks like a Cloudflare verification page instead of a CricClubs league schedule. Open the league fixtures page in your browser first, then save or copy the schedule.');
+  }
 
   const defaultClubId = /^[1-9]\d{0,11}$/.test(String(clubId || '').trim()) ? String(clubId).trim() : '';
   const defaultLeague = validateLeague(league) || knownLeague(defaultClubId)?.league || 'FWCWL';
   const items = new Map();
+  let syntheticSeq = 0;
+
+  const shortCode = name => {
+    const words = clean(name, 60).split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+    return clean(name, 20).replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'TM';
+  };
 
   const upsert = item => {
-    if (!item || !/^[1-9]\d{0,11}$/.test(item.matchId)) return;
-    const prev = items.get(item.matchId);
-    items.set(item.matchId, {
-      clubId: item.clubId || prev?.clubId || defaultClubId,
-      matchId: item.matchId,
+    if (!item) return;
+    const hasNumericMatch = /^[1-9]\d{0,11}$/.test(String(item.matchId || ''));
+    const hasFixtureId = /^[1-9]\d{0,11}$/.test(String(item.fixtureId || ''));
+    const t1 = clean(item.team1 || '', 60);
+    const t2 = clean(item.team2 || '', 60);
+    if (!hasNumericMatch && !hasFixtureId && !(t1 && t2)) return;
+    const resolvedClub = item.clubId || defaultClubId;
+    if (!/^[1-9]\d{0,11}$/.test(resolvedClub)) return;
+
+    const idKey = hasNumericMatch
+      ? String(item.matchId)
+      : hasFixtureId
+        ? `fixture-${item.fixtureId}`
+        : `sched-${t1.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}-${t2.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}-${clean(item.date || '', 20).replace(/[^a-z0-9]/gi, '').slice(0, 12) || ++syntheticSeq}`;
+    const prev = items.get(idKey);
+    const finalT1 = t1 || prev?.team1 || 'Team A';
+    const finalT2 = t2 || prev?.team2 || 'Team B';
+    const resText = clean(item.result || prev?.result || '', 120);
+    const status = item.status || (/\b(?:won by|match tied|it is a tie|abandoned|forfeited|no result)\b/i.test(resText) ? 'complete' : prev?.status || 'scheduled');
+    items.set(idKey, {
+      clubId: resolvedClub,
+      matchId: idKey,
+      fixtureId: hasFixtureId ? String(item.fixtureId) : (prev?.fixtureId || ''),
+      fixtureOnly: !hasNumericMatch,
       league: item.league || prev?.league || defaultLeague,
-      team1: item.team1 || prev?.team1 || 'Team A',
-      team2: item.team2 || prev?.team2 || 'Team B',
-      t1Code: clean((item.team1 || prev?.team1 || 'TM1').slice(0, 8), 12),
-      t2Code: clean((item.team2 || prev?.team2 || 'TM2').slice(0, 8), 12),
-      t1Score: prev?.t1Score || '',
-      t2Score: prev?.t2Score || '',
-      status: 'scheduled',
-      series: clean(item.series || prev?.series || '', 100),
+      team1: finalT1,
+      team2: finalT2,
+      t1Code: shortCode(finalT1),
+      t2Code: shortCode(finalT2),
+      t1Score: clean(item.t1Score || prev?.t1Score || '', 32),
+      t2Score: clean(item.t2Score || prev?.t2Score || '', 32),
+      status,
+      series: clean(item.series || prev?.series || defaultLeague, 100),
       ground: clean(item.ground || prev?.ground || '', 80),
-      result: '',
+      result: resText,
       date: clean(item.date || prev?.date || '', 60),
       fetchedAt: Date.now()
     });
   };
 
-  // Extract explicit CricClubs scorecard/fixture URLs or anchor context line by line.
-  const lines = input.replace(/\\&/g, '&').replace(/&amp;/gi, '&').split(/\r?\n|(?=<tr\b|<a\b)/i);
-  for (const rawLine of lines) {
-    const plain = clean(rawLine, 400);
+  // Extract rows from CricClubs HTML tables (<tr>...</tr>) or pasted schedule lines / URLs.
+  const normalized = input.replace(/\\&/g, '&').replace(/&amp;/gi, '&');
+  const chunks = /<tr\b/i.test(normalized)
+    ? normalized.split(/(?=<tr\b)/i)
+    : normalized.split(/\r?\n|(?=<a\b)/i);
+
+  for (const rawLine of chunks) {
+    const plain = clean(rawLine.replace(/<\/(?:td|th|div|span|p)>/gi, ' | '), 450);
     const idMatch = rawLine.match(/matchId=(\d{1,12})/i) || plain.match(/\bMatch\s*(?:ID|#)?\s*[:#-]?\s*(\d{2,10})\b/i);
+    const fixtureMatch = rawLine.match(/fixtureId=(\d{1,12})/i) || rawLine.match(/data-fixture-id=["'](\d{1,12})["']/i);
     const clubMatch = rawLine.match(/clubId=(\d{1,12})/i);
     const leagueMatch = rawLine.match(/cricclubs\.com\/([A-Za-z0-9_-]{1,80})\//i);
-    if (!idMatch) continue;
-    const matchId = idMatch[1];
     const resolvedClub = clubMatch?.[1] || defaultClubId;
     if (!/^[1-9]\d{0,11}$/.test(resolvedClub)) continue;
     const resolvedLeague = (() => {
       try { return validateLeague(leagueMatch?.[1]) || defaultLeague; } catch { return defaultLeague; }
     })();
 
-    // Look for "Team A vs Team B" or "Team A v Team B" near the line
-    let team1 = '', team2 = '', date = '', ground = '';
-    const vsMatch = plain.match(/([A-Za-z0-9][A-Za-z0-9 '&.-]{1,40}?)\s+(?:vs\.?|v)\s+([A-Za-z0-9][A-Za-z0-9 '&.-]{1,40}?)(?=\s*(?:\||·|,|@|on|\d{1,2}\/\d{1,2}|$))/i);
+    let team1 = '', team2 = '', date = '', ground = '', series = '', result = '';
+    const vsMatch = plain.match(/([A-Za-z0-9][A-Za-z0-9 '&.-]{1,42}?)\s+(?:vs\.?|v)\s+([A-Za-z0-9][A-Za-z0-9 '&.-]{1,42}?)(?=\s*(?:\||·|,|@|\bon\b|\d{1,2}\/\d{1,2}|$))/i);
     if (vsMatch) {
-      team1 = clean(vsMatch[1], 45);
-      team2 = clean(vsMatch[2], 45);
+      team1 = clean(vsMatch[1].replace(/^.*(?:Match\s*(?:ID|#)?\s*[:#-]?\s*\d+\s*[:|-]?|\|)\s*/i, ''), 50);
+      team2 = clean(vsMatch[2], 50);
     }
-    const dateMatch = plain.match(/\b(\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?(?:\s+\d{1,2}:\d{2}\s*(?:AM|PM)?)?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?)\b/i);
-    if (dateMatch) date = clean(dateMatch[1], 40);
+    const dateMatch = plain.match(/\b((?:20\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*\d{4})?|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?(?:\s+\d{4})?)(?:\s*[·,|@-]?\s*\d{1,2}:\d{2}\s*(?:AM|PM)?)?)\b/i);
+    if (dateMatch) date = clean(dateMatch[1], 50);
 
-    upsert({ clubId: resolvedClub, matchId, league: resolvedLeague, team1, team2, date, ground });
+    // Optional pipe-delimited ground / result hints when pasted from CricClubs tables
+    const parts = plain.split('|').map(p => clean(p, 80)).filter(Boolean);
+    for (const part of parts) {
+      if (!result && /\b(?:won by|match tied|it is a tie|abandoned|forfeited|no result)\b/i.test(part)) result = part;
+      else if (!ground && /\b(?:park|field|ground|complex|oval|stadium|academy|school|recreation|cc)\b/i.test(part) && (!team1 || !part.includes(team1)) && (!team2 || !part.includes(team2))) ground = part;
+      else if (!series && /\b(?:division|super|plate|elite|premier|u11|u13|u15|season|league|cup|t20|f\d{2})\b/i.test(part) && (!team1 || !part.includes(team1))) series = part;
+    }
+
+    if (!idMatch && !fixtureMatch && !(team1 && team2 && (date || parts.length >= 2))) continue;
+
+    upsert({
+      clubId: resolvedClub,
+      matchId: idMatch?.[1] || '',
+      fixtureId: fixtureMatch?.[1] || '',
+      league: resolvedLeague,
+      team1, team2, date, ground, series, result
+    });
   }
 
   // Fallback URL sweep in case multiple match URLs share one line without tags
-  for (const m of input.replace(/&amp;/gi, '&').matchAll(/matchId=(\d{1,12})(?:[^0-9]{1,30}clubId=(\d{1,12}))?/gi)) {
+  for (const m of normalized.matchAll(/matchId=(\d{1,12})(?:[^0-9]{1,30}clubId=(\d{1,12}))?/gi)) {
     const resolvedClub = m[2] || defaultClubId;
     if (/^[1-9]\d{0,11}$/.test(resolvedClub) && !items.has(m[1])) {
       upsert({ clubId: resolvedClub, matchId: m[1], league: defaultLeague });
@@ -380,7 +438,7 @@ export function parseLeagueScheduleInput(rawText, { clubId, league } = {}) {
 
   const parsed = sortScheduleMatches([...items.values()]);
   if (!parsed.length) {
-    throw new Error('Could not find any CricClubs Match IDs or fixture URLs in the pasted text.');
+    throw new Error('Could not find any CricClubs Match IDs, fixtures, or "Team A vs Team B" schedule rows in the imported text.');
   }
   return parsed;
 }

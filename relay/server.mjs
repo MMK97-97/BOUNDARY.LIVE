@@ -20,7 +20,8 @@ import { configuredVault, storageError } from './lib/vault.mjs';
 import { TrustedDevices, STUDIO_OWNER } from './lib/trusted-devices.mjs';
 import { validatePreferences } from './lib/preferences.mjs';
 import { StudioAccount } from './lib/studio-account.mjs';
-import { discoverLeagueSchedule } from '../web/cricclubs-schedule.mjs';
+import { discoverLeagueSchedule, parseLeagueScheduleInput, sortScheduleMatches } from '../web/cricclubs-schedule.mjs';
+import { CricClubsLeagueScraper, leagueScheduleReference, parseCricClubsLeagueSchedule } from './lib/cricclubs-schedule-scraper.mjs';
 import { validateLeague } from '../web/cricclubs-reference.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -70,6 +71,7 @@ const scores = new ScoreService({ template: process.env.SCORE_URL_TEMPLATE, head
   headerValue: process.env.SCORE_HEADER_VALUE, pollSeconds: process.env.SCORE_POLL_SECONDS,
   scorecardScraper: process.env.CRICCLUBS_SCORECARD_ENABLED === 'false' ? null : new CricClubsScraper(),
   scorecardClubId: process.env.CRICCLUBS_CLUB_ID || '300', scorecardLeague: process.env.CRICCLUBS_LEAGUE || 'FWCWL' });
+const leagueScraper = process.env.CRICCLUBS_SCORECARD_ENABLED === 'false' ? null : new CricClubsLeagueScraper();
 let active = null;
 const parsedAutoEndGrace = Number(process.env.MATCH_END_GRACE_MS);
 const AUTO_END_DELAY_MS = process.env.MATCH_END_GRACE_MS !== undefined && Number.isFinite(parsedAutoEndGrace) ? Math.max(0, Math.min(120000, parsedAutoEndGrace)) : 20000;
@@ -209,7 +211,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v50', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v50' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v51', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v51' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -353,8 +355,43 @@ const server = http.createServer(async (req, res) => {
         const input = req.method === 'POST' ? await body(req, 65536) : Object.fromEntries(url.searchParams.entries());
         const ids = validateIds(input.clubId || '300', '1');
         const league = validateLeague(input.league) || scores.leagues.get(ids.clubId) || 'FWCWL';
-        const result = await discoverLeagueSchedule({ clubId: ids.clubId, league, limit: Number(input.limit) || 30, fetchFn: fetch, force: Boolean(input.force === true || input.force === '1' || input.refresh === '1') });
-        return json(res, 200, result);
+        const force = Boolean(input.force === true || input.force === '1' || input.refresh === '1');
+        const result = await discoverLeagueSchedule({ clubId: ids.clubId, league, limit: Number(input.limit) || 30, fetchFn: fetch, force });
+        const ref = leagueScheduleReference({ clubId: ids.clubId, league });
+        let scheduleScrape = { state: 'disabled', leagueUrl: ref.fixturesUrl };
+        if (leagueScraper) {
+          try {
+            const scraped = await leagueScraper.scrape(ref, { force });
+            const merged = new Map();
+            for (const m of scraped.matches) merged.set(`${m.clubId}:${m.matchId}`, m);
+            for (const m of result.matches) {
+              const k = `${m.clubId}:${m.matchId}`;
+              const prev = merged.get(k);
+              merged.set(k, prev ? { ...prev, ...m, date: m.date || prev.date || '', ground: m.ground || prev.ground || '', series: m.series || prev.series || '' } : m);
+            }
+            result.matches = sortScheduleMatches([...merged.values()]);
+            scheduleScrape = { state: 'ok', count: scraped.counts.total, scheduledCount: scraped.counts.scheduled, leagueUrl: ref.fixturesUrl, scrapedAt: scraped.fetchedAt };
+          } catch (err) {
+            scheduleScrape = { state: err?.code === 'ACCESS_BLOCKED' || err?.code === 'ROBOTS_DENIED' ? 'blocked' : 'error', code: err?.code || 'SCRAPE_FAILED', message: err?.message || 'League schedule HTML could not be scraped.', leagueUrl: ref.fixturesUrl };
+          }
+        }
+        return json(res, 200, { ...result, leagueUrl: ref.fixturesUrl, scheduleScrape });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/league/schedule/import') {
+        const input = await body(req, 2_097_152);
+        const ids = validateIds(input.clubId || '300', '1');
+        const league = validateLeague(input.league) || scores.leagues.get(ids.clubId) || 'FWCWL';
+        const ref = leagueScheduleReference({ clubId: ids.clubId, league });
+        const raw = String(input.html ?? input.text ?? '');
+        let matches;
+        try {
+          matches = parseCricClubsLeagueSchedule(raw, ref).matches;
+        } catch (err) {
+          if (['ACCESS_BLOCKED', 'TOO_LARGE', 'WRONG_LEAGUE'].includes(err?.code)) throw err;
+          matches = parseLeagueScheduleInput(raw, { clubId: ids.clubId, league });
+        }
+        const counts = { total: matches.length, live: matches.filter(m => m.status === 'live').length, scheduled: matches.filter(m => m.status === 'scheduled').length, complete: matches.filter(m => m.status === 'complete').length };
+        return json(res, 200, { ok: true, clubId: ids.clubId, league, leagueUrl: ref.fixturesUrl, matches, counts });
       }
       if (req.method === 'GET' && url.pathname === '/api/score') return json(res, 200, scores.snapshot());
       if (req.method === 'POST' && url.pathname === '/api/score/scrape') {
