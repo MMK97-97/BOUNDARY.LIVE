@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mk97-studio-v38';
+const CACHE_NAME = 'mk97-studio-v39';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const SHELL_ASSETS = [
   './app.mjs',
   './background-stream.mjs',
   './keepalive-worker.mjs',
+  './stabilizer.mjs',
   './cricclubs-schedule.mjs',
   './assets/mk97.png',
   './assets/icon-192.png',

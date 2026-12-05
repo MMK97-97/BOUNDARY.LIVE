@@ -15,6 +15,7 @@ import { installStudioAccount } from './studio-account.mjs';
 import { calculateEquation } from './score-graphic.mjs';
 import { isMatchResultPublished } from './score-data.mjs';
 import { createBackgroundKeeper } from './background-stream.mjs';
+import { GimbalStabilizer, STABILIZER_MODES, normalizeStabilizerMode, requestMotionSensorPermission } from './stabilizer.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -26,13 +27,13 @@ let interfaceUI = null;
 let audioCtx = null, audioAnalyser = null, audioSource = null, audioTimer = null, audioBuf = null;
 const $ = id => document.getElementById(id);
 const DESTS = ['youtube', 'facebook', 'instagram'];
-const state = { stream: null, camera: null, zoom: null, recorder: null, socket: null, session: null,
+const state = { stream: null, rawStream: null, camera: null, zoom: null, recorder: null, socket: null, session: null,
   relay: '', info: null, score: null, pollTimer: null, polling: false, live: false, starting: false, stopping: false,
   cameraBusy: false, connecting: false, micMuted: false, previewOff: false, startedAt: 0, uploaded: 0, lastBytes: 0,
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
+  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, gimbalMode: 'smooth', orientationLock: 'auto', gimbalTelemetry: { mode: 'smooth', active: false, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleFilter: 'all', scheduleQuery: '' };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -44,11 +45,39 @@ state.overlayTicker = saved('ticker') || '';
 state.coolMode = saved('coolMode') === '1';
 state.autoDim = saved('autoDim') === '1';
 state.backgroundStream = saved('backgroundStream') !== '0';
+state.gimbalMode = normalizeStabilizerMode(saved('gimbalMode') || 'smooth');
+state.orientationLock = ['auto', 'landscape', 'portrait'].includes(saved('orientationLock')) ? saved('orientationLock') : 'auto';
 state.autoEndOnResult = saved('autoEndOnResult') !== '0';
 if ($('coolModeToggle')) $('coolModeToggle').checked = state.coolMode;
 if ($('autoDimBattery')) $('autoDimBattery').checked = state.autoDim;
 if ($('backgroundStreamToggle')) $('backgroundStreamToggle').checked = state.backgroundStream;
+if ($('gimbalModeSelect')) $('gimbalModeSelect').value = state.gimbalMode;
+if ($('orientationSelect')) $('orientationSelect').value = state.orientationLock;
 if ($('autoEndOnResult')) $('autoEndOnResult').checked = state.autoEndOnResult;
+const rawVideoTrack = () => state.rawStream?.getVideoTracks?.()[0] || state.stream?.getVideoTracks?.()[0] || null;
+function renderGimbalHud(t = state.gimbalTelemetry) {
+  state.gimbalTelemetry = t;
+  const active = Boolean(state.stream && state.gimbalMode !== 'off' && t?.active);
+  if ($('gimbalHud')) {
+    $('gimbalHud').hidden = !active;
+    if (active) {
+      $('gimbalHud').textContent = state.gimbalMode === 'pro'
+        ? `⚖ GIMBAL · ${t.horizonActive ? `HORIZON ${t.rollDeg >= 0 ? '+' : ''}${t.rollDeg.toFixed(1)}°` : 'PRO EIS'}`
+        : '⚖ GIMBAL EIS';
+    }
+  }
+  if ($('horizonGuide')) {
+    const showHorizon = Boolean(active && state.gimbalMode === 'pro' && !state.previewOff);
+    $('horizonGuide').hidden = !showHorizon;
+    if (showHorizon) {
+      const deg = Number(t.rollDeg) || 0;
+      $('horizonGuide').classList.toggle('level', Math.abs(deg) <= 1.5);
+      const bar = $('horizonGuide').querySelector('span');
+      if (bar) bar.style.transform = `rotate(${(-deg).toFixed(1)}deg)`;
+    }
+  }
+}
+const stabilizer = new GimbalStabilizer({ mode: state.gimbalMode, onTelemetry: renderGimbalHud });
 const bgKeeper = createBackgroundKeeper({
   videoEl: $('cameraVideo'),
   onTick: () => runStreamHeartbeat(),
@@ -128,6 +157,31 @@ function updateControls() {
     $('openPipBtn').disabled = !state.stream;
     $('openPipBtn').textContent = state.pipActive ? 'Close mini preview (PiP)' : (pipAvailable ? 'Float mini preview (PiP)' : 'Mini preview (PiP unavailable)');
   }
+  if ($('gimbalModeSelect')) $('gimbalModeSelect').disabled = locked || state.cameraBusy;
+  if ($('gimbalButton')) {
+    $('gimbalButton').disabled = locked || state.cameraBusy;
+    const isOn = state.gimbalMode !== 'off';
+    $('gimbalButton').setAttribute('aria-pressed', String(isOn));
+    $('gimbalButton').setAttribute('aria-label', `Gimbal stabilization: ${STABILIZER_MODES[state.gimbalMode]?.label || 'Off'}`);
+    $('gimbalButton').classList.toggle('active', state.gimbalMode === 'smooth');
+    $('gimbalButton').classList.toggle('pro', state.gimbalMode === 'pro');
+  }
+  if ($('gimbalStatus')) {
+    $('gimbalStatus').textContent = state.gimbalMode === 'pro'
+      ? 'Pro Gimbal active: smooths shake (11% crop margin) + levels horizon tilt with gyroscope.'
+      : state.gimbalMode === 'smooth'
+        ? 'Gimbal EIS active: smooths handheld micro-shake while keeping cricket pans fluid.'
+        : 'Off: streams the raw native camera feed directly with zero processing overhead.';
+  }
+  if ($('orientationSelect')) $('orientationSelect').disabled = locked || state.cameraBusy;
+  if ($('orientationButton')) {
+    const isLocked = state.orientationLock !== 'auto';
+    $('orientationButton').disabled = locked || state.cameraBusy;
+    $('orientationButton').setAttribute('aria-pressed', String(isLocked));
+    $('orientationButton').setAttribute('aria-label', `Orientation: ${state.orientationLock === 'landscape' ? 'Landscape locked' : state.orientationLock === 'portrait' ? 'Portrait locked' : 'Auto rotate'}`);
+    $('orientationButton').classList.toggle('active', isLocked);
+  }
+  renderGimbalHud();
   for (const id of DESTS) $('dest-' + id).disabled = locked || !state.info?.destinations.find(d => d.id === id)?.configured;
   $('startHint').textContent = state.live ? 'Camera upload active. Background keep-alive is on — tap Mini PiP on phones before switching apps.'
     : state.stopping ? 'Finishing the current stream…' : state.starting ? 'Connecting and preparing the encoder…' : issue() || 'Ready. Check your platform previews after starting.';
@@ -249,6 +303,11 @@ $('clearLocalData')?.addEventListener('click', async () => {
   state.backgroundStream = true;
   if ($('backgroundStreamToggle')) $('backgroundStreamToggle').checked = true;
   bgKeeper.setEnabled(true);
+  state.gimbalMode = 'smooth';
+  if ($('gimbalModeSelect')) $('gimbalModeSelect').value = 'smooth';
+  stabilizer.setMode('smooth');
+  state.orientationLock = 'auto';
+  if ($('orientationSelect')) $('orientationSelect').value = 'auto';
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -569,13 +628,15 @@ async function openCamera(deviceId = '') {
   try {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Camera access needs HTTPS. Open your hosted MK97 app in a current browser.');
     chooseMime(window.MediaRecorder);
+    const wantPortrait = state.orientationLock === 'portrait' ? true : state.orientationLock === 'landscape' ? false : matchMedia('(orientation: portrait)').matches;
+    const targetFps = state.coolMode ? 24 : 30;
     let openedStream;
     let fellBackAuto = false;
     try {
-      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, matchMedia('(orientation: portrait)').matches, { frameRate: state.coolMode ? 24 : 30 });
+      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, wantPortrait, { frameRate: targetFps });
     } catch (err) {
       if (err?.name === 'OverconstrainedError' && state.captureResolution !== 'auto') {
-        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, matchMedia('(orientation: portrait)').matches, { frameRate: state.coolMode ? 24 : 30 });
+        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, wantPortrait, { frameRate: targetFps });
         const actual = captureProfile(openedStream.getVideoTracks()[0]?.getSettings());
         state.captureResolution = actual || 'auto';
         fellBackAuto = true;
@@ -583,29 +644,32 @@ async function openCamera(deviceId = '') {
         throw err;
       }
     }
-    state.stream = openedStream;
+    state.rawStream = openedStream;
     const track = openedStream.getVideoTracks()[0];
     state.camera = track.getSettings();
     track.addEventListener('ended', () => {
-      if (state.stream !== openedStream) return;
+      if (state.rawStream !== openedStream) return;
       if (state.live || state.starting) abortStream('Camera was disconnected by the browser or device. Reopen it and start a new stream.');
       else notice('Camera was closed by the browser or another app. Tap Open camera to resume.', 'warning');
       closeCamera();
     });
-    ui?.resetMonitor(); $('cameraVideo').removeAttribute('src'); $('cameraVideo').srcObject = openedStream; $('cameraVideo').hidden = false;
+    stabilizer.setMode(state.gimbalMode);
+    const activeStream = await stabilizer.attach(openedStream, { fps: targetFps });
+    state.stream = activeStream;
+    ui?.resetMonitor(); $('cameraVideo').removeAttribute('src'); $('cameraVideo').srcObject = activeStream; $('cameraVideo').hidden = false;
     await $('cameraVideo').play().catch(() => {});
     state.previewOff = false; $('previewHidden').hidden = true; $('previewToggle').setAttribute('aria-pressed', 'false');
     $('previewToggle').textContent = '◐ Hide preview'; $('cameraPlaceholder').hidden = true;
     for (const audio of openedStream.getAudioTracks()) audio.enabled = !state.micMuted;
     const caps = track.getCapabilities?.() || {};
     state.torchSupported = Boolean(caps.torch); state.torchOn = false;
-    $('cameraSpec').textContent = `${state.camera.width} × ${state.camera.height} · ${Math.round(state.camera.frameRate || (state.coolMode ? 24 : 30))} fps${state.coolMode ? ' · Cool' : ''}`;
-    health('video', `${captureProfile(state.camera)}p camera ready`, 'good'); setupZoom(track);
+    $('cameraSpec').textContent = `${state.camera.width} × ${state.camera.height} · ${Math.round(state.camera.frameRate || targetFps)} fps${state.coolMode ? ' · Cool' : ''}${state.gimbalMode !== 'off' ? ' · Gimbal' : ''}`;
+    health('video', `${captureProfile(state.camera)}p camera ready${state.gimbalMode !== 'off' ? ' · stabilized' : ''}`, 'good'); setupZoom(track);
     wakeLock(true);
     await listCameras().catch(() => {});
     notice(fellBackAuto
       ? `Camera opened at ${captureProfile(state.camera) || 'auto'}p (best resolution supported by this lens).`
-      : 'Camera ready. Use a tripod behind the bowler’s arm and keep the full pitch in frame.', 'success');
+      : `Camera ready${state.gimbalMode !== 'off' ? ` with ${STABILIZER_MODES[state.gimbalMode].label}` : ''}. Keep the full pitch in frame.`, 'success');
   } catch (error) {
     closeCamera(false);
     const messages = { NotAllowedError: 'Camera or microphone permission was denied. Allow both in your browser settings, then try again.',
@@ -616,10 +680,12 @@ async function openCamera(deviceId = '') {
 }
 function closeCamera(update = true) {
   if (state.live || state.starting) return;
-  if (state.stream) for (const track of state.stream.getTracks()) track.stop();
+  stabilizer.detach();
+  if (state.rawStream) for (const track of state.rawStream.getTracks()) track.stop();
+  if (state.stream && state.stream !== state.rawStream) for (const track of state.stream.getTracks()) track.stop();
   stopAudioMeter();
   if (!state.live && state.wake) { state.wake.release().catch(() => {}); state.wake = null; }
-  state.stream = null; state.camera = null; state.zoom = null; state.torchSupported = false; state.torchOn = false;
+  state.rawStream = null; state.stream = null; state.camera = null; state.zoom = null; state.torchSupported = false; state.torchOn = false;
   ui?.resetMonitor();
   $('cameraVideo').srcObject = null; $('cameraVideo').hidden = true; $('cameraPlaceholder').hidden = false; $('previewHidden').hidden = true;
   $('cameraSpec').textContent = `${state.captureResolution === 'auto' ? 'Auto' : state.captureResolution + 'p'} target · ${state.coolMode ? '24 fps (Cool)' : '30 fps'}`; health('video', 'Camera off');
@@ -663,7 +729,8 @@ async function zoom(value) {
   try {
     while (pendingZoom !== null && state.zoom && state.stream) {
       const next = pendingZoom; pendingZoom = null;
-      const track = state.stream.getVideoTracks()[0];
+      const track = rawVideoTrack();
+      if (!track) break;
       await track.applyConstraints({ advanced: [{ zoom: next }] });
       state.camera = track.getSettings(); displayZoom(state.camera.zoom ?? next);
       if (!captureReady(state.camera, state.captureResolution)) { if (state.live) abortStream('Camera resolution changed below the selected quality. Restart with a supported camera.'); throw new Error('Zoom changed capture resolution. Reopen the camera.'); }
@@ -688,7 +755,7 @@ $('micToggle').addEventListener('click', () => {
   syncAudioMeterState();
 });
 $('torchToggle')?.addEventListener('click', async () => {
-  const track = state.stream?.getVideoTracks?.()[0];
+  const track = rawVideoTrack();
   if (!track || !state.torchSupported) return;
   const next = !state.torchOn;
   try {
@@ -797,9 +864,10 @@ function runStreamHeartbeat() {
   if (Date.now() - state.lastServerMessage > timeoutMs) {
     return abortStream('Relay stopped responding. Check your network and start a new session.');
   }
-  if (state.stream?.getVideoTracks()[0]?.readyState !== 'live') {
+  if (rawVideoTrack()?.readyState !== 'live') {
     return abortStream('Camera capture stopped. Reopen the camera.');
   }
+  if (hidden && stabilizer.running) stabilizer.pumpFrame();
   ws.send(JSON.stringify({ type: 'ping', at: Date.now() }));
 }
 function cleanupStream() {
@@ -840,14 +908,14 @@ function createLiveRecorder(stream, bitrate, coolMode) {
 async function startStream() {
   if (state.starting || state.live || state.stopping || state.destinationBusy || state.youtubeBusy) return;
   // Refresh real track settings and adapt resolution if sensor reported a valid lower profile.
-  const liveTrack = state.stream?.getVideoTracks?.()[0];
+  const liveTrack = rawVideoTrack();
   if (liveTrack && liveTrack.readyState === 'live') {
     state.camera = liveTrack.getSettings();
     if (state.captureResolution !== 'auto' && !captureReady(state.camera, state.captureResolution)) {
       const actualProfile = captureProfile(state.camera);
       if (actualProfile) state.captureResolution = actualProfile;
     }
-  } else if (state.stream) {
+  } else if (state.stream || state.rawStream) {
     closeCamera(true);
   }
   // Auto-select a configured destination (preferring YouTube) if none is checked yet.
@@ -1080,6 +1148,92 @@ async function togglePiP() {
 }
 $('pipButton')?.addEventListener('click', togglePiP);
 $('openPipBtn')?.addEventListener('click', togglePiP);
+async function setGimbalMode(mode) {
+  if (state.live || state.starting || state.stopping || state.cameraBusy) return;
+  const next = normalizeStabilizerMode(mode);
+  if (next === 'pro') {
+    await requestMotionSensorPermission();
+  }
+  state.gimbalMode = next;
+  save('gimbalMode', next);
+  if ($('gimbalModeSelect')) $('gimbalModeSelect').value = next;
+  stabilizer.setMode(next);
+  if (state.rawStream) {
+    const targetFps = state.coolMode ? 24 : 30;
+    const activeStream = await stabilizer.attach(state.rawStream, { fps: targetFps });
+    state.stream = activeStream;
+    $('cameraVideo').srcObject = activeStream;
+    if (!state.previewOff) await $('cameraVideo').play().catch(() => {});
+    const track = rawVideoTrack();
+    if (track) {
+      state.camera = track.getSettings();
+      $('cameraSpec').textContent = `${state.camera.width} × ${state.camera.height} · ${Math.round(state.camera.frameRate || targetFps)} fps${state.coolMode ? ' · Cool' : ''}${next !== 'off' ? ' · Gimbal' : ''}`;
+      health('video', `${captureProfile(state.camera)}p camera ready${next !== 'off' ? ' · stabilized' : ''}`, 'good');
+    }
+  }
+  updateControls();
+  notice(`Gimbal stabilization: ${STABILIZER_MODES[next].label}.`, next === 'off' ? 'info' : 'success');
+}
+$('gimbalModeSelect')?.addEventListener('change', () => setGimbalMode($('gimbalModeSelect').value));
+$('gimbalButton')?.addEventListener('click', () => {
+  const order = ['off', 'smooth', 'pro'];
+  const next = order[(order.indexOf(state.gimbalMode) + 1) % order.length];
+  setGimbalMode(next);
+});
+async function setOrientationMode(mode) {
+  if (state.live || state.starting || state.stopping || state.cameraBusy) return;
+  const next = ['auto', 'landscape', 'portrait'].includes(mode) ? mode : 'auto';
+  state.orientationLock = next;
+  save('orientationLock', next);
+  if ($('orientationSelect')) $('orientationSelect').value = next;
+  await ui?.applyOrientationLock?.(next);
+  updateControls();
+  if (state.rawStream) {
+    const track = rawVideoTrack();
+    const s = track?.getSettings?.();
+    const isPortraitCam = s && Number(s.height) > Number(s.width);
+    if ((next === 'landscape' && isPortraitCam) || (next === 'portrait' && !isPortraitCam)) {
+      await openCamera(state.camera?.deviceId || '');
+    }
+  }
+  notice(
+    next === 'landscape' ? 'Landscape (16:9) orientation preferred. Tap Fullscreen to lock rotation on mobile browsers.'
+      : next === 'portrait' ? 'Portrait orientation preferred. Tap Fullscreen to lock rotation on mobile browsers.'
+        : 'Screen orientation set to Auto rotate.',
+    'info'
+  );
+}
+$('orientationSelect')?.addEventListener('change', () => setOrientationMode($('orientationSelect').value));
+$('orientationButton')?.addEventListener('click', () => {
+  setOrientationMode(state.orientationLock === 'landscape' ? 'auto' : 'landscape');
+});
+let orientationTimer = null;
+function handleDeviceOrientationChange() {
+  clearTimeout(orientationTimer);
+  ui?.frameMonitor?.();
+  orientationTimer = setTimeout(() => {
+    ui?.frameMonitor?.();
+    if (!state.rawStream) return;
+    const track = rawVideoTrack();
+    if (!track) return;
+    state.camera = track.getSettings();
+    if (state.live || state.starting || state.stopping || state.cameraBusy) {
+      updateControls();
+      return;
+    }
+    if (state.orientationLock === 'auto') {
+      const screenPortrait = matchMedia('(orientation: portrait)').matches;
+      const camPortrait = Number(state.camera?.height) > Number(state.camera?.width);
+      if (state.camera?.width && state.camera?.height && screenPortrait !== camPortrait) {
+        openCamera(state.camera?.deviceId || '');
+        return;
+      }
+    }
+    updateControls();
+  }, 240);
+}
+window.addEventListener('orientationchange', handleDeviceOrientationChange);
+screen.orientation?.addEventListener?.('change', handleDeviceOrientationChange);
 $('exitBattery').addEventListener('click', exitBattery);
 $('batteryScreen').addEventListener('click', e => { if (e.target.id === 'batteryScreen') exitBattery(); });
 $('batteryScreen').addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); $('exitBattery').focus(); } if (e.key === 'Escape') exitBattery(); });
@@ -1091,6 +1245,7 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => {
   feed.visibilityChanged();
   syncAudioMeterState();
+  if (stabilizer.running) stabilizer.scheduleNextFrame();
   if (document.visibilityState === 'visible') {
     if (state.live) {
       state.resumedAt = Date.now();

@@ -160,6 +160,10 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleFrame).observe($('viewfinder'));
   else window.addEventListener('resize', scheduleFrame);
+  const settleFrame = () => { scheduleFrame(); setTimeout(scheduleFrame, 180); };
+  window.addEventListener('orientationchange', settleFrame);
+  screen.orientation?.addEventListener?.('change', settleFrame);
+  window.visualViewport?.addEventListener?.('resize', scheduleFrame);
   frameMonitor();
   function tabs(root, attribute, changed) {
     const buttons = [...$(root).querySelectorAll('button')];
@@ -254,15 +258,71 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     $('fitButton').querySelector('small').textContent = fill ? 'Fill' : 'Fit'; $('fitButton').setAttribute('aria-pressed', String(fill)); $('fitButton').setAttribute('aria-label', 'Camera framing: ' + (fill ? 'Fill' : 'Fit'));
     notice(fill ? 'Fill crops the camera to the broadcast frame. Portrait capture may lose detail when enlarged. Use Fit to keep the full camera image.' : 'Fit keeps the full camera image in the broadcast frame.');
   });
-  async function fullscreen() {
-    try {
-      if (document.fullscreenElement) { await document.exitFullscreen(); return; }
-      if (document.documentElement.requestFullscreen) { await document.documentElement.requestFullscreen(); }
-      else document.body.classList.toggle('theater');
-    } catch { document.body.classList.toggle('theater'); }
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let immersiveFullscreen = false;
+  function syncFullscreenUi() {
+    const active = Boolean(fsElement()) || immersiveFullscreen;
+    document.body.classList.toggle('studio-fullscreen', active);
+    document.body.classList.toggle('theater', active);
+    if (!active) document.body.classList.remove('fs-controls-hidden');
+    for (const id of ['fullscreenTop', 'fullscreenBottom']) {
+      if ($(id)) {
+        $(id).setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+        $(id).setAttribute('aria-pressed', String(active));
+        $(id).classList.toggle('active', active);
+      }
+    }
+    if ($('fullscreenTop')) $('fullscreenTop').textContent = active ? 'Exit fullscreen' : 'Enter fullscreen';
+    settleFrame();
   }
-  $('fullscreenTop').addEventListener('click', () => { closeMenu(); fullscreen(); }); $('fullscreenBottom').addEventListener('click', fullscreen);
-  document.addEventListener('fullscreenchange', () => { for (const id of ['fullscreenTop', 'fullscreenBottom']) $(id).setAttribute('aria-label', document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen'); });
+  async function applyOrientationLock(mode) {
+    try {
+      if (!screen.orientation) return;
+      if (mode === 'landscape' && typeof screen.orientation.lock === 'function') await screen.orientation.lock('landscape');
+      else if (mode === 'portrait' && typeof screen.orientation.lock === 'function') await screen.orientation.lock('portrait');
+      else if (mode === 'auto' && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
+    } catch {}
+  }
+  async function exitFullscreenMode() {
+    immersiveFullscreen = false;
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch {}
+    syncFullscreenUi();
+  }
+  async function fullscreen() {
+    const active = Boolean(fsElement()) || immersiveFullscreen;
+    if (active) { await exitFullscreenMode(); return; }
+    immersiveFullscreen = true;
+    syncFullscreenUi();
+    try {
+      const root = document.documentElement;
+      if (root.requestFullscreen) {
+        await root.requestFullscreen({ navigationUI: 'hide' }).catch(() => root.requestFullscreen());
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      }
+    } catch {}
+    if (state.orientationLock && state.orientationLock !== 'auto') {
+      await applyOrientationLock(state.orientationLock);
+    }
+    syncFullscreenUi();
+  }
+  $('fullscreenTop').addEventListener('click', () => { closeMenu(); fullscreen(); });
+  $('fullscreenBottom').addEventListener('click', fullscreen);
+  $('backButton')?.addEventListener('click', () => { if (immersiveFullscreen || fsElement()) exitFullscreenMode(); });
+  $('viewfinder')?.addEventListener('click', e => {
+    if (!document.body.classList.contains('studio-fullscreen')) return;
+    if (e.target.closest('button, input, select, a, .zoom-tools, .monitor-source')) return;
+    document.body.classList.toggle('fs-controls-hidden');
+  });
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(ev, () => {
+      if (!fsElement()) immersiveFullscreen = false;
+      syncFullscreenUi();
+    });
+  }
   $('resolutionOptions').addEventListener('click', async e => {
     const b = e.target.closest('button[data-resolution]'); if (!b || b.disabled) return;
     state.captureResolution = b.dataset.resolution; updateControls();
@@ -496,7 +556,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   }
   function graphics(a, force = false) {
     if (!force && activeDrawer !== 'stats') return;
-    const rows = [['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'], ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'], ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'], ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'], ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'], ['On-air graphic', a?.current?.type || 'Live camera'], ['Cloud studio', state.session ? 'Connected' : 'Disconnected'], ['Viewer count', 'Check platform analytics']];
+    const rows = [['Capture', state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Camera off'], ['Camera frame rate', state.camera?.frameRate ? `${Math.round(state.camera.frameRate)} fps` : '—'], ['Gimbal stabilization', state.gimbalMode === 'pro' ? 'Pro EIS + Horizon Lock' : state.gimbalMode === 'smooth' ? 'Smooth EIS' : 'Off'], ['Orientation', state.orientationLock === 'landscape' ? 'Landscape locked' : state.orientationLock === 'portrait' ? 'Portrait locked' : 'Auto rotate'], ['Relay latency (RTT)', state.rttMs != null ? `${state.rttMs} ms` : '—'], ['Power profile', state.coolMode ? 'Cool Mode · 24 fps' : 'Standard · 30 fps'], ['Device battery', state.batteryLevel != null ? `${Math.round(state.batteryLevel * 100)}%${state.batteryCharging ? ' (charging)' : ''}` : '—'], ['On-air graphic', a?.current?.type || 'Live camera'], ['Cloud studio', state.session ? 'Connected' : 'Disconnected'], ['Viewer count', 'Check platform analytics']];
     const sig = rows.map(r => r[1]).join('|');
     if (!force && sig === lastStatsSig) return;
     lastStatsSig = sig;
@@ -553,11 +613,13 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   }
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || !$('drawer').hidden || $('studio').hidden) return;
+    if (e.key === 'Escape' && (immersiveFullscreen || fsElement())) { e.preventDefault(); exitFullscreenMode(); return; }
     if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName || '')) return;
     const k = e.key.toLowerCase();
     if (k === 'm' && !$('micToggle').disabled) { e.preventDefault(); $('micToggle').click(); }
     else if (k === 'g') { e.preventDefault(); panel('graphics'); }
+    else if (k === 'f') { e.preventDefault(); fullscreen(); }
     else if (k === 'b' && state.live && !$('dimScreen').disabled) { e.preventDefault(); $('dimScreen').click(); }
   });
-  return { panel, closeDrawer, update, score, graphics, graphic, resetMonitor };
+  return { panel, closeDrawer, update, score, graphics, graphic, resetMonitor, fullscreen, exitFullscreen: exitFullscreenMode, applyOrientationLock, frameMonitor: settleFrame };
 }
