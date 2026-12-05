@@ -1108,6 +1108,32 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines,body.thermal-co
   font-size:11px;font-weight:900;letter-spacing:.12em;color:var(--cb-gold);text-transform:uppercase
 }
 
+/* League Quick-Switcher Bar & Multi-Tab Page Visibility (Home / Matches / Broadcast Studio) */
+.design-v19 .cb-league-bar{margin-bottom:10px}
+.design-v19 .cb-see-all-btn{
+  background:none;border:0;padding:2px 4px;min-height:24px;
+  color:#7ccdff;font-size:11.5px;font-weight:800;cursor:pointer
+}
+.design-v19 .cb-see-all-btn:hover{color:#fff;text-decoration:underline}
+.design-v19 .cb-back-matches-bar{
+  padding:8px 12px;border-bottom:1px solid var(--border-subtle);background:rgba(10,132,255,.08)
+}
+.design-v19 .cb-back-matches-bar[hidden]{display:none}
+.design-v19 .cb-app[data-cb-page="home"] #cbLeagueFeedSection{display:none}
+.design-v19 .cb-app[data-cb-page="matches"] #cbCarouselSection,
+.design-v19 .cb-app[data-cb-page="matches"] #cbMatchCenter,
+.design-v19 .cb-app[data-cb-page="matches"] .cb-broadcast-deck,
+.design-v19 .cb-app[data-cb-page="matches"] #installAppHome{display:none}
+.design-v19 .cb-app[data-cb-page="match"] #cbLeagueBar,
+.design-v19 .cb-app[data-cb-page="match"] #cbCarouselSection,
+.design-v19 .cb-app[data-cb-page="match"] #cbLeagueFeedSection,
+.design-v19 .cb-app[data-cb-page="match"] .cb-broadcast-deck,
+.design-v19 .cb-app[data-cb-page="match"] #installAppHome{display:none}
+.design-v19 .cb-app[data-cb-page="studio"] #cbLeagueBar,
+.design-v19 .cb-app[data-cb-page="studio"] #cbCarouselSection,
+.design-v19 .cb-app[data-cb-page="studio"] #cbMatchCenter,
+.design-v19 .cb-app[data-cb-page="studio"] #cbLeagueFeedSection{display:none}
+
 /* League Quick-Switcher Pills (FWCWL, TPL, TCL) */
 .design-v19 .cb-league-pills{display:flex;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:none;max-width:100%}
 .design-v19 .cb-league-pills::-webkit-scrollbar,.design-v19 .cb-carousel-track::-webkit-scrollbar,.design-v19 .cb-status-pills::-webkit-scrollbar{display:none}
@@ -1122,12 +1148,12 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines,body.thermal-co
 }
 .design-v19 .cb-league-pills button:hover:not(.active){border-color:var(--cb-accent-bright);color:#fff}
 
-/* Status Filter Chips (All, Live, Scheduled, Completed) */
-.design-v19 .cb-status-pills{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 8px}
+/* Status Filter Chips (All, Live, Scheduled, Completed — wraps cleanly on narrow mobile) */
+.design-v19 .cb-status-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 9px}
 .design-v19 .cb-status-pills button{
-  flex:0 0 auto;min-height:28px;padding:3px 10px;border-radius:8px;
+  flex:1 1 auto;min-height:29px;padding:3px 8px;border-radius:8px;
   border:1px solid rgba(164,206,238,.16);background:rgba(8,20,36,.85);color:#9cb8cf;
-  font-size:11px;font-weight:750;white-space:nowrap
+  font-size:10.5px;font-weight:750;white-space:nowrap;text-align:center
 }
 .design-v19 .cb-status-pills button.active{
   background:rgba(10,132,255,.22);border-color:rgba(66,197,255,.68);color:#fff
@@ -1379,8 +1405,8 @@ body.eco-streaming .stadium-edge,body.eco-streaming .field-lines,body.thermal-co
 }
 body.at-home .cb-bottom-nav{display:grid}
 .design-v19 .cb-bottom-nav button{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  min-height:48px;padding:4px 2px;background:none;border:0;border-radius:10px;color:#8ba9c2;font-size:10px;font-weight:750
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:48px;padding:4px 2px;background:none;border:0;border-radius:10px;color:#8ba9c2;font-size:9.5px;font-weight:750;line-height:1.1;text-align:center
 }
 .design-v19 .cb-bottom-nav button svg{width:21px;height:21px;stroke-width:1.9}
 .design-v19 .cb-bottom-nav button.active{color:var(--cb-accent-bright)}

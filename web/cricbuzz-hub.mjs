@@ -144,12 +144,42 @@ export function installCricbuzzHub({
   notice
 }) {
   let activeTab = 'live';
+  let activePage = 'home';
   let statusFilter = 'all';
   let lastClubRendered = '';
   let lastLoadedKey = '';
   let lastCarouselSig = '';
   let lastFeedSig = '';
   let lastCenterSig = '';
+
+  function setPage(nextPage, { scrollTop = true } = {}) {
+    if (!['home', 'matches', 'studio', 'match'].includes(nextPage)) return;
+    activePage = nextPage;
+    const homeEl = $('home');
+    if (homeEl) homeEl.dataset.cbPage = activePage;
+    const navKey = activePage === 'match' ? 'matches' : activePage;
+    const nav = $('cbBottomNav');
+    if (nav) {
+      for (const b of nav.querySelectorAll('button[data-cb-nav]')) {
+        const isCurrent = b.dataset.cbNav === navKey;
+        b.classList.toggle('active', isCurrent);
+        b.setAttribute('aria-current', isCurrent ? 'page' : 'false');
+      }
+    }
+    if ($('cbSectionKicker')) {
+      $('cbSectionKicker').textContent = activePage === 'matches' ? 'ALL MATCHES' : 'FEATURED MATCHES';
+    }
+    if ($('cbSeeAllMatches')) {
+      $('cbSeeAllMatches').hidden = activePage !== 'home';
+    }
+    if ($('cbBackToMatchesBar')) {
+      $('cbBackToMatchesBar').hidden = activePage !== 'match';
+    }
+    if (scrollTop) {
+      homeEl?.scrollTo?.({ top: 0, behavior: 'auto' });
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+    }
+  }
 
   function setTab(nextTab) {
     if (!['live', 'scorecard', 'commentary', 'info'].includes(nextTab)) return;
@@ -190,6 +220,14 @@ export function installCricbuzzHub({
     openPasteSchedule?.();
   });
 
+  $('cbSeeAllMatches')?.addEventListener('click', () => {
+    setPage('matches');
+  });
+
+  $('cbBackToMatches')?.addEventListener('click', () => {
+    setPage('matches');
+  });
+
   $('cbLeaguePills')?.addEventListener('click', e => {
     const btn = e.target.closest('button[data-cb-club]');
     if (!btn) return;
@@ -219,30 +257,21 @@ export function installCricbuzzHub({
     const btn = e.target.closest('button[data-cb-nav]');
     if (!btn) return;
     const target = btn.dataset.cbNav;
-    for (const b of $('cbBottomNav').querySelectorAll('button[data-cb-nav]')) {
-      b.classList.toggle('active', b === btn);
-      b.setAttribute('aria-current', b === btn ? 'page' : 'false');
-    }
     if (target === 'home') {
-      $('home')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      setPage('home');
       setTab(state.score?.status === 'complete' ? 'scorecard' : 'live');
     } else if (target === 'matches') {
-      $('cbLeagueFeedSection')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      setPage('matches');
     } else if (target === 'golive') {
       openStudio?.();
-    } else if (target === 'scorecard') {
-      if (state.score) {
-        setTab('scorecard');
-        $('cbMatchCenter')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-      } else {
-        ui?.panel('score');
-      }
+    } else if (target === 'studio') {
+      setPage('studio');
     } else if (target === 'more') {
       ui?.panel('streamSettings');
     }
   });
 
-  async function openCardMatch(card, preferredTab = '') {
+  async function openCardMatch(card, preferredTab = '', { fromMatches = false } = {}) {
     if (state.live || state.starting || state.stopping) {
       notice('Stop the active stream before switching matches.', 'error');
       return false;
@@ -257,7 +286,11 @@ export function installCricbuzzHub({
     }
     const targetTab = preferredTab || (card.status === 'complete' ? 'scorecard' : 'live');
     setTab(targetTab);
-    $('cbMatchCenter')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (fromMatches || activePage === 'matches') {
+      setPage('match');
+    } else {
+      $('cbMatchCenter')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
     return true;
   }
 
@@ -376,12 +409,11 @@ export function installCricbuzzHub({
     const cards = buildCarouselCards({
       score: state.score,
       scheduleMatches: state.scheduleMatches,
-      filter: statusFilter,
+      filter: 'all',
       clubId: activeClub
-    });
+    }).slice(0, 8);
     const sig = JSON.stringify([
       activeClub,
-      statusFilter,
       state.scheduleLoading,
       state.scoreLoading,
       cards.map(c => `${c.clubId}:${c.matchId}:${c.status}:${c.t1Score}:${c.t2Score}:${c.summary}:${c.active}:${c.streamAllowed}`)
@@ -400,39 +432,17 @@ export function installCricbuzzHub({
           el('strong', `Loading ${clubLabel} matches…`),
           el('p', 'Scanning CricClubs for live, scheduled, and completed matches.')
         );
-      } else if (statusFilter === 'scheduled') {
-        empty.append(
-          el('strong', `No upcoming scheduled matches in ${clubLabel} feed`),
-          el('p', 'CricClubs activates overlay IDs near match start. Paste your upcoming league fixtures below to display all scheduled matches here (streams unlock on match day).')
-        );
-        const row = el('div', null, 'cb-empty-actions');
-        const pasteBtn = el('button', '+ Paste Upcoming Schedule', 'primary cb-mini-btn'); pasteBtn.type = 'button';
-        pasteBtn.addEventListener('click', () => openPasteSchedule?.());
-        const showAll = el('button', 'Show All Matches', 'secondary cb-mini-btn'); showAll.type = 'button';
-        showAll.addEventListener('click', () => setStatusFilter('all'));
-        row.append(pasteBtn, showAll);
-        empty.append(row);
-      } else if (statusFilter !== 'all') {
-        empty.append(
-          el('strong', `No ${statusFilter === 'live' ? 'live' : 'completed'} matches in ${clubLabel}`),
-          el('p', 'Switch back to All to view every match for this league.')
-        );
-        const row = el('div', null, 'cb-empty-actions');
-        const showAll = el('button', 'Show All Matches', 'primary cb-mini-btn'); showAll.type = 'button';
-        showAll.addEventListener('click', () => setStatusFilter('all'));
-        row.append(showAll);
-        empty.append(row);
       } else {
         empty.append(
-          el('strong', `${clubLabel} Matches`),
-          el('p', 'Tap refresh, paste league schedule text, or enter a Match ID.')
+          el('strong', `${clubLabel} Featured Matches`),
+          el('p', 'Tap refresh, open All Matches, or enter a Match ID.')
         );
         const row = el('div', null, 'cb-empty-actions');
         const refBtn = el('button', 'Refresh League ↻', 'primary cb-mini-btn'); refBtn.type = 'button';
         refBtn.addEventListener('click', () => refreshSchedule?.({ force: true }));
-        const enter = el('button', '+ Enter Match ID', 'secondary cb-mini-btn'); enter.type = 'button';
-        enter.addEventListener('click', () => ui?.panel('match'));
-        row.append(refBtn, enter);
+        const allBtn = el('button', 'Open All Matches', 'secondary cb-mini-btn'); allBtn.type = 'button';
+        allBtn.addEventListener('click', () => setPage('matches'));
+        row.append(refBtn, allBtn);
         empty.append(row);
       }
       track.replaceChildren(empty);
@@ -536,11 +546,11 @@ export function installCricbuzzHub({
         line2.append(el('span', card.team2), el('strong', card.t2Score || (card.status === 'scheduled' ? '—' : '')));
         const sub = el('p', card.summary, 'cb-feed-summary');
         main.append(top, line1, line2, sub);
-        main.addEventListener('click', () => openCardMatch(card));
+        main.addEventListener('click', () => openCardMatch(card, '', { fromMatches: true }));
 
         const actions = el('div', null, 'cb-feed-actions');
         const scBtn = el('button', 'Scorecard', 'cb-link-btn'); scBtn.type = 'button';
-        scBtn.addEventListener('click', () => openCardMatch(card, 'scorecard'));
+        scBtn.addEventListener('click', () => openCardMatch(card, 'scorecard', { fromMatches: true }));
         actions.append(scBtn);
         if (card.status === 'complete') {
           actions.append(el('span', 'Scorecard only', 'cb-lock-pill'));
@@ -877,6 +887,7 @@ export function installCricbuzzHub({
     }
   }
 
+  setPage('home', { scrollTop: false });
   update();
-  return { update, setTab, setStatusFilter };
+  return { update, setTab, setPage, setStatusFilter };
 }
