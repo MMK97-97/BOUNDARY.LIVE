@@ -16,7 +16,10 @@ export class ScoreService {
     if (scorecardClubId && scorecardLeague) this.leagues.set(validateIds(scorecardClubId, '1').clubId, validateLeague(scorecardLeague));
     this.league = null;
     this.scorecardDocument = null; this.scorecardTask = null;
-    this.revision = 0; this.listeners = new Set(); this.retryAt = 0;
+    this.revision = 0; this.listeners = new Set(); this.retryAt = 0; this.liveMode = false;
+  }
+  setLiveMode(enabled) {
+    this.liveMode = Boolean(enabled);
   }
   select(clubId, matchId, league, options = {}) {
     const ids = validateIds(clubId, matchId);
@@ -97,7 +100,9 @@ export class ScoreService {
     try { return await operation; } finally { if (this.inflight === operation) this.inflight = null; }
   }
   get nextAttemptAt() {
-    const effectivePollMs = this.score?.status === 'scheduled' ? Math.min(this.pollMs, 3000) : this.pollMs;
+    const effectivePollMs = this.liveMode && this.score?.status === 'live'
+      ? Math.min(this.pollMs, 2000)
+      : this.score?.status === 'scheduled' ? Math.min(this.pollMs, 3000) : this.pollMs;
     return Math.max(this.lastAttempt + effectivePollMs, this.retryAt);
   }
   subscribe(listener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -168,7 +173,9 @@ export class ScoreService {
     task.finally(() => { if (this.scorecardTask === task) this.scorecardTask = null; });
   }
   snapshot() {
-    const effectivePollMs = this.score?.status === 'scheduled' ? Math.min(this.pollMs, 3000) : this.pollMs;
+    const effectivePollMs = this.liveMode && this.score?.status === 'live'
+      ? Math.min(this.pollMs, 2000)
+      : this.score?.status === 'scheduled' ? Math.min(this.pollMs, 3000) : this.pollMs;
     return {
       score: this.score ? { ...this.score, stale: this.score.stale || Date.now() - this.score.fetchedAt > 30000 } : null,
       error: this.error, ids: this.ids, league: this.league, pollSeconds: effectivePollMs / 1000, revision: this.revision

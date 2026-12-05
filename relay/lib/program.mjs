@@ -1,8 +1,34 @@
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { CricketEvents, FPS } from './events.mjs';
+import { CricketEvents, FPS, bowlerIdentity, legalBalls } from './events.mjs';
 import { GraphicRenderer } from './graphics.mjs';
+
+// Determines whether an active over-end batting/bowling scorecard break should close immediately.
+export function shouldCloseOverBreak(overBreak, score) {
+  if (!overBreak) return { close: false, clearBowlerSeen: false };
+  if (!score) return { close: true, reason: 'no_score', clearBowlerSeen: false };
+  if (score.stale) return { close: false, clearBowlerSeen: false };
+  if (score.status === 'complete' || score.status === 'scheduled') return { close: true, reason: 'status', clearBowlerSeen: false };
+  const curBowler = bowlerIdentity(score);
+  if (curBowler) {
+    if (overBreak.waitingForNonEmptyBowler || (overBreak.bowlerId && curBowler !== overBreak.bowlerId)) {
+      return { close: true, reason: 'next_bowler', clearBowlerSeen: false };
+    }
+  }
+  const curBalls = legalBalls(score.overs);
+  if (curBalls !== null && overBreak.overBalls != null && curBalls > overBreak.overBalls) {
+    return { close: true, reason: 'next_ball', clearBowlerSeen: false };
+  }
+  if (String(score.runs ?? '') !== overBreak.runs || String(score.wickets ?? '') !== overBreak.wickets) {
+    return { close: true, reason: 'score_changed', clearBowlerSeen: false };
+  }
+  const curBallsSig = Array.isArray(score.balls) ? score.balls.join(',') : '';
+  if (curBallsSig && curBallsSig !== overBreak.ballsSig) {
+    return { close: true, reason: 'ball_recorded', clearBowlerSeen: false };
+  }
+  return { close: false, clearBowlerSeen: curBowler === '' };
+}
 
 // A single encoder reads the original camera/audio plus transparent graphics.
 // No camera frames, PCM history, highlights or exports are retained.
@@ -33,9 +59,11 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
 export class LiveProgram extends EventEmitter {
   constructor({ binary, font, dir, mimeType, options, bitrateKbps, score, overlay = true, overlayStyle = 'gold', ticker = '', stingers = true, width = 1920, height = 1080, realtime = true, preset, framing, fps = 30, graphicFps = 30, threads = 2, filterThreads = 1, audioBitrateKbps = 128 }) {
     super(); this.options = options; this.stingers = stingers !== false; this.renderer = new GraphicRenderer(font, { width, height }, overlayStyle, ticker); this.detector = new CricketEvents();
-    this.score = score; this.showOverlay = overlay; this.queue = []; this.current = null; this.outputFrames = 0;
+    this.score = score; this.showOverlay = overlay; this.queue = []; this.current = null; this.overBreak = null; this.outputFrames = 0;
     this.graphicFps = Math.max(1, Math.min(30, Math.round(Number(graphicFps) || FPS)));
     this.eventFrames = Math.max(1, Math.round(2 * this.graphicFps));
+    this.stingerFrames = Math.max(this.eventFrames, Math.round(3 * this.graphicFps));
+    this.overCardFrames = Math.max(this.eventFrames, Math.round(5 * this.graphicFps));
     this.startedAt = null; this.realtime = realtime; this.blocked = false; this.closing = false; this.dead = false;
     if (score) this.detector.update(score);
     this.encoder = spawn(binary, liveProgramArgs({ mimeType, bitrateKbps, width, height, preset, framing, fps, graphicFps: this.graphicFps, threads, filterThreads, audioBitrateKbps }), { cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
@@ -46,22 +74,76 @@ export class LiveProgram extends EventEmitter {
   }
   startFrames() { if (this.startedAt === null) this.startedAt = Date.now(); }
   fail(message) { if (this.dead) return; this.emit('failure', message); this.stop(false); }
+  dismissOverBreak() {
+    this.overBreak = null;
+    this.queue = this.queue.filter(job => !job.overBreak);
+    if (this.current?.overBreak) {
+      this.current = null;
+      this.emit('graphic', null);
+    }
+  }
+  dismissGraphic() {
+    this.overBreak = null;
+    this.queue = this.queue.filter(job => !job.overBreak);
+    if (this.current) {
+      this.current = null;
+      this.emit('graphic', null);
+    }
+  }
   setScore(score) {
     if (score && this.score && (score.clubId !== this.score.clubId || score.matchId !== this.score.matchId || score.innings !== this.score.innings || score.batting !== this.score.batting)) {
-      this.queue = []; this.current = null; this.emit('graphic', null);
+      this.queue = []; this.current = null; this.overBreak = null; this.emit('graphic', null);
+    }
+    if (this.overBreak && score && !score.stale) {
+      const decision = shouldCloseOverBreak(this.overBreak, score);
+      if (decision.close) this.dismissOverBreak();
+      else if (decision.clearBowlerSeen) this.overBreak.waitingForNonEmptyBowler = true;
     }
     const events = this.detector.update(score); this.score = score;
-    for (const event of events) {
-      if (['team', 'player'].includes(event.type) && this.options.milestones) this.enqueue({ ...event, frames: this.eventFrames });
-      if (event.type === 'over' && this.options.cards) { this.enqueue({ ...event, type: 'batting', frames: this.eventFrames }); this.enqueue({ ...event, type: 'bowling', frames: this.eventFrames }); }
+    if (this.current?.overBreak && this.score) {
+      this.current = { ...this.current, cards: this.detector.cards(this.score) };
     }
-    if (this.stingers && Array.isArray(this.detector.lastMoments)) {
-      for (const moment of this.detector.lastMoments) this.enqueue({ ...moment, frames: this.eventFrames });
+    // Priority 1: Real-time 4, 6, W stingers fire immediately ahead of over-break cards and milestones
+    if (this.stingers && Array.isArray(this.detector.lastMoments) && this.detector.lastMoments.length) {
+      if (this.overBreak) this.dismissOverBreak();
+      for (const moment of this.detector.lastMoments) {
+        this.enqueue({ ...moment, frames: this.stingerFrames });
+      }
+    }
+    // Priority 2: Team & Player milestones
+    for (const event of events) {
+      if (['team', 'player'].includes(event.type) && this.options.milestones) {
+        this.enqueue({ ...event, frames: this.eventFrames });
+      }
+    }
+    // Priority 3: End-of-over Batting & Bowling scorecards (hold until next bowler is selected)
+    for (const event of events) {
+      if (event.type === 'over' && this.options.cards) {
+        const nextBowlerAlreadyPicked = Boolean(event.completedBowlerId && event.currentBowlerId && event.completedBowlerId !== event.currentBowlerId);
+        if (event.exactEnd && !nextBowlerAlreadyPicked) {
+          this.overBreak = {
+            over: event.over,
+            overBalls: event.overBalls,
+            bowlerId: event.completedBowlerId || '',
+            waitingForNonEmptyBowler: !event.currentBowlerId,
+            runs: String(score?.runs ?? ''),
+            wickets: String(score?.wickets ?? ''),
+            ballsSig: Array.isArray(score?.balls) ? score.balls.join(',') : '',
+            nextKind: 'batting',
+            expiresAt: Date.now() + 90_000
+          };
+          this.enqueue({ ...event, type: 'batting', overBreak: true, frames: this.overCardFrames });
+          this.enqueue({ ...event, type: 'bowling', overBreak: true, frames: this.overCardFrames });
+        } else {
+          this.enqueue({ ...event, type: 'batting', frames: this.eventFrames });
+          this.enqueue({ ...event, type: 'bowling', frames: this.eventFrames });
+        }
+      }
     }
   }
   enqueue(event) {
     if (!['team', 'player', 'batting', 'bowling', 'summary', 'four', 'six', 'wicket', 'banner'].includes(event.type) || this.queue.length >= 12 || this.closing) return false;
-    const frames = Math.max(this.eventFrames, Math.min(this.graphicFps * 6, Math.round(Number(event.frames) || this.eventFrames)));
+    const frames = Math.max(this.eventFrames, Math.min(this.graphicFps * 8, Math.round(Number(event.frames) || this.eventFrames)));
     this.queue.push({ ...event, frames, queuedAt: Date.now() }); return true;
   }
   banner(title, subtitle = '') {
@@ -87,17 +169,34 @@ export class LiveProgram extends EventEmitter {
     }
     return this.enqueue({ type: kind, id: `manual:${randomBytes(6).toString('hex')}`, over: Math.floor(Number(this.score.overs)), cards });
   }
-  snapshot() { return { cards: this.score ? this.detector.cards(this.score) : null, current: this.current ? { type: this.current.type, remaining: Math.max(0, ((this.current.frames || this.eventFrames) - this.current.position) / this.graphicFps) } : null }; }
+  snapshot() { return { cards: this.score ? this.detector.cards(this.score) : null, overBreak: Boolean(this.overBreak), current: this.current ? { type: this.current.type, overBreak: Boolean(this.current.overBreak), remaining: Math.max(0, ((this.current.frames || this.eventFrames) - this.current.position) / this.graphicFps) } : null }; }
   pump() {
     if (this.dead || this.startedAt === null || this.blocked || this.encoder.stdio[3].destroyed) return;
     const target = this.realtime ? Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000) : this.outputFrames + 3;
     for (let i = 0; i < 4 && this.outputFrames <= target && !this.blocked; i++) {
+      if (this.overBreak && Date.now() >= this.overBreak.expiresAt) {
+        this.dismissOverBreak();
+      }
       if (!this.current && !this.closing) {
         while (this.queue.length) { const job = this.queue.shift(); if (Date.now() - job.queuedAt > 30000) continue; this.current = { ...job, position: 0 }; break; }
+        if (!this.current && this.overBreak && this.score) {
+          const kind = this.overBreak.nextKind === 'bowling' ? 'bowling' : 'batting';
+          this.overBreak.nextKind = kind === 'batting' ? 'bowling' : 'batting';
+          this.current = {
+            type: kind,
+            id: `overbreak:${this.overBreak.over}:${kind}:${Date.now()}`,
+            over: this.overBreak.over,
+            overBreak: true,
+            cards: this.detector.cards(this.score),
+            frames: this.overCardFrames,
+            position: 0,
+            queuedAt: Date.now()
+          };
+        }
       }
       const png = this.renderer.frame(this.score, this.current, this.showOverlay);
       const limit = this.current ? (this.current.frames || this.eventFrames) : this.eventFrames;
-      if (this.current?.position === 0) this.emit('graphic', { type: this.current.type, duration: Math.max(1, Math.round(limit / this.graphicFps)), png: png.toString('base64') });
+      if (this.current?.position === 0) this.emit('graphic', { type: this.current.type, overBreak: Boolean(this.current.overBreak), duration: Math.max(1, Math.round(limit / this.graphicFps)), png: png.toString('base64') });
       if (!this.encoder.stdio[3].write(png)) { this.blocked = true; this.encoder.stdio[3].once('drain', () => { this.blocked = false; }); }
       this.outputFrames++;
       if (this.current && ++this.current.position >= limit) { this.current = null; this.emit('graphic', null); }
@@ -113,5 +212,5 @@ export class LiveProgram extends EventEmitter {
       this.encoder.kill(); const timer = setTimeout(() => { if (this.encoder.exitCode === null) this.encoder.kill('SIGKILL'); }, 500); timer.unref();
     }
   }
-  dispose() { this.dead = true; clearInterval(this.timer); this.queue = []; this.current = null; this.renderer.cache.clear(); }
+  dispose() { this.dead = true; clearInterval(this.timer); this.queue = []; this.current = null; this.overBreak = null; this.renderer.cache.clear(); }
 }

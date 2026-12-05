@@ -723,7 +723,7 @@ export function graphicSvg(score, event = null, showScore = true, brandLogo = ''
     const batting = event.type === 'batting', rows = event.cards?.[batting ? 'batting' : 'bowling'] || [];
     g += '<rect x="270" y="125" width="1380" height="680" rx="24" fill="#07192e" stroke="#246fe1" stroke-width="3"/><path d="M270 149 Q270 125 294 125 H1626 Q1650 125 1650 149 V235 H270 Z" fill="#085cc2"/>';
     g += text(`${batting ? 'BATTING' : 'BOWLING'} SCORECARD`, 320, 187, 40, '#fff', 'font-weight="700"');
-    g += text(`OVER ${event.over ?? '—'}`, 1585, 185, 29, '#bedaff', 'text-anchor="end"');
+    g += text(event.overBreak ? `END OF OVER ${event.over ?? '—'} · NEXT BOWLER PENDING` : `OVER ${event.over ?? '—'}`, 1585, 185, event.overBreak ? 24 : 29, event.overBreak ? '#f5cb39' : '#bedaff', 'text-anchor="end" font-weight="700"');
     g += text(event.cards?.[batting ? 'battingTeam' : 'bowlingTeam'] || '', 320, 275, 28, '#b4d8fc');
     const cols = batting ? [['R', 1160], ['B', 1270], ['4s', 1380], ['6s', 1490]] : [['O', 1160], ['M', 1270], ['R', 1380], ['W', 1490]];
     for (const [label, x] of cols) g += text(label, x, 275, 27, '#b4d8fc', 'text-anchor="middle"');

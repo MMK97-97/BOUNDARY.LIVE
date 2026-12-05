@@ -15,7 +15,7 @@ export class GraphicRenderer {
       return this._last.png;
     }
     const compact = score ? (({ fetchedAt, error, commentary, ...rest }) => rest)(score) : null;
-    const drawing = event ? { type: event.type, title: event.title, subtitle: event.subtitle, milestone: event.milestone, over: event.over, cards: event.cards } : null;
+    const drawing = event ? { type: event.type, title: event.title, subtitle: event.subtitle, milestone: event.milestone, over: event.over, overBreak: Boolean(event.overBreak), cards: event.cards } : null;
     const key = JSON.stringify([compact, drawing, showScore, style, ticker]);
     let png = this.cache.get(key);
     if (!png) {

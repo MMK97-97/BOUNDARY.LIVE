@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v44', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v44' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v45', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v45' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -597,6 +597,7 @@ function run(ws, message, identity) {
     send(ws, { type: 'stats', bytes: session.bytes, frames: session.frames, elapsed: Math.floor((Date.now() - session.started) / 1000), graphics: session.program?.snapshot() });
   }, 2000);
   session.ready = true;
+  scores.setLiveMode(true);
   send(ws, { type: 'ready', bitrateKbps: targetBitrate, program: Boolean(session.program), autoEndSupported: true, autoEndDelaySeconds: Math.round(AUTO_END_DELAY_MS / 1000), message: 'Relay is ready for camera data.' });
   return session;
 }
@@ -612,7 +613,7 @@ function finish(session, graceful) {
     if (done) return; done = true;
     if (session.program) session.program.stop(false); else session.main?.kill();
     for (const out of session.outputs.values()) out.process.kill();
-    if (active === session) active = null;
+    if (active === session) { active = null; scores.setLiveMode(false); }
     fs.rm(session.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
     send(session.ws, { type: 'stopped', ...(session.stopReason ? { reason: session.stopReason, result: session.stopResult } : {}) });
     if (session.ws.readyState === WebSocket.OPEN) session.ws.close(1000, 'Session stopped');
@@ -681,6 +682,7 @@ wss.on('connection', (ws, req) => {
             else if (message.type === 'overlayStyle' && ['gold', 'shield', 'dual', 'cyan', 'classic'].includes(message.style)) session.program.renderer.style = message.style;
             else if (message.type === 'ticker' && typeof message.text === 'string') session.program.renderer.ticker = message.text.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 72);
             else if (message.type === 'stingers' && typeof message.enabled === 'boolean') session.program.stingers = message.enabled;
+            else if (message.type === 'dismissGraphic') session.program.dismissGraphic();
             else throw new Error('Unknown broadcast control.');
           } catch (e) { send(ws, { type: 'warning', message: e.message.slice(0, 180) }); }
         }

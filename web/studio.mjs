@@ -643,7 +643,10 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     $('programGraphic').hidden = !g; $('studio').classList.toggle('graphic-active', Boolean(g));
     if (g?.png && /^[A-Za-z0-9+/=]+$/.test(g.png) && g.png.length < 2_000_000) $('programGraphic').src = 'data:image/png;base64,' + g.png;
     else if (!g) $('programGraphic').removeAttribute('src');
-    $('onAirAction').textContent = g ? `${g.type.toUpperCase()} ON AIR · ${g.duration}s` : 'Local camera monitor';
+    $('onAirAction').textContent = g
+      ? (g.overBreak ? `${g.type.toUpperCase()} CARD · CLOSES ON NEXT BOWLER` : `${g.type.toUpperCase()} ON AIR · ${g.duration}s`)
+      : 'Local camera monitor';
+    if ($('dismissGraphicBtn')) $('dismissGraphicBtn').hidden = !g;
   }
   function update() {
     const locked = state.live || state.starting || state.stopping;

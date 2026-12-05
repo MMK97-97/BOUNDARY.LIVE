@@ -1562,6 +1562,11 @@ $('markMomentBtn')?.addEventListener('click', () => {
   renderMoments();
   if (entry) notice(`Highlight bookmarked at ${Math.floor(entry.offsetSeconds / 60)}:${String(entry.offsetSeconds % 60).padStart(2, '0')}. Copy chapters from Share.`, 'success');
 });
+$('dismissGraphicBtn')?.addEventListener('click', () => {
+  if (!state.live) return;
+  tapHaptic(14);
+  sendControl({ type: 'dismissGraphic' });
+});
 async function flipCameraLens() {
   if (state.live || state.starting || state.stopping || state.cameraBusy) return;
   tapHaptic(16);

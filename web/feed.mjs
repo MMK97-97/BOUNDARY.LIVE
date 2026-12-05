@@ -36,7 +36,7 @@ export function createFeed({ onUpdate, getRelay = () => null, visible = () => tr
   let stream = null, streamReady = false, streamRetryAt = 0;
   function schedule() {
     clearTimeout(timer);
-    const delay = last?.score?.status === 'scheduled' ? 3000 : 5000;
+    const delay = last?.score?.status === 'live' ? 2500 : last?.score?.status === 'scheduled' ? 3000 : 5000;
     if (auto && ids && visible() && !streamReady) timer = setTimeout(() => { poll().catch(() => {}); }, delay);
   }
   function closeStream() { const old = stream; stream = null; streamReady = false; old?.close(); }
