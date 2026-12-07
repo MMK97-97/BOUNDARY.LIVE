@@ -8,9 +8,9 @@ export function leagueFixturesUrl(clubId, league = '') {
 }
 
 export const KNOWN_FRONTIERS = Object.freeze({
-  '300': 1006,
-  '1507': 3941,
-  '157': 6231
+  '300': 1008,
+  '1507': 3956,
+  '157': 6240
 });
 
 const STATUS_RANK = Object.freeze({ live: 0, scheduled: 1, complete: 2 });
