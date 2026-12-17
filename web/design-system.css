@@ -2291,3 +2291,151 @@ body.design-v19{
   .design-v19 .cb-flag.cb-flag-lg{width:42px;height:42px;border-radius:12px;font-size:12px}
   .design-v19 .cb-hero-score-main{font-size:22px}
 }
+
+/* ==========================================================================
+   v56: MK97 5.0 Cinema Broadcast Edition — Concentric Stadium Pitch Arcs,
+   Hero Winner Badges & Frosted Pill Footers, League Pulse Telemetry Strip,
+   Match Center Arena Header & Milestone Pills, Cinema Viewfinder Reticles
+   & Executive Auth Entry (Strict Obsidian Deep-Blue & Champagne-Gold)
+   ========================================================================== */
+
+/* Concentric Stadium Pitch-Arc Backdrop, Winner Tag & Frosted Hero Footer Pills */
+.design-v19 .cb-hero-body{position:relative;isolation:isolate;overflow:hidden}
+.design-v19 .cb-hero-body::before{
+  content:'';position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);
+  width:210px;height:210px;border-radius:50%;pointer-events:none;z-index:-1;
+  border:1px solid rgba(242,201,93,.10);
+  box-shadow:0 0 0 38px rgba(66,197,255,.022),0 0 0 39px rgba(148,206,248,.055),0 0 0 82px rgba(242,201,93,.015),0 0 0 83px rgba(148,206,248,.035)
+}
+.design-v19 .cb-hero-card.status-live .cb-hero-vs{
+  color:#ffe3e9;
+  background:linear-gradient(160deg,rgba(234,31,72,.34),rgba(18,16,36,.95));
+  border-color:rgba(255,102,134,.72);
+  box-shadow:0 0 22px rgba(234,31,72,.38),inset 0 1px 0 rgba(255,220,228,.30)
+}
+.design-v19 .cb-hero-winner-tag{
+  display:inline-flex;align-items:center;margin-top:4px;padding:2px 8px;border-radius:999px;
+  font-size:8.5px;font-weight:900;letter-spacing:.12em;
+  background:linear-gradient(135deg,rgba(248,218,124,.22),rgba(196,141,30,.14));
+  border:1px solid rgba(242,201,93,.52);color:#ffea9e;
+  box-shadow:0 2px 10px rgba(242,201,93,.14)
+}
+.design-v19 .cb-hero-card .cb-card-foot{
+  padding:9px 14px;gap:8px;
+  background:rgba(3,9,18,.72)
+}
+.design-v19 .cb-hero-card .cb-card-foot .cb-link-btn{
+  background:rgba(255,255,255,.055);
+  border:1px solid rgba(180,214,244,.16);
+  border-radius:999px;padding:4px 12px;color:#d8eeff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08)
+}
+.design-v19 .cb-hero-card .cb-card-foot .cb-link-btn:hover{
+  background:rgba(66,197,255,.16);border-color:rgba(110,206,255,.46);color:#fff
+}
+.design-v19 .cb-hero-card .cb-card-foot .cb-link-btn.cb-link-primary{
+  background:rgba(10,132,255,.18);border-color:rgba(88,194,255,.42);color:#e6f6ff
+}
+
+/* Broadcast League Pulse Telemetry Strip */
+.design-v19 .cb-live-quiet-banner{
+  padding:12px 14px;border-radius:16px;
+  background:linear-gradient(135deg,rgba(15,31,55,.88),rgba(6,14,27,.95));
+  border:1px solid rgba(180,214,244,.15);
+  box-shadow:0 8px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.08)
+}
+.design-v19 .cb-quiet-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.design-v19 .cb-quiet-text strong{font-size:12.5px;font-weight:750;color:#eef6fd;line-height:1.25}
+.design-v19 .cb-quiet-text small{font-size:10.5px;font-weight:600;color:#84a3be;line-height:1.2}
+.design-v19 .cb-quiet-dot{animation:mk97-pulse 2.2s ease-in-out infinite}
+
+/* Regular Match Card Micro-Luxury: Double-Rimmed Crests & Winner Gold Pip */
+.design-v19 .cb-flag{
+  box-shadow:0 4px 12px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(0,0,0,.30)
+}
+.design-v19 .cb-team-row.is-winner .cb-team-left b::after{
+  content:'';display:inline-block;width:5px;height:5px;margin-left:6px;border-radius:50%;
+  background:var(--cb-gold);vertical-align:middle;box-shadow:0 0 7px rgba(242,201,93,.70)
+}
+
+/* Top App Bar Studio LED Indicator */
+.design-v19 .cb-header-pill{gap:6px}
+.design-v19 .cb-header-pill:not(.live):not(.on-air)::before{
+  content:'';width:6px;height:6px;border-radius:50%;flex-shrink:0;
+  background:var(--cb-accent-bright);box-shadow:0 0 8px rgba(66,197,255,.78)
+}
+
+/* Match Center Arena Strip, Individual Stat Tiles, Sculpted Milestone Badges & Accordion Chevrons */
+.design-v19 .cb-arena-strip{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-bottom:10px;margin-bottom:10px;
+  border-bottom:1px solid rgba(180,214,244,.11)
+}
+.design-v19 .cb-arena-matchup{display:flex;align-items:center;gap:8px;min-width:0}
+.design-v19 .cb-arena-teams{
+  font-size:12px;font-weight:750;color:#dcecf9;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .cb-progress-track{height:7px;background:rgba(164,206,238,.12);box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
+.design-v19 .cb-progress-fill{box-shadow:0 0 12px rgba(66,197,255,.45)}
+.design-v19 .cb-progress-fill.chase{box-shadow:0 0 12px rgba(242,201,93,.48)}
+.design-v19 .cb-key-stats{
+  background:none;border:0;padding:0;gap:8px
+}
+.design-v19 .cb-key-stats>div{
+  padding:10px 12px;border-radius:12px;
+  background:linear-gradient(155deg,rgba(14,28,48,.88),rgba(7,15,28,.96));
+  border:1px solid rgba(180,214,244,.13);
+  box-shadow:0 4px 14px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.07)
+}
+.design-v19 .cb-cell-head{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.design-v19 .cb-milestone-badge{
+  display:inline-flex;align-items:center;padding:1.5px 6px;border-radius:999px;
+  font-size:9px;font-weight:900;letter-spacing:.04em;white-space:nowrap;
+  background:linear-gradient(135deg,rgba(248,218,124,.24),rgba(196,141,30,.16));
+  border:1px solid rgba(242,201,93,.52);color:#ffea9e
+}
+.design-v19 .cb-innings-head{position:relative;padding-right:32px}
+.design-v19 .cb-innings-head::after{
+  content:'▸';position:absolute;right:12px;top:50%;transform:translateY(-50%);
+  font-size:12px;color:#9fc4e0;transition:transform .18s var(--ease)
+}
+.design-v19 .cb-innings-card[open]>.cb-innings-head::after{
+  transform:translateY(-50%) rotate(90deg);color:var(--cb-gold)
+}
+
+/* Cinema Camera Viewfinder Corner Reticles & Pixel-Centered Back Chevron */
+.design-v19 .stage-header>.icon-button svg{width:19px;height:19px;display:block}
+@media(max-height:560px) and (orientation:landscape){
+  .design-v19 .stage-header>.icon-button svg{width:16px;height:16px}
+}
+.design-v19 .camera-placeholder::after{
+  content:'';position:absolute;inset:14px;pointer-events:none;opacity:.48;
+  background:
+    linear-gradient(90deg,rgba(242,201,93,.72) 18px,transparent 18px) top left/20px 1.5px no-repeat,
+    linear-gradient(180deg,rgba(242,201,93,.72) 18px,transparent 18px) top left/1.5px 20px no-repeat,
+    linear-gradient(270deg,rgba(242,201,93,.72) 18px,transparent 18px) top right/20px 1.5px no-repeat,
+    linear-gradient(180deg,rgba(242,201,93,.72) 18px,transparent 18px) top right/1.5px 20px no-repeat,
+    linear-gradient(90deg,rgba(66,197,255,.68) 18px,transparent 18px) bottom left/20px 1.5px no-repeat,
+    linear-gradient(0deg,rgba(66,197,255,.68) 18px,transparent 18px) bottom left/1.5px 20px no-repeat,
+    linear-gradient(270deg,rgba(66,197,255,.68) 18px,transparent 18px) bottom right/20px 1.5px no-repeat,
+    linear-gradient(0deg,rgba(66,197,255,.68) 18px,transparent 18px) bottom right/1.5px 20px no-repeat
+}
+.design-v19 .standby-copy h1{
+  background:linear-gradient(180deg,#ffffff 35%,#b8dcfa 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:none
+}
+
+/* Executive Auth Entry Pill Button */
+.design-v19 #authHome{
+  width:100%;min-height:44px;margin-top:16px;padding:8px 16px;border-radius:13px;
+  background:linear-gradient(135deg,rgba(242,201,93,.16),rgba(16,36,66,.88));
+  border:1px solid rgba(242,201,93,.42);
+  color:#fff6dc;font-weight:750;letter-spacing:.01em;text-decoration:none;
+  box-shadow:0 8px 22px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,244,200,.22)
+}
+.design-v19 #authHome:hover{
+  background:linear-gradient(135deg,rgba(242,201,93,.24),rgba(22,48,86,.94));
+  border-color:rgba(248,218,124,.72);color:#fff;text-decoration:none
+}
