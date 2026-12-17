@@ -2300,12 +2300,15 @@ body.design-v19{
    ========================================================================== */
 
 /* Concentric Stadium Pitch-Arc Backdrop, Winner Tag & Frosted Hero Footer Pills */
+.design-v19 .home-screen,.design-v19 .cb-content,.design-v19 .cb-carousel-section,.design-v19 .cb-match-center{overflow-x:hidden;max-width:100%}
+.design-v19 .cb-home-cards>*,.design-v19 .cb-card,.design-v19 .cb-live-quiet-banner{min-width:0;max-width:100%}
+.design-v19 .cb-innings-card>.helper{margin:10px 12px 12px}
 .design-v19 .cb-hero-body{position:relative;isolation:isolate;overflow:hidden}
 .design-v19 .cb-hero-body::before{
   content:'';position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);
-  width:210px;height:210px;border-radius:50%;pointer-events:none;z-index:-1;
-  border:1px solid rgba(242,201,93,.10);
-  box-shadow:0 0 0 38px rgba(66,197,255,.022),0 0 0 39px rgba(148,206,248,.055),0 0 0 82px rgba(242,201,93,.015),0 0 0 83px rgba(148,206,248,.035)
+  width:206px;height:206px;border-radius:50%;pointer-events:none;z-index:-1;
+  border:1px solid rgba(242,201,93,.11);
+  box-shadow:0 0 0 38px rgba(66,197,255,.012),0 0 0 39px rgba(148,206,248,.055),0 0 0 82px rgba(242,201,93,.008),0 0 0 83px rgba(148,206,248,.032)
 }
 .design-v19 .cb-hero-card.status-live .cb-hero-vs{
   color:#ffe3e9;
