@@ -2774,6 +2774,8 @@ body.design-v19{
   border-color:rgba(180,214,244,.16)
 }
 .design-v19 .auth-screen .secure-field>input{min-height:42px;background:none;border:0}
+.design-v19 .secure-field .visibility-toggle{margin:0;align-self:center;padding:0;width:34px;height:34px;min-width:34px;min-height:34px}
+.design-v19 .secure-field .visibility-toggle svg{display:block;width:18px;height:18px}
 .design-v19 .auth-screen #accountSignIn,
 .design-v19 .auth-screen #accountCreate,
 .design-v19 .auth-screen #connectRelay{
@@ -2818,6 +2820,7 @@ body.design-v19{
 .design-v19 #authAlternatives button svg{width:15px;height:15px;opacity:.85}
 .design-v19 #authAlternatives button>span:last-child{font-size:14px;margin-left:auto;opacity:.7}
 .design-v19 #authHome{
+  display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;
   width:100%;min-height:44px;margin-top:12px;padding:8px 16px;border-radius:13px;
   background:linear-gradient(135deg,rgba(242,201,93,.14),rgba(14,30,56,.84));
   border:1px solid rgba(242,201,93,.38);
