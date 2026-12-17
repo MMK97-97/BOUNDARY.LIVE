@@ -507,6 +507,8 @@ export function installCricbuzzHub({
         btn.textContent = labels[key] || btn.textContent;
         const active = key === statusFilter;
         btn.classList.toggle('active', active);
+        btn.classList.toggle('has-live', key === 'live' && live > 0);
+        btn.classList.toggle('has-scheduled', key === 'scheduled' && scheduled > 0);
         btn.setAttribute('aria-pressed', String(active));
       }
     }
@@ -877,30 +879,45 @@ export function installCricbuzzHub({
     }
 
     const groups = [
-      { key: 'live', title: '● Live Matches', items: cards.filter(c => c.status === 'live') },
-      { key: 'scheduled', title: '◷ Scheduled Matches', items: cards.filter(c => c.status === 'scheduled') },
-      { key: 'complete', title: '✓ Completed Matches (Scorecard Only)', items: cards.filter(c => c.status === 'complete') }
+      { key: 'live', title: 'Live Now', items: cards.filter(c => c.status === 'live') },
+      { key: 'scheduled', title: 'Scheduled Fixtures', items: cards.filter(c => c.status === 'scheduled') },
+      { key: 'complete', title: 'Completed Results', items: cards.filter(c => c.status === 'complete') }
     ].filter(g => g.items.length > 0);
 
     const frag = document.createDocumentFragment();
     for (const group of groups) {
       const wrap = el('div', null, `cb-feed-group group-${group.key}`);
-      wrap.append(el('div', `${group.title} · ${group.items.length}`, 'cb-feed-group-title'));
+      const groupHead = el('div', null, 'cb-feed-group-title');
+      const groupLabel = el('span', null, 'cb-group-label');
+      groupLabel.append(el('i', null, 'cb-group-dot'), el('span', group.title));
+      groupHead.append(groupLabel, el('span', `${group.items.length}`, 'cb-group-count'));
+      wrap.append(groupHead);
+
       const grid = el('div', null, 'cb-feed-grid');
       for (const card of group.items) {
-        const row = el('div', null, 'cb-feed-row' + (card.active ? ' active' : ''));
+        const row = el('article', null, `cb-feed-row status-${card.status}` + (card.active ? ' active' : ''));
         const main = el('button', null, 'cb-feed-main');
         main.type = 'button';
         const top = el('div', null, 'cb-feed-top');
-        top.append(
-          el('span', `#${card.matchId} · ${card.series}`, 'cb-feed-series'),
-          el('span', card.status === 'live' ? '● LIVE' : card.status === 'complete' ? 'FINAL' : 'SCHEDULED', `cb-pill ${card.status}`)
-        );
+        const seriesMeta = el('span', card.fixtureOnly ? `${card.series}${card.ground ? ` · ${card.ground}` : ''}` : `#${card.matchId} · ${card.series}`, 'cb-feed-series');
+        const topRight = el('div', null, 'cb-feed-badges');
+        if (card.status === 'scheduled' && card.matchTime) {
+          topRight.append(el('span', `◷ ${card.matchTime}`, 'cb-match-time-pill'));
+        }
+        topRight.append(el('span', card.status === 'live' ? '● LIVE' : card.status === 'complete' ? 'FINAL' : 'SCHEDULED', `cb-pill ${card.status}`));
+        top.append(seriesMeta, topRight);
+
         const tone1 = teamCrestTone(card.team1, 0);
         let tone2 = teamCrestTone(card.team2, 1);
         if (tone2 === tone1) tone2 = (tone1 + 2) % 6;
-        const makeFeedTeam = (code, name, scoreStr, toneIdx) => {
-          const line = el('div', null, 'cb-feed-team');
+        const summaryLow = String(card.summary || '').toLowerCase();
+        const t1Low = String(card.team1 || '').toLowerCase();
+        const t2Low = String(card.team2 || '').toLowerCase();
+        const t1Won = card.status === 'complete' && summaryLow.includes('won') && (summaryLow.startsWith(t1Low) || summaryLow.startsWith(String(card.t1Code || '').toLowerCase()));
+        const t2Won = card.status === 'complete' && !t1Won && summaryLow.includes('won') && (summaryLow.startsWith(t2Low) || summaryLow.startsWith(String(card.t2Code || '').toLowerCase()));
+
+        const makeFeedTeam = (code, name, scoreStr, toneIdx, isWinner, isLoser) => {
+          const line = el('div', null, 'cb-feed-team' + (isWinner ? ' is-winner' : isLoser ? ' is-muted' : ''));
           const left = el('span', null, 'cb-team-left');
           left.append(el('i', String(code || 'CC').slice(0, 3), `cb-flag cb-flag-sm cb-flag-${toneIdx}`), el('b', name));
           const parts = splitScoreDisplay(scoreStr);
@@ -909,21 +926,30 @@ export function installCricbuzzHub({
             right.append(el('strong', parts.main, 'cb-team-score'));
             if (parts.meta) right.append(el('small', parts.meta, 'cb-team-overs'));
           } else {
-            right.append(el('strong', card.status === 'scheduled' ? '—' : '', 'cb-team-score is-placeholder'));
+            right.append(el('strong', card.status === 'scheduled' ? 'TBA' : 'Yet to bat', 'cb-team-score is-placeholder'));
           }
           line.append(left, right);
           return line;
         };
-        const line1 = makeFeedTeam(card.t1Code, card.team1, card.t1Score, tone1);
-        const line2 = makeFeedTeam(card.t2Code, card.team2, card.t2Score, tone2);
-        const sub = el('p', card.summary, 'cb-feed-summary');
+        const line1 = makeFeedTeam(card.t1Code, card.team1, card.t1Score, tone1, t1Won, t2Won);
+        const line2 = makeFeedTeam(card.t2Code, card.team2, card.t2Score, tone2, t2Won, t1Won);
+        const subText = card.status === 'complete' && card.summary && !card.summary.startsWith('★') ? `★ ${card.summary}` : card.summary;
+        const sub = el('p', subText, 'cb-feed-summary' + (card.status === 'complete' ? ' is-result' : card.status === 'live' ? ' is-live' : ''));
         main.append(top, line1, line2, sub);
         main.addEventListener('click', () => openCardMatch(card, '', { fromMatches: true }));
 
         const actions = el('div', null, 'cb-feed-actions');
-        const scBtn = el('button', 'Scorecard', 'cb-link-btn'); scBtn.type = 'button';
+        const leftActions = el('div', null, 'cb-feed-links');
+        if (!card.fixtureOnly && card.status !== 'complete') {
+          const liveBtn = el('button', card.status === 'scheduled' ? 'Info' : 'Live', 'cb-link-btn'); liveBtn.type = 'button';
+          liveBtn.addEventListener('click', () => openCardMatch(card, card.status === 'scheduled' ? 'info' : 'live', { fromMatches: true }));
+          leftActions.append(liveBtn);
+        }
+        const scBtn = el('button', 'Scorecard', 'cb-link-btn cb-link-primary'); scBtn.type = 'button';
         scBtn.addEventListener('click', () => openCardMatch(card, 'scorecard', { fromMatches: true }));
-        actions.append(scBtn);
+        leftActions.append(scBtn);
+        actions.append(leftActions);
+
         if (card.status === 'complete') {
           actions.append(el('span', 'Scorecard only', 'cb-lock-pill'));
         } else if (card.streamAllowed) {
