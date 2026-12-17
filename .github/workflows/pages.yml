@@ -25,8 +25,11 @@ jobs:
           cache: npm
       - name: Install media tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          for attempt in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --fix-missing ffmpeg fonts-dejavu-core && break
+            echo "apt-get attempt $attempt failed, retrying..."
+            sleep 5
+          done
       - name: Install and verify
         run: |
           npm ci --ignore-scripts
