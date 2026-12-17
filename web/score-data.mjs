@@ -274,9 +274,58 @@ export function parseMatchDate(rawDate, now = new Date()) {
   return null;
 }
 
-export function matchStreamEligibility(matchOrScore, { now = new Date() } = {}) {
+function formatClock12(hours, minutes) {
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const h12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${h12}:${String(minutes).padStart(2, '0')} ${period}`;
+}
+
+export function parseMatchTime(rawDate) {
+  const text = clean(rawDate, 100);
+  if (!text) return null;
+  // 12-hour clock: "09:00 AM", "2:30 pm", "9 AM", "12:15 p.m."
+  let m = text.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?(?::[0-5]\d)?\s*([ap])\.?m\.?\b/i);
+  if (m) {
+    let hours = Number(m[1]);
+    const minutes = m[2] != null ? Number(m[2]) : 0;
+    const isPm = m[3].toLowerCase() === 'p';
+    if (hours === 12) hours = isPm ? 12 : 0;
+    else if (isPm) hours += 12;
+    return { hours, minutes, display: formatClock12(hours, minutes) };
+  }
+  // 24-hour clock: "14:30", "09:15:00", "2026-12-16T14:30"
+  m = text.match(/(?:^|[\sT·@,-])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?:\s*(?:UTC|GMT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|IST))?(?=$|[\s·,-])/i);
+  if (m) {
+    const hours = Number(m[1]);
+    const minutes = Number(m[2]);
+    return { hours, minutes, display: formatClock12(hours, minutes) };
+  }
+  return null;
+}
+
+export function parseMatchDateTime(rawDate, now = new Date()) {
+  const date = parseMatchDate(rawDate, now);
+  if (!date) return null;
+  const time = parseMatchTime(rawDate);
+  if (!time) {
+    return { ...date, time: null, timestampMs: null, displayWithTime: date.display };
+  }
+  const dt = new Date(date.year, date.month - 1, date.day, time.hours, time.minutes, 0, 0);
+  return {
+    ...date,
+    time,
+    timestampMs: dt.getTime(),
+    displayWithTime: `${date.display} · ${time.display}`
+  };
+}
+
+export function matchStreamEligibility(matchOrScore, { now = new Date(), preStartMinutes = 30 } = {}) {
   if (!matchOrScore || typeof matchOrScore !== 'object') {
-    return { allowed: true, reason: 'none', code: '', matchDate: '', displayDate: '', label: '', message: '' };
+    return {
+      allowed: true, reason: 'none', code: '', matchDate: '', displayDate: '',
+      matchTime: '', scheduledAtMs: null, startsInMinutes: null, timeState: 'open',
+      label: '', ctaLabel: '⚡ Stream Live', message: ''
+    };
   }
   const status = String(matchOrScore.status || '').toLowerCase();
   const result = clean(matchOrScore.result, 100);
@@ -288,47 +337,90 @@ export function matchStreamEligibility(matchOrScore, { now = new Date() } = {}) 
       code: 'MATCH_COMPLETE',
       matchDate: '',
       displayDate: '',
+      matchTime: '',
+      scheduledAtMs: null,
+      startsInMinutes: null,
+      timeState: 'complete',
       label: 'Scorecard only',
+      ctaLabel: '',
       message: 'Completed matches cannot be streamed. Only the scorecard can be viewed.'
     };
   }
-  if (status === 'live' || status === 'break') {
-    return { allowed: true, reason: 'live', code: '', matchDate: '', displayDate: '', label: 'Live · Stream Ready', message: '' };
-  }
   const ref = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date(now || Date.now());
   const rawDate = matchOrScore.stats?.date || matchOrScore.date || '';
-  const parsed = parseMatchDate(rawDate, ref);
-  if (status === 'scheduled' && parsed) {
+  const dt = parseMatchDateTime(rawDate, ref);
+  const matchTime = dt?.time?.display || parseMatchTime(rawDate)?.display || '';
+  const scheduledAtMs = dt?.timestampMs ?? null;
+  const startsInMinutes = scheduledAtMs != null ? Math.round((scheduledAtMs - ref.getTime()) / 60000) : null;
+
+  if (status === 'live' || status === 'break') {
+    return {
+      allowed: true,
+      reason: 'live',
+      code: '',
+      matchDate: dt?.iso || '',
+      displayDate: dt?.display || '',
+      matchTime,
+      scheduledAtMs,
+      startsInMinutes,
+      timeState: 'live',
+      label: 'Live · Stream Ready',
+      ctaLabel: '⚡ Stream Live',
+      message: ''
+    };
+  }
+  if (status === 'scheduled' && dt) {
     const today = validCalendarDate(ref.getFullYear(), ref.getMonth() + 1, ref.getDate());
-    if (parsed.iso === today.iso) {
+    if (dt.iso === today.iso) {
+      const timeReady = startsInMinutes === null || startsInMinutes <= preStartMinutes;
+      const timeState = startsInMinutes === null ? 'match_day_ready' : timeReady ? 'match_time_live' : 'match_day_waiting';
+      const label = matchTime
+        ? (timeReady ? `Match Time · ${matchTime}` : `Match Day · ${matchTime}`)
+        : 'Match Day · Ready';
+      const ctaLabel = timeReady ? '⚡ 1-Click Stream' : `⚡ Auto-Stream ${matchTime}`;
       return {
         allowed: true,
         reason: 'match_day',
         code: '',
-        matchDate: parsed.iso,
-        displayDate: parsed.display,
-        label: 'Match Day · Ready',
+        matchDate: dt.iso,
+        displayDate: dt.display,
+        matchTime,
+        scheduledAtMs,
+        startsInMinutes,
+        timeState,
+        label,
+        ctaLabel,
         message: ''
       };
     }
-    const isPast = parsed.iso < today.iso;
+    const isPast = dt.iso < today.iso;
     return {
       allowed: false,
       reason: isPast ? 'past_match_day' : 'not_match_day',
       code: 'NOT_MATCH_DAY',
-      matchDate: parsed.iso,
-      displayDate: parsed.display,
-      label: isPast ? `Match day passed (${parsed.display})` : `Match day: ${parsed.display}`,
-      message: `Matches can only be streamed on match day (${parsed.display}).`
+      matchDate: dt.iso,
+      displayDate: dt.display,
+      matchTime,
+      scheduledAtMs,
+      startsInMinutes,
+      timeState: isPast ? 'past_match_day' : 'not_match_day',
+      label: isPast ? `Match day passed (${dt.display})` : `Match day: ${dt.display}${matchTime ? ` · ${matchTime}` : ''}`,
+      ctaLabel: '',
+      message: `Matches can only be streamed on match day (${dt.displayWithTime}).`
     };
   }
   return {
     allowed: true,
     reason: status === 'scheduled' ? 'scheduled_no_date' : 'open',
     code: '',
-    matchDate: parsed?.iso || '',
-    displayDate: parsed?.display || '',
-    label: status === 'scheduled' ? 'Match Day' : '',
+    matchDate: dt?.iso || '',
+    displayDate: dt?.display || '',
+    matchTime,
+    scheduledAtMs,
+    startsInMinutes,
+    timeState: status === 'scheduled' ? 'match_day_ready' : 'open',
+    label: status === 'scheduled' ? (matchTime ? `Match Day · ${matchTime}` : 'Match Day') : '',
+    ctaLabel: status === 'scheduled' ? '⚡ 1-Click Stream' : '⚡ Stream Live',
     message: ''
   };
 }

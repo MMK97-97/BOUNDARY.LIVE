@@ -172,6 +172,9 @@ export function buildCarouselCards({ score = null, scheduleMatches = [], filter 
         streamReason: elig.reason,
         streamLabel: elig.label,
         streamMessage: elig.message,
+        streamCtaLabel: elig.ctaLabel || '⚡ Stream Live',
+        matchTime: elig.matchTime || '',
+        timeState: elig.timeState || '',
         active: true,
         loaded: true
       });
@@ -207,6 +210,9 @@ export function buildCarouselCards({ score = null, scheduleMatches = [], filter 
       streamReason: elig.reason,
       streamLabel: elig.label,
       streamMessage: elig.message,
+      streamCtaLabel: elig.ctaLabel || '⚡ 1-Click Stream',
+      matchTime: elig.matchTime || '',
+      timeState: elig.timeState || '',
       active: Boolean(score && String(score.clubId) === String(m.clubId) && String(score.matchId) === String(m.matchId)),
       loaded: false,
       raw: m
@@ -220,6 +226,7 @@ export function installCricbuzzHub({
   state,
   ui,
   openStudio,
+  oneClickStream,
   loadMatch,
   selectLeague,
   refreshSchedule,
@@ -429,6 +436,11 @@ export function installCricbuzzHub({
   }
 
   async function streamCardMatch(card) {
+    hapticTap();
+    if (typeof oneClickStream === 'function') {
+      await oneClickStream(card);
+      return;
+    }
     const elig = matchStreamEligibility(card.raw || card);
     if (!elig.allowed) {
       notice(elig.message, 'error');
@@ -548,7 +560,12 @@ export function installCricbuzzHub({
     else foot.append(el('span', card.date || 'Upcoming fixture', 'cb-fixture-date'));
 
     if (card.streamAllowed) {
-      const bStream = el('button', card.fixtureOnly ? 'Match ID →' : 'Stream →', 'cb-stream-btn'); bStream.type = 'button';
+      const btnText = card.fixtureOnly ? 'Match ID →' : (card.streamCtaLabel || (card.status === 'live' ? '⚡ Stream Live' : '⚡ 1-Click Stream'));
+      const btnClass = card.fixtureOnly ? 'cb-stream-btn' : card.status === 'live' ? 'cb-stream-btn is-live-oneclick' : 'cb-stream-btn is-armed-oneclick';
+      const bStream = el('button', btnText, btnClass); bStream.type = 'button';
+      bStream.title = card.status === 'live'
+        ? '1-Click Live Broadcast — auto-syncs score, platform & camera behind the scenes'
+        : '1-Click Auto-Stream — prepares broadcast & goes live automatically when match starts';
       bStream.addEventListener('click', () => streamCardMatch(card));
       foot.append(bStream);
     } else {
@@ -910,7 +927,9 @@ export function installCricbuzzHub({
         if (card.status === 'complete') {
           actions.append(el('span', 'Scorecard only', 'cb-lock-pill'));
         } else if (card.streamAllowed) {
-          const stBtn = el('button', 'Stream →', 'cb-stream-btn'); stBtn.type = 'button';
+          const btnText = card.fixtureOnly ? 'Match ID →' : (card.streamCtaLabel || (card.status === 'live' ? '⚡ Stream Live' : '⚡ 1-Click Stream'));
+          const btnClass = card.fixtureOnly ? 'cb-stream-btn' : card.status === 'live' ? 'cb-stream-btn is-live-oneclick' : 'cb-stream-btn is-armed-oneclick';
+          const stBtn = el('button', btnText, btnClass); stBtn.type = 'button';
           stBtn.addEventListener('click', () => streamCardMatch(card));
           actions.append(stBtn);
         } else {
@@ -1130,9 +1149,12 @@ export function installCricbuzzHub({
       };
       const cta = el('div', null, 'cb-live-actions');
       if (elig.allowed) {
-        const goBtn = el('button', '📹 Stream This Match Live →', 'primary');
+        const goLabel = s.status === 'live' || s.status === 'break'
+          ? '⚡ Stream Live (1-Click)'
+          : (elig.matchTime ? `⚡ Auto-Stream · ${elig.matchTime}` : '⚡ 1-Click Auto-Stream');
+        const goBtn = el('button', goLabel, 'primary');
         goBtn.type = 'button';
-        goBtn.addEventListener('click', () => openStudio?.());
+        goBtn.addEventListener('click', () => streamCardMatch({ clubId: s.clubId, matchId: s.matchId, batting: s.batting, bowling: s.bowling, team1: s.batting, team2: s.bowling, status: s.status, date: s.stats?.date || '', active: true, raw: s }));
         const copyBtn = el('button', 'Copy Score', 'secondary');
         copyBtn.type = 'button';
         copyBtn.addEventListener('click', copySummaryNow);

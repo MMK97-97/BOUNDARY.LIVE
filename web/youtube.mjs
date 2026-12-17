@@ -259,6 +259,62 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
     requestId = autoReqId; submitted = autoDetails;
     await action(() => post('setup', autoDetails), `YouTube connected (${data.channel?.title || 'Channel'}) and live setup ready! Open camera and press START.`, true);
   }
+  async function ensureBroadcastReady(score = state.score) {
+    if (!isRealOrigin || !state.session || !data?.connected || locked()) return Boolean(data?.broadcast?.keyReady);
+    while (busy) await new Promise(resolve => setTimeout(resolve, 120));
+    const desiredTitle = (score?.batting && score?.bowling
+      ? `${score.batting} vs ${score.bowling} · ${score.series || 'Live cricket'}`
+      : ($('ytTitle')?.value || `${data.channel?.title || 'MK97'} Live Stream`)
+    ).slice(0, 100);
+    const currentState = String(data?.broadcast?.state || '').toLowerCase();
+    const currentTitle = String(data?.broadcast?.title || '').trim();
+    const endedOrStale = ['complete', 'revoked'].includes(currentState);
+    const differentMatch = Boolean(
+      data?.setup &&
+      currentState === 'ready' &&
+      score?.batting &&
+      score?.bowling &&
+      !titleTouched &&
+      currentTitle &&
+      !currentTitle.toLowerCase().includes(String(score.batting).toLowerCase())
+    );
+    if (data?.setup && data?.broadcast?.keyReady && !endedOrStale && !differentMatch) {
+      $('dest-youtube').checked = true;
+      updateControls();
+      return true;
+    }
+    if (data?.setup && (endedOrStale || differentMatch)) {
+      const owner = state.session;
+      await action(async () => {
+        const r = await post('reset');
+        if (state.session === owner) { requestId = null; submitted = null; }
+        return r;
+      }, '');
+      if (state.session !== owner) return false;
+    }
+    if (!titleTouched && $('ytTitle')) $('ytTitle').value = desiredTitle;
+    if ($('ytAutoLive')) $('ytAutoLive').checked = true;
+    const autoReqId = [...crypto.getRandomValues(new Uint8Array(24))].map(v => v.toString(16).padStart(2, '0')).join('');
+    const audienceVal = $('ytAudience')?.value;
+    const autoDetails = {
+      requestId: autoReqId,
+      title: desiredTitle,
+      description: $('ytDescription')?.value || 'Live cricket broadcast',
+      privacy: $('ytPrivacy')?.value || 'public',
+      scheduledStartTime: new Date().toISOString(),
+      madeForKids: audienceVal === 'true',
+      autoStart: true
+    };
+    requestId = autoReqId;
+    submitted = autoDetails;
+    await action(() => post('setup', autoDetails), '', true);
+    if (data?.broadcast?.keyReady) {
+      $('dest-youtube').checked = true;
+      updateControls();
+      return true;
+    }
+    return false;
+  }
   async function cancelSignIn(message) {
     const session = state.session; let cancelled = false; clearAuth();
     try { if (session) { const next = await post('auth/cancel'); if (state.session === session) { data = next; await refreshInfo(); cancelled = true; } } }
@@ -406,5 +462,5 @@ export function installYouTube({ state, api, notice, refreshInfo, updateControls
   }
   const statusTimer = setInterval(() => { if (state.live) pollStatus(); }, 5000);
   const regularStatusTimer = setInterval(() => { if (!state.live) pollStatus(true); }, 15000);
-  return { accept, update, syncFromMatch, destroy() { clearAuth(); clearInterval(authTimer); clearInterval(statusTimer); clearInterval(regularStatusTimer); } };
+  return { accept, update, syncFromMatch, ensureBroadcastReady, destroy() { clearAuth(); clearInterval(authTimer); clearInterval(statusTimer); clearInterval(regularStatusTimer); } };
 }

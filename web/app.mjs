@@ -23,6 +23,7 @@ import { runNetworkProbe } from './network-probe.mjs';
 import { LocalClipRecorder, RECORDING_PROFILES, normalizeRecordingQuality } from './local-recorder.mjs';
 import { ThermalGuardian, THERMAL_STATES } from './thermal-guardian.mjs';
 import { createNotificationStore, formatRelativeTime, buildLiveMatchAlerts } from './notifications.mjs';
+import { createOneClickOrchestrator } from './one-click-stream.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -32,6 +33,7 @@ let matchUI = null;
 let savedUI = null;
 let accountUI = null;
 let interfaceUI = null;
+let oneClick = null;
 let audioCtx = null, audioAnalyser = null, audioSource = null, audioTimer = null, audioBuf = null;
 const $ = id => document.getElementById(id);
 const DESTS = ['youtube', 'facebook', 'instagram'];
@@ -616,6 +618,9 @@ async function connectIdentity(identity, quiet = false) {
   if (!feed.ids && preferences.match) {
     try { const ref = preferences.match; if (ref.league) save('league.' + ref.clubId, ref.league); await loadSelectedMatch(ref.matchId, ref.clubId); } catch (e) { if (session === state.session) notice(e.message,'error'); }
   } else await feed.changeSource();
+  if (session === state.session && oneClick?.getState().pending) {
+    setTimeout(() => { if (session === state.session) oneClick.resumePending(); }, 180);
+  }
 }
 $('relayForm').addEventListener('submit', async event => {
   event.preventDefault(); if (state.live || state.starting || state.connecting) return;
@@ -783,6 +788,7 @@ function renderScore(result) {
   }
   updateControls();
   renderScheduleLists();
+  oneClick?.handleScoreUpdate?.(s);
 }
 const feed = createFeed({
   onUpdate: result => { renderScore(result); if (result?.status === 401) notice('Relay session expired. Disconnect and reconnect in Settings.', 'error'); },
@@ -1467,6 +1473,7 @@ function createLiveRecorder(stream, bitrate, coolMode) {
 }
 async function startStream() {
   if (state.starting || state.live || state.stopping || state.destinationBusy || state.youtubeBusy) return;
+  if (oneClick?.getState().phase === 'armed') oneClick.cancel({ silent: true });
   if (state.score) {
     const elig = matchStreamEligibility(state.score);
     if (!elig.allowed) {
@@ -1487,6 +1494,13 @@ async function startStream() {
   } else if (state.stream || state.rawStream) {
     closeCamera(true);
   }
+  // Behind-the-scenes: if YouTube OAuth is connected without a ready broadcast, auto-create one silently.
+  if (state.session && state.info?.youtube?.connected && !state.info?.youtube?.broadcast?.keyReady) {
+    try {
+      notice('Preparing YouTube Live broadcast behind the scenes…', 'info');
+      await youtubeUI?.ensureBroadcastReady?.(state.score);
+    } catch {}
+  }
   // Auto-select a configured destination (preferring YouTube) if none is checked yet.
   if (state.session && !currentDestinations().length && state.info?.destinations?.length) {
     const readyDest = state.info.destinations.find(d => d.id === 'youtube' && d.configured) || state.info.destinations.find(d => d.configured);
@@ -1502,12 +1516,16 @@ async function startStream() {
       await feed.changeSource();
     } catch {}
   }
+  // Behind-the-scenes: if only camera is missing, open rear camera automatically and continue in 1 click!
+  if (state.session && state.info?.encoder?.ready && currentDestinations().length && (!state.stream || !state.camera)) {
+    await openCamera();
+  }
   const problem = issue();
   if (problem) {
     $('startHint').textContent = problem;
     notice(problem, 'error');
     if (!state.session || !state.info?.encoder?.ready) ui?.panel('settings');
-    else if (!state.stream || !state.camera) { await openCamera(); }
+    else if (!state.stream || !state.camera) ui?.panel('advanced', 'cameraSettingsPanel');
     else if (!currentDestinations().length) ui?.panel('quality', 'destinationPanel');
     else if ($('overlayToggle').checked && !state.score) ui?.panel('match');
     else ui?.panel('settings');
@@ -2275,10 +2293,69 @@ async function refreshInfo() {
 }
 youtubeUI = installYouTube({ state, api, notice, refreshInfo, updateControls, closePanel: () => homeUI.openStudio() });
 homeUI = installHome({ state, ui, loadMatch: loadSelectedMatch, notice, openCamera, onView: view => interfaceUI?.viewChanged(view) });
+function renderOneClickState(oc) {
+  const active = Boolean(oc && (oc.running || oc.phase === 'preparing' || oc.phase === 'armed'));
+  const isArmed = oc?.phase === 'armed';
+  if ($('homeOneClickBar')) {
+    $('homeOneClickBar').hidden = !(oc && oc.phase === 'preparing');
+    if ($('homeOneClickTitle')) $('homeOneClickTitle').textContent = oc?.title || 'Preparing 1-Click Broadcast…';
+    if ($('homeOneClickText')) $('homeOneClickText').textContent = oc?.detail || 'Setting up match, scoreboard & platform behind the scenes';
+  }
+  if ($('autoStreamBanner')) {
+    $('autoStreamBanner').hidden = !active;
+    $('autoStreamBanner').classList.toggle('is-armed', Boolean(isArmed));
+    if ($('autoStreamTitle')) $('autoStreamTitle').textContent = oc?.title || 'Preparing 1-Click Broadcast…';
+    if ($('autoStreamText')) $('autoStreamText').textContent = oc?.detail || '';
+    if ($('autoStreamStartNow')) $('autoStreamStartNow').hidden = !isArmed;
+  }
+  if ($('authPendingNotice')) {
+    const pendingLabel = oc?.pending?.label || '';
+    $('authPendingNotice').hidden = !pendingLabel;
+    $('authPendingNotice').textContent = pendingLabel ? `⚡ Sign in once — ${pendingLabel} will launch automatically` : '';
+  }
+}
+oneClick = createOneClickOrchestrator({
+  state,
+  restoreSession: () => savedUI?.restore?.(),
+  loadMatch: (matchId, clubId, opts) => loadSelectedMatch(matchId, clubId, opts),
+  syncOverlayFeed: async () => {
+    if ($('overlayToggle')) $('overlayToggle').checked = true;
+    if (state.session && state.scoreTransport !== 'relay') {
+      try { await feed.changeSource(); } catch {}
+    }
+  },
+  ensureYouTubeReady: score => youtubeUI?.ensureBroadcastReady?.(score),
+  selectDefaultDestination: () => {
+    const existing = currentDestinations();
+    if (existing.length) return existing[0];
+    const readyDest = state.info?.destinations?.find(d => d.id === 'youtube' && d.configured)
+      || state.info?.destinations?.find(d => d.configured);
+    if (readyDest && $('dest-' + readyDest.id)) {
+      $('dest-' + readyDest.id).checked = true;
+      updateControls();
+      return readyDest.id;
+    }
+    return null;
+  },
+  hasConfiguredDestination: () => Boolean(state.info?.destinations?.some(d => d.configured)),
+  openStudio: () => homeUI?.openStudio?.(),
+  closeDrawer: () => ui?.closeDrawer?.(),
+  openCamera: () => openCamera(),
+  startStream: () => startStream(),
+  openAuth: () => interfaceUI?.navigate?.('auth'),
+  openDestinations: () => ui?.panel?.('settings', 'streamSetupPlatforms'),
+  openMatchSetup: () => ui?.panel?.('match'),
+  notice,
+  onStateChange: renderOneClickState
+});
+$('homeOneClickCancel')?.addEventListener('click', () => oneClick.cancel());
+$('autoStreamCancel')?.addEventListener('click', () => oneClick.cancel());
+$('autoStreamStartNow')?.addEventListener('click', () => oneClick.startArmedNow());
 cricbuzzUI = installCricbuzzHub({
   state,
   ui,
   openStudio: () => homeUI.openStudio(),
+  oneClickStream: card => oneClick.launch(card),
   loadMatch: loadSelectedMatch,
   selectLeague: clubId => {
     const league = knownLeague(clubId)?.league || saved('league.' + clubId) || 'FWCWL';
@@ -2425,7 +2502,7 @@ function syncInstallButtons() {
   const installed = isStandaloneApp();
   const ready = Boolean(deferredInstallPrompt);
   const label = installed ? 'Check for App Updates ↻' : ready ? 'Install MK97 App Now' : 'Download MK97 App';
-  $('installAppAuthLabel').textContent = label;
+  $('installAppAuthLabel').textContent = installed ? 'Update App' : ready ? 'Install App' : 'Get App';
   $('installAppHomeLabel').textContent = installed ? 'Check for App Updates (Latest Build) ↻' : ready ? 'Install MK97 App (1-Tap Install)' : 'Download MK97 App (Phone & Desktop)';
   $('installAppMenuLabel').textContent = label;
   $('installAppStudio').textContent = label;

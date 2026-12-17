@@ -182,12 +182,11 @@ export function installInterface({ state, ui, home, notice }) {
     const accountAvailable = !$('accountPanel').hidden;
     const token = authMode === 'token' || authMode === 'auto' && !accountAvailable;
     $('authScreen').classList.toggle('token-mode', token);
-    if (view === 'auth' && token) $('cloudDiscovery').textContent = 'Use your private studio token to connect this device.';
+    if (view === 'auth' && token) $('cloudDiscovery').textContent = 'Connect with your studio token.';
     $('authUseToken').disabled = $('authUseAccount').disabled = Boolean(state.connecting);
     $('authUseToken').hidden = token; $('authUseAccount').hidden = !token || !accountAvailable;
     if (view === 'auth') {
-      if (authMode === 'token') $('legacyConnectionDetails').open = true;
-      else if (!token) $('legacyConnectionDetails').open = false;
+      $('legacyConnectionDetails').open = Boolean(token);
     }
     $('authAlternatives').hidden = !accountAvailable;
     for (const button of document.querySelectorAll('[data-password-toggle]')) button.disabled = Boolean($(button.dataset.passwordToggle).disabled);
