@@ -22,6 +22,7 @@ import { BroadcastMoments } from './moments.mjs';
 import { runNetworkProbe } from './network-probe.mjs';
 import { LocalClipRecorder, RECORDING_PROFILES, normalizeRecordingQuality } from './local-recorder.mjs';
 import { ThermalGuardian, THERMAL_STATES } from './thermal-guardian.mjs';
+import { createNotificationStore, formatRelativeTime, buildLiveMatchAlerts } from './notifications.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -224,9 +225,139 @@ const bgKeeper = createBackgroundKeeper({
 });
 bgKeeper.setEnabled(state.backgroundStream);
 let noticeTimer = null;
+const notifications = createNotificationStore();
+function renderNotifications() {
+  const badge = $('notificationsBadge');
+  const summary = $('notifUnreadSummary');
+  const liveStrip = $('notifLiveStrip');
+  const listEl = $('notificationsList');
+  const unread = notifications.unreadCount();
+  const items = notifications.list();
+  const liveAlerts = buildLiveMatchAlerts(state.scheduleMatches, state.score);
+  if (badge) {
+    const count = unread || (liveAlerts.length && !$('notificationsPanel')?.dataset?.seenLive ? liveAlerts.length : 0);
+    badge.hidden = count === 0;
+    badge.textContent = count > 9 ? '9+' : String(count);
+    badge.classList.toggle('has-live', liveAlerts.length > 0);
+  }
+  if (summary) {
+    summary.textContent = unread
+      ? `${unread} unread alert${unread === 1 ? '' : 's'}${liveAlerts.length ? ` · ${liveAlerts.length} live` : ''}`
+      : liveAlerts.length
+        ? `${liveAlerts.length} live match${liveAlerts.length === 1 ? '' : 'es'} in progress`
+        : 'All caught up · Live alerts & studio feed';
+  }
+  if (liveStrip) {
+    liveStrip.hidden = liveAlerts.length === 0;
+    if (liveAlerts.length) {
+      const frag = document.createDocumentFragment();
+      for (const a of liveAlerts) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'notif-live-chip';
+        const dot = document.createElement('i');
+        const copy = document.createElement('span');
+        const strong = document.createElement('strong');
+        strong.textContent = a.title;
+        const small = document.createElement('small');
+        small.textContent = a.detail;
+        copy.append(strong, small);
+        const go = document.createElement('b');
+        go.textContent = 'Open ›';
+        btn.append(dot, copy, go);
+        btn.addEventListener('click', async () => {
+          interfaceUI?.closePopovers?.();
+          try {
+            await loadSelectedMatch(a.matchId, a.clubId, a.raw ? { allowScheduled: true, fromSchedule: true, scheduleHint: a.raw } : {});
+            cricbuzzUI?.setTab?.('live');
+            cricbuzzUI?.setPage?.('match');
+          } catch (err) {
+            notice(err?.message || 'Could not open live match.', 'error');
+          }
+        });
+        frag.append(btn);
+      }
+      liveStrip.replaceChildren(frag);
+    }
+  }
+  if (!listEl) return;
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'notif-empty';
+    const title = document.createElement('strong');
+    title.textContent = 'All caught up';
+    const desc = document.createElement('p');
+    desc.textContent = 'Live match alerts, boundary milestones, camera notices, and cloud studio updates appear here.';
+    const chips = document.createElement('div');
+    chips.className = 'notif-status-chips';
+    const c1 = document.createElement('span');
+    c1.textContent = state.session ? '● Cloud Connected' : '○ Studio Offline';
+    const c2 = document.createElement('span');
+    c2.textContent = state.score ? `Match #${state.score.matchId}` : 'No Match Selected';
+    chips.append(c1, c2);
+    empty.append(title, desc, chips);
+    listEl.replaceChildren(empty);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  const now = Date.now();
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = `notif-item tone-${item.tone}${item.read ? '' : ' is-unread'}`;
+    const dot = document.createElement('span');
+    dot.className = 'notif-tone-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const body = document.createElement('div');
+    body.className = 'notif-item-body';
+    const top = document.createElement('div');
+    top.className = 'notif-item-top';
+    const ttl = document.createElement('strong');
+    ttl.textContent = item.title;
+    const time = document.createElement('time');
+    time.textContent = formatRelativeTime(item.createdAt, now);
+    top.append(ttl, time);
+    const msg = document.createElement('p');
+    msg.textContent = item.message;
+    body.append(top, msg);
+    row.append(dot, body);
+    frag.append(row);
+  }
+  listEl.replaceChildren(frag);
+}
+$('notificationsButton')?.addEventListener('click', () => {
+  const panel = $('notificationsPanel');
+  if (!panel) return;
+  const open = panel.hidden;
+  interfaceUI?.closePopovers?.();
+  if (open) {
+    panel.dataset.seenLive = '1';
+    notifications.syncLiveMatches(state.scheduleMatches, state.score);
+    renderNotifications();
+    panel.hidden = false;
+    $('notificationsButton').setAttribute('aria-expanded', 'true');
+    if ($('homeOverlayScrim')) $('homeOverlayScrim').hidden = false;
+    notifications.markAllRead();
+    setTimeout(() => {
+      if ($('notificationsBadge')) $('notificationsBadge').hidden = true;
+    }, 300);
+  }
+});
+$('notifMarkRead')?.addEventListener('click', () => {
+  notifications.markAllRead();
+  renderNotifications();
+});
+$('notifClear')?.addEventListener('click', () => {
+  notifications.clear();
+  renderNotifications();
+});
+
 function notice(message, type = 'info') {
   clearTimeout(noticeTimer); noticeTimer = null;
   $('notice').textContent = message; $('notice').className = `notice ${type}`; $('notice').hidden = !message; $('dismissNotice').hidden = !message;
+  if (message) {
+    notifications.push({ message, tone: type });
+    renderNotifications();
+  }
   if (message && !['error', 'warning'].includes(type)) {
     noticeTimer = setTimeout(() => { $('notice').hidden = true; $('dismissNotice').hidden = true; }, 5500);
   }
@@ -663,6 +794,8 @@ async function pollScore() { return feed.refresh(); }
 let lastScheduleRenderSig = '';
 function renderScheduleLists() {
   const all = state.scheduleMatches || [];
+  notifications.syncLiveMatches(all, state.score);
+  renderNotifications();
   const list = filterScheduleMatches(all, { filter: state.scheduleFilter, query: state.scheduleQuery });
   const activeKey = state.score ? `${state.score.clubId}:${state.score.matchId}` : '';
   const clubVal = state.scheduleClubId || $('clubInput').value || '300';
@@ -2178,6 +2311,7 @@ interfaceUI = installInterface({ state, ui, home: homeUI, notice });
 renderRelay(); updateControls();
 renderScheduleLists();
 renderMoments();
+renderNotifications();
 document.documentElement.dataset.ready = 'true';
 savedUI.discover();
 refreshLeagueSchedule({ clubId: $('clubInput').value || '300' });

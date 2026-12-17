@@ -2442,3 +2442,255 @@ body.design-v19{
   background:linear-gradient(135deg,rgba(242,201,93,.24),rgba(22,48,86,.94));
   border-color:rgba(248,218,124,.72);color:#fff;text-decoration:none
 }
+
+/* ==========================================================================
+   v57: MK97 6.0 Flagship UX — Fixed Frosted 3-Line Menu with Merged Profile,
+   Live In-App Notifications Center, Precision Icons & Elevated Glass Polish
+   (Strict MK97 Obsidian Deep-Blue & Champagne-Gold; zero Cricbuzz green)
+   ========================================================================== */
+@keyframes mk97-menu-in{
+  from{opacity:0;transform:translateY(-8px) scale(.985)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+
+/* Uniform Header Iconography & Layering Above Scrim */
+.design-v19 .cb-header{z-index:46}
+.design-v19 .cb-header-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.design-v19 .cb-header .icon-button svg{width:20px;height:20px;display:block}
+.design-v19 .notif-button{position:relative}
+.design-v19 .notif-badge[hidden]{display:none!important}
+.design-v19 .notif-badge{
+  position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;
+  display:grid;place-items:center;font-size:9.5px;font-weight:900;line-height:1;letter-spacing:0;
+  background:linear-gradient(180deg,#ff345c,#c80e34);color:#fff;
+  border:1.5px solid #050d1c;box-shadow:0 0 12px rgba(255,45,85,.65);pointer-events:none;
+  font-variant-numeric:tabular-nums
+}
+.design-v19 .notif-badge.has-live{animation:mk97-pulse 1.8s ease-in-out infinite}
+
+/* Shared Glass Popover Scrim */
+.design-v19 .home-overlay-scrim[hidden]{display:none!important}
+.design-v19 .home-overlay-scrim{
+  position:fixed;inset:0;z-index:44;
+  background:rgba(2,6,14,.54);
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)
+}
+
+/* Fixed Frosted-Glass 3-Line Dropdown Menu with Merged Profile Hero Card */
+.design-v19 .cb-app .home-menu{
+  position:fixed!important;z-index:48!important;
+  top:max(66px,calc(env(safe-area-inset-top) + 58px))!important;
+  left:max(12px,calc((100vw - 1040px)/2 + 12px))!important;
+  right:auto;
+  width:min(352px,calc(100vw - 24px));
+  max-height:calc(var(--app-vh,100dvh) - 86px);
+  overflow-y:auto;overscroll-behavior:contain;
+  padding:12px;border-radius:22px;
+  background:linear-gradient(170deg,rgba(13,26,46,.94),rgba(5,12,24,.97));
+  backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
+  border:1px solid rgba(186,220,248,.18);
+  box-shadow:0 28px 72px rgba(0,0,0,.82),inset 0 1px 0 rgba(255,255,255,.14);
+  animation:mk97-menu-in .18s var(--ease) both
+}
+.design-v19 .home-menu-profile{
+  width:100%;display:flex;align-items:center;gap:11px;text-align:left;
+  padding:12px;margin-bottom:8px;border-radius:16px;
+  background:linear-gradient(135deg,rgba(242,201,93,.15),rgba(14,32,58,.90));
+  border:1px solid rgba(242,201,93,.34);
+  box-shadow:0 8px 22px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,244,200,.22);
+  color:#fff
+}
+.design-v19 .home-menu-profile:hover{
+  background:linear-gradient(135deg,rgba(242,201,93,.22),rgba(18,42,74,.95));
+  border-color:rgba(248,218,124,.62)
+}
+.design-v19 .home-menu-avatar{
+  position:relative;width:42px;height:42px;border-radius:50%;flex-shrink:0;
+  display:grid;place-items:center;
+  background:linear-gradient(145deg,rgba(28,50,82,.98),rgba(10,22,42,.98));
+  border:1.5px solid rgba(242,201,93,.68);color:#fae08a;
+  box-shadow:0 4px 12px rgba(0,0,0,.40)
+}
+.design-v19 .home-menu-avatar svg{width:20px;height:20px}
+.design-v19 .home-menu-avatar>i{
+  position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;
+  background:#6b87a0;border:2px solid #091628
+}
+.design-v19 .home-menu-profile.connected .home-menu-avatar>i{
+  background:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.85)
+}
+.design-v19 .home-menu-profile-copy{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:2px
+}
+.design-v19 .home-menu-profile-copy strong{
+  font-size:13.5px;font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .home-menu-profile-copy small{
+  font-size:10.5px;color:#b5cfe3;line-height:1.3
+}
+.design-v19 .home-menu-profile-pill{
+  flex-shrink:0;padding:4px 9px;border-radius:999px;
+  font-size:10.5px;font-weight:850;letter-spacing:.01em;
+  background:linear-gradient(135deg,#fae08d,#d49d2a);color:#07111e;
+  box-shadow:0 3px 10px rgba(242,201,93,.24)
+}
+.design-v19 .home-menu-section{
+  display:block;padding:8px 10px 4px;
+  font-size:9.5px;font-weight:850;letter-spacing:.16em;color:#efd07a
+}
+.design-v19 .home-menu .route-card{
+  min-height:42px;padding:7px 10px;gap:11px;border-radius:12px;
+  border:1px solid transparent;background:none;box-shadow:none;margin:0
+}
+.design-v19 .home-menu .route-card svg{
+  width:30px;height:30px;padding:6px;border-radius:9px;
+  background:rgba(66,197,255,.09);border:1px solid rgba(110,196,255,.16);color:#7cd4ff
+}
+.design-v19 .home-menu .route-card strong{font-size:13px;font-weight:650}
+.design-v19 .home-menu .route-card:hover{
+  background:rgba(66,197,255,.11);border-color:rgba(110,196,255,.22);transform:none
+}
+.design-v19 .home-menu .install-app-card{
+  margin-top:6px;background:rgba(242,201,93,.08);border-color:rgba(242,201,93,.24)
+}
+.design-v19 .home-menu .install-app-card svg{
+  background:rgba(242,201,93,.14);border-color:rgba(242,201,93,.34);color:#fae08a
+}
+
+/* Real In-App Notifications Center Popover */
+.design-v19 .notif-panel[hidden]{display:none!important}
+.design-v19 .notif-panel{
+  position:fixed;z-index:48;
+  top:max(66px,calc(env(safe-area-inset-top) + 58px));
+  right:max(12px,calc((100vw - 1040px)/2 + 12px));
+  width:min(378px,calc(100vw - 24px));
+  max-height:calc(var(--app-vh,100dvh) - 86px);
+  display:flex;flex-direction:column;overflow:hidden;border-radius:22px;
+  background:linear-gradient(170deg,rgba(13,26,46,.95),rgba(5,12,24,.98));
+  backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
+  border:1px solid rgba(186,220,248,.18);
+  box-shadow:0 28px 72px rgba(0,0,0,.84),inset 0 1px 0 rgba(255,255,255,.14);
+  animation:mk97-menu-in .18s var(--ease) both
+}
+.design-v19 .notif-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:13px 14px 11px;
+  background:rgba(255,255,255,.025);
+  border-bottom:1px solid rgba(180,214,244,.12)
+}
+.design-v19 .notif-kicker{
+  display:block;font-size:10px;font-weight:900;letter-spacing:.16em;color:#efd07a
+}
+.design-v19 .notif-head small{
+  display:block;font-size:11px;color:#93b2cc;margin-top:2px
+}
+.design-v19 .notif-head-actions{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.design-v19 .notif-action-btn{
+  min-height:28px;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:750;
+  background:rgba(255,255,255,.05);border:1px solid rgba(180,214,244,.16);color:#cde6fa
+}
+.design-v19 .notif-action-btn:hover{
+  background:rgba(66,197,255,.15);border-color:rgba(110,206,255,.42);color:#fff
+}
+.design-v19 .notif-live-strip[hidden]{display:none!important}
+.design-v19 .notif-live-strip{
+  padding:10px 12px 6px;display:grid;gap:7px;
+  border-bottom:1px solid rgba(180,214,244,.10)
+}
+.design-v19 .notif-live-chip{
+  width:100%;display:flex;align-items:center;gap:10px;text-align:left;
+  padding:9px 11px;border-radius:13px;min-height:44px;
+  background:linear-gradient(135deg,rgba(234,31,72,.18),rgba(20,18,40,.92));
+  border:1px solid rgba(255,102,134,.36);color:#fff
+}
+.design-v19 .notif-live-chip:hover{border-color:rgba(255,134,160,.65);background:linear-gradient(135deg,rgba(234,31,72,.26),rgba(24,22,48,.96))}
+.design-v19 .notif-live-chip>i{
+  width:8px;height:8px;border-radius:50%;flex-shrink:0;
+  background:#ff345c;box-shadow:0 0 10px rgba(255,52,92,.85);animation:mk97-pulse 1.4s ease-in-out infinite
+}
+.design-v19 .notif-live-chip>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.design-v19 .notif-live-chip strong{font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .notif-live-chip small{font-size:10.5px;color:#ffc8d4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .notif-live-chip>b{font-size:11px;font-weight:800;color:#ffe6ec;flex-shrink:0}
+
+.design-v19 .notif-list{
+  flex:1;overflow-y:auto;padding:10px 12px;display:grid;gap:8px;min-height:120px
+}
+.design-v19 .notif-item{
+  display:flex;align-items:flex-start;gap:10px;padding:10px 11px;border-radius:13px;
+  background:rgba(12,25,44,.70);border:1px solid rgba(180,214,244,.10)
+}
+.design-v19 .notif-item.is-unread{
+  background:rgba(16,36,64,.90);border-color:rgba(110,196,255,.30)
+}
+.design-v19 .notif-tone-dot{
+  width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0;
+  background:#42c5ff;box-shadow:0 0 8px rgba(66,197,255,.65)
+}
+.design-v19 .notif-item.tone-live .notif-tone-dot,
+.design-v19 .notif-item.tone-error .notif-tone-dot{background:#ff345c;box-shadow:0 0 8px rgba(255,52,92,.7)}
+.design-v19 .notif-item.tone-warning .notif-tone-dot{background:var(--cb-gold);box-shadow:0 0 8px rgba(242,201,93,.7)}
+.design-v19 .notif-item.tone-success .notif-tone-dot{background:#66d2ff;box-shadow:0 0 8px rgba(102,210,255,.75)}
+.design-v19 .notif-item-body{flex:1;min-width:0}
+.design-v19 .notif-item-top{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px
+}
+.design-v19 .notif-item-top strong{font-size:12px;font-weight:750;color:#f2f8fd;line-height:1.25}
+.design-v19 .notif-item-top time{font-size:10px;color:#7f9fb9;flex-shrink:0;font-variant-numeric:tabular-nums}
+.design-v19 .notif-item-body p{margin:0;font-size:11.5px;line-height:1.45;color:#b7d1e5;overflow-wrap:anywhere}
+
+.design-v19 .notif-empty{
+  padding:16px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px
+}
+.design-v19 .notif-empty strong{font-size:13.5px;font-weight:750;color:#fff}
+.design-v19 .notif-empty p{margin:0;font-size:11.5px;line-height:1.5;color:#8faec7;max-width:280px}
+.design-v19 .notif-status-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:6px}
+.design-v19 .notif-status-chips span{
+  padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:700;
+  background:rgba(255,255,255,.05);border:1px solid rgba(180,214,244,.16);color:#cfe6fa
+}
+
+.design-v19 .notif-foot{
+  padding:10px 12px;background:rgba(3,9,18,.68);
+  border-top:1px solid rgba(180,214,244,.10)
+}
+.design-v19 .notif-footer-btn{
+  width:100%;min-height:38px;padding:6px 12px;border-radius:11px;
+  display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:#cfeaff;
+  background:rgba(255,255,255,.045);border:1px solid rgba(180,214,244,.14)
+}
+.design-v19 .notif-footer-btn:hover{background:rgba(66,197,255,.14);border-color:rgba(110,206,255,.38);color:#fff}
+.design-v19 .notif-footer-btn svg{width:17px;height:17px;color:var(--cb-accent-bright)}
+.design-v19 .notif-footer-btn>span:last-child{margin-left:auto;font-size:16px;color:#8fb2cd}
+
+/* Extra Luxury Polish Across Dock Icons, Drawers & Cards */
+.design-v19 .cb-bottom-nav button.active svg{
+  filter:drop-shadow(0 0 8px rgba(66,197,255,.58))
+}
+.design-v19 .drawer .panel{
+  border-radius:16px;
+  background:linear-gradient(165deg,rgba(13,26,46,.90),rgba(7,15,28,.96));
+  border:1px solid rgba(180,214,244,.14);
+  box-shadow:0 10px 26px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07)
+}
+.design-v19 .drawer .route-card{
+  border-radius:16px;
+  background:linear-gradient(160deg,rgba(14,28,48,.88),rgba(7,15,28,.95));
+  border:1px solid rgba(180,214,244,.13);
+  box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.07)
+}
+
+@media(max-width:520px){
+  .design-v19 .cb-app .home-menu,
+  .design-v19 .notif-panel{
+    left:12px!important;right:12px!important;width:calc(100vw - 24px)!important
+  }
+}
+@media(orientation:landscape) and (max-height:540px){
+  .design-v19 .cb-header .icon-button svg{width:18px;height:18px}
+  .design-v19 .cb-app .home-menu,
+  .design-v19 .notif-panel{
+    top:max(52px,calc(env(safe-area-inset-top) + 46px))!important;
+    max-height:calc(var(--app-vh,100dvh) - 62px)!important
+  }
+}

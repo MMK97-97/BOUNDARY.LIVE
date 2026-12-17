@@ -23,8 +23,11 @@ export function installInterface({ state, ui, home, notice }) {
   const locked = () => Boolean(state.live || state.starting || state.stopping);
 
   function closeMenu() {
-    $('homeMenu').hidden = true;
-    $('homeMenuButton').setAttribute('aria-expanded', 'false');
+    if ($('homeMenu')) $('homeMenu').hidden = true;
+    $('homeMenuButton')?.setAttribute('aria-expanded', 'false');
+    if ($('notificationsPanel')) $('notificationsPanel').hidden = true;
+    $('notificationsButton')?.setAttribute('aria-expanded', 'false');
+    if ($('homeOverlayScrim')) $('homeOverlayScrim').hidden = true;
   }
   function maskSecrets() {
     for (const button of document.querySelectorAll('[data-password-toggle]')) {
@@ -115,12 +118,29 @@ export function installInterface({ state, ui, home, notice }) {
   $('ytBroadcastForm').addEventListener('submit', () => { createPending = true; });
   for (const button of document.querySelectorAll('[data-route]')) button.addEventListener('click', () => navigate(button.dataset.route));
   $('homeMenuButton').addEventListener('click', () => {
-    const open = $('homeMenu').hidden; $('homeMenu').hidden = !open;
-    $('homeMenuButton').setAttribute('aria-expanded', String(open));
-    if (open) $('homeMenu').querySelector('button').focus();
+    const open = $('homeMenu').hidden;
+    closeMenu();
+    if (open) {
+      $('homeMenu').hidden = false;
+      $('homeMenuButton').setAttribute('aria-expanded', 'true');
+      if ($('homeOverlayScrim')) $('homeOverlayScrim').hidden = false;
+      $('homeMenu').querySelector('button')?.focus();
+    }
   });
-  document.addEventListener('click', event => { if (!event.target.closest('#homeMenu, #homeMenuButton')) closeMenu(); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('homeMenu').hidden) { closeMenu(); $('homeMenuButton').focus(); } });
+  $('homeOverlayScrim')?.addEventListener('click', closeMenu);
+  document.addEventListener('click', event => {
+    if (!event.target.closest('#homeMenu, #homeMenuButton, #notificationsPanel, #notificationsButton')) closeMenu();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      const menuOpen = $('homeMenu') && !$('homeMenu').hidden;
+      const notifOpen = $('notificationsPanel') && !$('notificationsPanel').hidden;
+      if (menuOpen || notifOpen) {
+        closeMenu();
+        (menuOpen ? $('homeMenuButton') : $('notificationsButton'))?.focus();
+      }
+    }
+  });
   $('authUseToken').addEventListener('click', () => {
     authMode = 'token'; $('legacyConnectionDetails').open = true; update(); $('relayToken').focus();
   });
@@ -218,8 +238,24 @@ export function installInterface({ state, ui, home, notice }) {
     else if (currentPanel === 'events' && previousEvent && !hasEvent && !state.youtubeBusy && state.info?.youtube?.connected) ui.panel('youtubecreate');
     previousEvent = hasEvent;
     $('publishReminder').textContent = state.live ? 'Sending camera · check platform publication' : 'Camera upload · publish from platform controls';
+    if ($('homeMenuProfile')) {
+      const signedIn = Boolean(state.session);
+      const rawIdentity = String($('accountIdentity')?.textContent || '').replace(/^Signed in as\s*/i, '').trim();
+      $('homeMenuProfile').classList.toggle('connected', signedIn);
+      if ($('homeMenuAccountName')) {
+        $('homeMenuAccountName').textContent = signedIn ? (rawIdentity || 'MK97 Studio Operator') : 'Sign in to MK97';
+      }
+      if ($('homeMenuAccountSub')) {
+        $('homeMenuAccountSub').textContent = signedIn
+          ? (state.info?.encoder?.ready ? 'Cloud studio connected · Ready to broadcast' : 'Cloud session active · Manage account')
+          : 'Connect cloud studio & saved platforms';
+      }
+      if ($('homeMenuProfileCta')) {
+        $('homeMenuProfileCta').textContent = signedIn ? 'Account ›' : 'Sign in ›';
+      }
+    }
     updateSteps();
   }
   viewChanged(state.session ? 'home' : 'auth'); update();
-  return { update, navigate, opened, closed, back, viewChanged, get view() { return view; }, get panel() { return currentPanel; } };
+  return { update, navigate, opened, closed, back, viewChanged, closePopovers: closeMenu, get view() { return view; }, get panel() { return currentPanel; } };
 }
