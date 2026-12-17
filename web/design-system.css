@@ -1990,3 +1990,304 @@ body.design-v19{
   }
   .design-v19 .cb-home-cards>.cb-live-quiet-banner{grid-column:1 / -1}
 }
+
+/* ==========================================================================
+   v55: MK97 4.0 Luxury Broadcast Redesign — Featured Hero Matchup Cards,
+   Floating Liquid-Glass Pill Dock, Brushed Champagne-Gold League Selector,
+   Responsive 2-Column Desktop/Tablet Grids & Cinema Control Room Polish
+   (Strict MK97 Obsidian Deep-Blue & Champagne-Gold; zero Cricbuzz green)
+   ========================================================================== */
+
+/* Deep Midnight Stadium Ambient Canvas */
+.design-v19 .home-screen,.design-v19 .auth-screen{
+  background:
+    radial-gradient(ellipse 96% 42% at 50% -14%,rgba(16,124,255,.20),transparent 62%),
+    radial-gradient(ellipse 52% 32% at 88% 92%,rgba(242,201,93,.09),transparent 64%),
+    radial-gradient(ellipse 46% 26% at 10% 78%,rgba(56,189,248,.07),transparent 62%),
+    linear-gradient(180deg,#02060f 0%,#050d1c 54%,#02060e 100%)
+}
+
+/* Top App Bar with Specular Gold/Sapphire Horizon Hairline */
+.design-v19 .cb-header{
+  background:rgba(4,10,20,.76);
+  backdrop-filter:blur(26px) saturate(180%);
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  border-bottom:1px solid rgba(255,255,255,.07);
+  box-shadow:0 10px 32px rgba(0,0,0,.44)
+}
+.design-v19 .cb-header::after{
+  content:'';position:absolute;left:12%;right:12%;bottom:-1px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(66,197,255,.42) 32%,rgba(242,201,93,.48) 50%,rgba(66,197,255,.42) 68%,transparent)
+}
+.design-v19 .cb-content{
+  max-width:1040px;
+  padding-bottom:max(114px,calc(env(safe-area-inset-bottom) + 104px))!important
+}
+
+/* High-Contrast Brushed Champagne-Gold Active League Selector */
+.design-v19 .cb-league-bar{margin-bottom:14px}
+.design-v19 .cb-league-pills{gap:8px;padding:2px 0 3px}
+.design-v19 .cb-league-pills button{
+  min-height:36px;padding:5px 15px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(14,27,48,.88),rgba(8,17,32,.92));
+  border:1px solid rgba(180,214,244,.15);
+  box-shadow:0 3px 10px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.07);
+  color:#b6d0e6;font-size:12px;font-weight:800;letter-spacing:.04em
+}
+.design-v19 .cb-league-pills button.active{
+  background:linear-gradient(135deg,#fae08d 0%,#e5b646 52%,#c48d1e 100%);
+  border-color:#ffefc0;
+  color:#07111e;
+  box-shadow:0 6px 22px rgba(242,201,93,.32),inset 0 1px 0 rgba(255,255,255,.60)
+}
+.design-v19 .cb-league-pills button[data-cb-club="refresh"],
+.design-v19 .cb-league-pills button[data-cb-club="custom"]{
+  background:rgba(255,255,255,.045);
+  border-color:rgba(180,214,244,.18);
+  color:#d9eeff
+}
+
+/* Sculpted Liquid-Glass Segmented Control */
+.design-v19 .cb-home-tabs{
+  padding:4px;border-radius:16px;margin-bottom:15px;
+  background:rgba(3,9,19,.92);
+  border:1px solid rgba(180,214,244,.14);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.62),0 4px 16px rgba(0,0,0,.25)
+}
+.design-v19 .cb-home-tabs button{
+  min-height:38px;border-radius:12px;font-size:12px;font-weight:800;letter-spacing:.01em
+}
+.design-v19 .cb-home-tabs button.active{
+  background:linear-gradient(180deg,rgba(32,62,102,.98) 0%,rgba(16,36,64,.98) 100%);
+  border-color:rgba(148,208,255,.38);
+  box-shadow:0 6px 16px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.22)
+}
+
+/* Featured Broadcast Hero Matchup Card (ESPN+ / Sky Sports Face-Off) */
+.design-v19 .cb-hero-card{
+  grid-column:1 / -1;
+  border-radius:22px;
+  background:
+    radial-gradient(ellipse 84% 68% at 50% 0%,rgba(28,124,255,.22),transparent 62%),
+    radial-gradient(ellipse 66% 56% at 50% 100%,rgba(242,201,93,.13),transparent 65%),
+    linear-gradient(165deg,rgba(16,34,62,.96) 0%,rgba(6,14,27,.99) 100%);
+  border:1px solid rgba(242,201,93,.28);
+  box-shadow:0 22px 54px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,240,192,.18)
+}
+.design-v19 .cb-hero-card.status-live{
+  border-color:rgba(255,68,104,.46);
+  background:
+    radial-gradient(ellipse 84% 68% at 50% 0%,rgba(235,28,70,.24),transparent 62%),
+    radial-gradient(ellipse 66% 56% at 50% 100%,rgba(24,116,255,.15),transparent 65%),
+    linear-gradient(165deg,rgba(24,22,48,.96) 0%,rgba(7,14,27,.99) 100%);
+  box-shadow:0 22px 54px rgba(0,0,0,.62),0 0 38px rgba(255,45,85,.14),inset 0 1px 0 rgba(255,190,204,.20)
+}
+.design-v19 .cb-hero-card::before{display:none}
+.design-v19 .cb-hero-card .cb-card-top{
+  padding:11px 16px;
+  background:linear-gradient(90deg,rgba(242,201,93,.08),rgba(255,255,255,.02),rgba(10,132,255,.07));
+  border-bottom:1px solid rgba(255,255,255,.08)
+}
+.design-v19 .cb-hero-card .cb-card-series{
+  font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#edd48a
+}
+.design-v19 .cb-hero-card.status-live .cb-card-series{color:#ffb3c3}
+.design-v19 .cb-hero-body{padding:16px 14px 14px;gap:12px}
+.design-v19 .cb-hero-faceoff{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:10px;align-items:center;width:100%
+}
+.design-v19 .cb-hero-side{
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;min-width:0
+}
+.design-v19 .cb-flag.cb-flag-lg{
+  width:46px;height:46px;border-radius:14px;font-size:13px;font-weight:900;letter-spacing:.02em;
+  box-shadow:0 10px 22px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.36)
+}
+.design-v19 .cb-hero-team-name{
+  font-size:13px;font-weight:750;color:#f3f9fd;line-height:1.25;letter-spacing:-.01em;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%
+}
+.design-v19 .cb-hero-score-box{
+  display:flex;flex-direction:column;align-items:center;gap:2px
+}
+.design-v19 .cb-hero-score-main{
+  font-size:24px;font-weight:900;letter-spacing:-.03em;line-height:1.05;
+  color:#fff;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-hero-score-main.is-placeholder{
+  font-size:13px;font-weight:700;color:#8aa8c2;letter-spacing:.02em
+}
+.design-v19 .cb-hero-score-ov{
+  font-size:11px;font-weight:650;color:#8baac4;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-hero-side.is-muted .cb-hero-team-name,
+.design-v19 .cb-hero-side.is-muted .cb-hero-score-main{color:#8aa5be}
+.design-v19 .cb-hero-side.is-winner .cb-hero-score-main{
+  background:linear-gradient(180deg,#ffffff 25%,#f7dc84 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent
+}
+.design-v19 .cb-hero-center{
+  display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0
+}
+.design-v19 .cb-hero-vs{
+  width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  font-size:10px;font-weight:900;letter-spacing:.08em;color:#ffea9e;
+  background:linear-gradient(160deg,rgba(242,201,93,.24),rgba(12,24,44,.94));
+  border:1px solid rgba(242,201,93,.50);
+  box-shadow:0 6px 16px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,244,200,.26)
+}
+.design-v19 .cb-hero-venue{
+  font-size:9.5px;font-weight:600;color:#83a2bd;max-width:78px;
+  text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .cb-hero-ribbon{
+  margin:2px 0 0;padding:8px 12px;border-radius:11px;border-top:0;text-align:center;
+  background:rgba(242,201,93,.09);border:1px solid rgba(242,201,93,.24);
+  font-size:12px;font-weight:750;color:#fae08a;white-space:normal;line-height:1.35
+}
+.design-v19 .cb-hero-ribbon.is-live{
+  background:rgba(234,31,72,.14);border-color:rgba(255,104,136,.34);color:#ffd2dc
+}
+.design-v19 .cb-view-all-btn{grid-column:1 / -1;border-radius:14px}
+
+/* Floating Liquid-Glass Pill Bottom Dock (Mobile + Desktop Signature Chrome) */
+.design-v19 .cb-bottom-nav{
+  left:50%;right:auto;transform:translateX(-50%);
+  bottom:max(12px,env(safe-area-inset-bottom));
+  width:min(calc(100% - 20px),444px);
+  padding:6px 8px;gap:2px;border-radius:26px;
+  background:linear-gradient(180deg,rgba(16,30,52,.84),rgba(6,13,25,.92));
+  backdrop-filter:blur(28px) saturate(190%);
+  -webkit-backdrop-filter:blur(28px) saturate(190%);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 18px 48px rgba(0,0,0,.74),0 0 0 1px rgba(10,132,255,.10),inset 0 1px 0 rgba(255,255,255,.18)
+}
+.design-v19 .cb-bottom-nav button{
+  min-height:48px;border-radius:16px;padding:4px 3px;color:#8aa8c2
+}
+.design-v19 .cb-bottom-nav button.active{
+  background:rgba(255,255,255,.08);color:#fff
+}
+.design-v19 .cb-bottom-nav button.active::before{
+  top:2px;width:20px;height:2.5px
+}
+.design-v19 .cb-bottom-nav button.cb-nav-live{
+  transform:translateY(-2px);border-radius:18px;margin:0 3px;
+  background:linear-gradient(155deg,#34b6ff 0%,#0a78ff 52%,#004cc4 100%);
+  border:1px solid rgba(175,232,255,.68);
+  box-shadow:0 8px 24px rgba(10,132,255,.46),inset 0 1px 0 rgba(255,255,255,.40)
+}
+.design-v19 .cb-bottom-nav button.cb-nav-live:active{transform:translateY(0) scale(.97)}
+
+/* Luxury Bento Broadcast Studio Deck */
+.design-v19 .cb-broadcast-deck .home-tiles{gap:12px}
+.design-v19 .cb-broadcast-deck .home-tile{
+  min-height:142px;padding:18px 14px;border-radius:20px;
+  background:linear-gradient(160deg,rgba(16,34,60,.94),rgba(7,15,29,.98));
+  border:1px solid rgba(180,214,244,.15);
+  box-shadow:0 14px 34px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.09)
+}
+.design-v19 .cb-broadcast-deck .home-tile::after{
+  content:'';position:absolute;right:-26px;bottom:-26px;width:96px;height:96px;border-radius:50%;
+  background:radial-gradient(circle,rgba(66,197,255,.16),transparent 70%);pointer-events:none
+}
+.design-v19 .cb-broadcast-deck .home-tile:nth-child(3)::after{
+  background:radial-gradient(circle,rgba(242,201,93,.22),transparent 70%)
+}
+.design-v19 .cb-broadcast-deck .home-tile:nth-child(4)::after{
+  background:radial-gradient(circle,rgba(99,102,241,.20),transparent 70%)
+}
+.design-v19 .cb-broadcast-deck .home-tile:nth-child(4)::before{
+  background:linear-gradient(90deg,transparent,#818cf8,transparent)
+}
+.design-v19 .cb-broadcast-deck .home-tile:nth-child(4) svg{
+  color:#a5b4fc;background:rgba(99,102,241,.14);border-color:rgba(129,140,248,.28)
+}
+.design-v19 .cb-broadcast-deck .home-tile svg{
+  width:44px;height:44px;padding:9px;border-radius:14px;
+  box-shadow:0 6px 16px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.16)
+}
+.design-v19 .cb-status-strip{
+  border-radius:18px;padding:13px 16px;
+  background:linear-gradient(145deg,rgba(12,26,46,.90),rgba(6,13,25,.96));
+  border:1px solid rgba(180,214,244,.14);
+  box-shadow:0 10px 26px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.07)
+}
+
+/* Cinematic Auth Hero Card */
+.design-v19 .auth-shell{
+  border-radius:28px;padding:28px 24px 26px;
+  background:
+    radial-gradient(ellipse 90% 44% at 50% 0%,rgba(28,124,255,.18),transparent 62%),
+    linear-gradient(168deg,rgba(15,31,55,.92),rgba(5,12,24,.97));
+  border:1px solid rgba(186,220,248,.18);
+  box-shadow:0 32px 84px rgba(0,0,0,.74),inset 0 1px 0 rgba(255,255,255,.13)
+}
+.design-v19 .auth-shell::before{
+  content:'';position:absolute;top:-1px;left:20%;right:20%;height:1.5px;border-radius:999px;
+  background:linear-gradient(90deg,transparent,rgba(242,201,93,.72),transparent);pointer-events:none
+}
+.design-v19 .auth-shell input:not([type=checkbox]):not([type=range]),
+.design-v19 .auth-shell .secure-field{border-radius:12px}
+.design-v19 .auth-shell .primary{border-radius:13px}
+
+/* Cinema Control-Room Polish for Live Studio (#studio) */
+.design-v19 .viewfinder{
+  border:1px solid rgba(110,196,255,.26);
+  box-shadow:0 20px 56px rgba(0,0,0,.64),inset 0 0 0 1px rgba(255,255,255,.06)
+}
+.design-v19 .player-controls{
+  background:linear-gradient(180deg,rgba(12,25,44,.94),rgba(5,12,24,.97));
+  border:1px solid rgba(180,214,244,.16);
+  box-shadow:0 12px 34px rgba(0,0,0,.56),inset 0 1px 0 rgba(255,255,255,.10)
+}
+.design-v19 .side-actions button{
+  background:linear-gradient(165deg,rgba(14,28,48,.92),rgba(7,15,28,.96));
+  border:1px solid rgba(180,214,244,.14);
+  box-shadow:0 6px 18px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.08)
+}
+
+/* Responsive Desktop & Tablet Multi-Column Broadcast Grids (>= 720px) */
+@media(min-width:720px){
+  .design-v19 .cb-home-cards{
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch
+  }
+  .design-v19 .cb-home-cards>.cb-scrape-bar,
+  .design-v19 .cb-home-cards>.cb-carousel-empty,
+  .design-v19 .cb-home-cards>.cb-recent-head,
+  .design-v19 .cb-home-cards>.cb-live-quiet-banner,
+  .design-v19 .cb-home-cards>.cb-hero-card,
+  .design-v19 .cb-home-cards>.cb-view-all-btn{grid-column:1 / -1}
+  .design-v19 .cb-hero-faceoff{padding:10px 24px 6px;gap:20px}
+  .design-v19 .cb-flag.cb-flag-lg{width:54px;height:54px;border-radius:16px;font-size:15px}
+  .design-v19 .cb-hero-team-name{font-size:15px}
+  .design-v19 .cb-hero-score-main{font-size:30px}
+  .design-v19 .cb-hero-vs{width:38px;height:38px;font-size:11px}
+  .design-v19 .cb-hero-venue{max-width:160px;font-size:10.5px}
+  .design-v19 .cb-feed-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .design-v19 .cb-feed-grid .cb-feed-row:nth-child(odd){border-right:1px solid rgba(164,206,238,.09)}
+}
+@media(min-width:1080px){
+  .design-v19 .cb-header{
+    padding-left:calc((100% - 1040px)/2 + 14px)!important;
+    padding-right:calc((100% - 1040px)/2 + 14px)!important
+  }
+}
+
+/* Mobile Landscape Compact Floating Pill Dock & Hero Scaling */
+@media(orientation:landscape) and (max-height:540px){
+  .design-v19 .cb-content{
+    padding-bottom:max(72px,calc(env(safe-area-inset-bottom) + 64px))!important
+  }
+  .design-v19 .cb-bottom-nav{
+    bottom:max(6px,env(safe-area-inset-bottom));
+    width:min(calc(100% - 24px),480px);
+    padding:3px 6px;border-radius:20px
+  }
+  .design-v19 .cb-bottom-nav button{min-height:40px;border-radius:14px}
+  .design-v19 .cb-bottom-nav button.cb-nav-live{transform:none;border-radius:14px}
+  .design-v19 .cb-hero-body{padding:12px 16px 10px}
+  .design-v19 .cb-flag.cb-flag-lg{width:42px;height:42px;border-radius:12px;font-size:12px}
+  .design-v19 .cb-hero-score-main{font-size:22px}
+}

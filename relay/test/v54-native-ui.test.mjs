@@ -32,5 +32,5 @@ test('v54 native flagship UI styles preserve zero-green palette, frosted chrome,
   assert.ok(css.includes('var(--app-vh,100dvh)'), 'v53 orientation height stability preserved');
 
   const html = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
-  assert.match(html, /Build v54/);
+  assert.match(html, /Build v(5[4-9]|[6-9]\d|\d{3,})/);
 });

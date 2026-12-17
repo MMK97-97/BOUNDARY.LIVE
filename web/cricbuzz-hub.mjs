@@ -636,10 +636,11 @@ export function installCricbuzzHub({
       return wrap;
     };
 
-    const buildCardArticle = card => {
-      const article = el('article', null, 'cb-card' + (card.active ? ' active' : '') + ` status-${card.status}`);
+    const buildCardArticle = (card, { featured = false } = {}) => {
+      const article = el('article', null, 'cb-card' + (featured ? ' cb-hero-card' : '') + (card.active ? ' active' : '') + ` status-${card.status}`);
       const top = el('div', null, 'cb-card-top');
-      const series = el('span', card.fixtureOnly ? `${card.series}${card.ground ? ` · ${card.ground}` : ''}` : `${card.series} · #${card.matchId}`, 'cb-card-series');
+      const prefix = featured ? (card.status === 'live' ? 'LIVE SPOTLIGHT · ' : card.status === 'scheduled' ? 'NEXT FIXTURE · ' : 'FEATURED RESULT · ') : '';
+      const series = el('span', prefix + (card.fixtureOnly ? `${card.series}${card.ground ? ` · ${card.ground}` : ''}` : `${card.series} · #${card.matchId}`), 'cb-card-series');
       const badge = el(
         'span',
         card.status === 'live' ? '● LIVE' : card.status === 'complete' ? 'FINAL' : 'SCHEDULED',
@@ -647,7 +648,7 @@ export function installCricbuzzHub({
       );
       top.append(series, badge);
 
-      const body = el('button', null, 'cb-card-body');
+      const body = el('button', null, 'cb-card-body' + (featured ? ' cb-hero-body' : ''));
       body.type = 'button';
       body.setAttribute('aria-label', `Load ${card.team1} vs ${card.team2}`);
       const tone1 = teamCrestTone(card.team1, 0);
@@ -658,26 +659,58 @@ export function installCricbuzzHub({
       const t2Low = String(card.team2 || '').toLowerCase();
       const t1Won = card.status === 'complete' && summaryLow.includes('won') && (summaryLow.startsWith(t1Low) || summaryLow.startsWith(String(card.t1Code || '').toLowerCase()));
       const t2Won = card.status === 'complete' && !t1Won && summaryLow.includes('won') && (summaryLow.startsWith(t2Low) || summaryLow.startsWith(String(card.t2Code || '').toLowerCase()));
-      const makeTeamRow = (code, name, scoreStr, cls = '', toneIdx = 0, isWinner = false, isLoser = false) => {
-        const r = el('div', null, 'cb-team-row' + (isWinner ? ' is-winner' : isLoser ? ' is-muted' : ''));
-        const left = el('span', null, 'cb-team-left');
-        left.append(el('i', code.slice(0, 3), `cb-flag ${cls} cb-flag-${toneIdx}`), el('b', name));
-        const parts = splitScoreDisplay(scoreStr);
-        const scoreWrap = el('span', null, 'cb-team-score-wrap');
-        if (parts.main) {
-          scoreWrap.append(el('strong', parts.main, 'cb-team-score'));
-          if (parts.meta) scoreWrap.append(el('small', parts.meta, 'cb-team-overs'));
-        } else {
-          scoreWrap.append(el('strong', card.status === 'scheduled' ? '—' : 'Yet to bat', 'cb-team-score is-placeholder'));
-        }
-        r.append(left, scoreWrap);
-        return r;
-      };
-      body.append(
-        makeTeamRow(card.t1Code, card.team1, card.t1Score, 't1', tone1, t1Won, t2Won),
-        makeTeamRow(card.t2Code, card.team2, card.t2Score, 't2', tone2, t2Won, t1Won),
-        el('p', card.summary, 'cb-card-summary' + (card.status === 'complete' ? ' is-result' : card.status === 'live' ? ' is-live' : ''))
-      );
+
+      if (featured) {
+        const faceoff = el('div', null, 'cb-hero-faceoff');
+        const makeHeroSide = (code, name, scoreStr, cls, toneIdx, isWinner, isLoser) => {
+          const side = el('div', null, 'cb-hero-side' + (isWinner ? ' is-winner' : isLoser ? ' is-muted' : ''));
+          side.append(
+            el('i', code.slice(0, 3), `cb-flag cb-flag-lg ${cls} cb-flag-${toneIdx}`),
+            el('b', name, 'cb-hero-team-name')
+          );
+          const parts = splitScoreDisplay(scoreStr);
+          const scoreBox = el('div', null, 'cb-hero-score-box');
+          if (parts.main) {
+            scoreBox.append(el('strong', parts.main, 'cb-hero-score-main'));
+            if (parts.meta) scoreBox.append(el('span', parts.meta, 'cb-hero-score-ov'));
+          } else {
+            scoreBox.append(el('strong', card.status === 'scheduled' ? 'TBA' : 'Yet to bat', 'cb-hero-score-main is-placeholder'));
+          }
+          side.append(scoreBox);
+          return side;
+        };
+        const center = el('div', null, 'cb-hero-center');
+        center.append(el('span', 'VS', 'cb-hero-vs'));
+        if (card.ground) center.append(el('small', card.ground, 'cb-hero-venue'));
+        faceoff.append(
+          makeHeroSide(card.t1Code, card.team1, card.t1Score, 't1', tone1, t1Won, t2Won),
+          center,
+          makeHeroSide(card.t2Code, card.team2, card.t2Score, 't2', tone2, t2Won, t1Won)
+        );
+        const ribbon = el('p', (card.status === 'complete' && card.summary ? `★ ${card.summary}` : card.summary), 'cb-card-summary cb-hero-ribbon' + (card.status === 'complete' ? ' is-result' : card.status === 'live' ? ' is-live' : ''));
+        body.append(faceoff, ribbon);
+      } else {
+        const makeTeamRow = (code, name, scoreStr, cls = '', toneIdx = 0, isWinner = false, isLoser = false) => {
+          const r = el('div', null, 'cb-team-row' + (isWinner ? ' is-winner' : isLoser ? ' is-muted' : ''));
+          const left = el('span', null, 'cb-team-left');
+          left.append(el('i', code.slice(0, 3), `cb-flag ${cls} cb-flag-${toneIdx}`), el('b', name));
+          const parts = splitScoreDisplay(scoreStr);
+          const scoreWrap = el('span', null, 'cb-team-score-wrap');
+          if (parts.main) {
+            scoreWrap.append(el('strong', parts.main, 'cb-team-score'));
+            if (parts.meta) scoreWrap.append(el('small', parts.meta, 'cb-team-overs'));
+          } else {
+            scoreWrap.append(el('strong', card.status === 'scheduled' ? '—' : 'Yet to bat', 'cb-team-score is-placeholder'));
+          }
+          r.append(left, scoreWrap);
+          return r;
+        };
+        body.append(
+          makeTeamRow(card.t1Code, card.team1, card.t1Score, 't1', tone1, t1Won, t2Won),
+          makeTeamRow(card.t2Code, card.team2, card.t2Score, 't2', tone2, t2Won, t1Won),
+          el('p', card.summary, 'cb-card-summary' + (card.status === 'complete' ? ' is-result' : card.status === 'live' ? ' is-live' : ''))
+        );
+      }
       body.addEventListener('click', () => openCardMatch(card));
 
       article.append(top, body, renderCardFooter(card));
@@ -694,7 +727,7 @@ export function installCricbuzzHub({
           scheduleMatches: state.scheduleMatches,
           filter: 'complete',
           clubId: activeClub
-        }).slice(0, 4);
+        }).slice(0, 5);
         const quiet = el('div', null, 'cb-live-quiet-banner');
         const copy = el('div', null, 'cb-quiet-copy');
         copy.append(
@@ -721,7 +754,7 @@ export function installCricbuzzHub({
           viewAll.addEventListener('click', () => setHomeTab('complete'));
           heading.append(viewAll);
           frag.append(heading);
-          for (const rc of recentResults) frag.append(buildCardArticle(rc));
+          recentResults.forEach((rc, idx) => frag.append(buildCardArticle(rc, { featured: idx === 0 })));
         }
       } else if (homeTab === 'scheduled') {
         const empty = el('div', null, 'cb-carousel-empty');
@@ -754,11 +787,11 @@ export function installCricbuzzHub({
     if (homeTab === 'scheduled') {
       frag.append(makeScheduleScrapeTools());
     }
-    for (const card of cards) {
-      frag.append(buildCardArticle(card));
-    }
+    cards.forEach((card, idx) => {
+      frag.append(buildCardArticle(card, { featured: idx === 0 }));
+    });
     if (homeTab !== 'scheduled' && allFiltered.length > cards.length) {
-      const moreBtn = el('button', `View all ${allFiltered.length} ${homeTab === 'complete' ? 'results' : 'matches'} in Matches ›`, 'secondary full cb-mini-btn');
+      const moreBtn = el('button', `View all ${allFiltered.length} ${homeTab === 'complete' ? 'results' : 'matches'} in Matches ›`, 'secondary full cb-mini-btn cb-view-all-btn');
       moreBtn.type = 'button';
       moreBtn.addEventListener('click', () => {
         setStatusFilter(homeTab);
@@ -836,6 +869,7 @@ export function installCricbuzzHub({
     for (const group of groups) {
       const wrap = el('div', null, `cb-feed-group group-${group.key}`);
       wrap.append(el('div', `${group.title} · ${group.items.length}`, 'cb-feed-group-title'));
+      const grid = el('div', null, 'cb-feed-grid');
       for (const card of group.items) {
         const row = el('div', null, 'cb-feed-row' + (card.active ? ' active' : ''));
         const main = el('button', null, 'cb-feed-main');
@@ -883,8 +917,9 @@ export function installCricbuzzHub({
           actions.append(el('span', `🔒 ${card.streamLabel || 'Match day only'}`, 'cb-lock-pill'));
         }
         row.append(main, actions);
-        wrap.append(row);
+        grid.append(row);
       }
+      wrap.append(grid);
       frag.append(wrap);
     }
     root.replaceChildren(frag);
