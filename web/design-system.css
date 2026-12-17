@@ -1558,3 +1558,435 @@ body.at-home .cb-bottom-nav{display:grid}
   .auth-wordmark{height:88px}
   .auth-kicker{margin-bottom:10px}
 }
+
+/* ==========================================================================
+   v54: MK97 3.0 Obsidian Native — Flagship App Chrome, Frosted Glass Surfaces,
+   Refined Visual Hierarchy, Multi-Palette Team Crests, Skeletons & Sheets
+   (Strict MK97 Deep-Blue & Champagne-Gold palette; zero Cricbuzz green)
+   ========================================================================== */
+@keyframes mk97-shimmer{
+  0%{background-position:200% 0}
+  100%{background-position:-200% 0}
+}
+@keyframes mk97-view-in{
+  from{opacity:0;transform:translateY(6px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes mk97-sheet-in{
+  from{opacity:0;transform:translateY(18px)}
+  to{opacity:1;transform:translateY(0)}
+}
+
+/* Native App Interaction Feel & Sleek Scrollbars */
+body.design-v19{
+  overscroll-behavior:none;
+  -webkit-tap-highlight-color:transparent;
+  background:#030812
+}
+.design-v19 header,.design-v19 nav,.design-v19 button,.design-v19 .cb-card,.design-v19 .home-tile,
+.design-v19 .cb-tabs,.design-v19 .cb-home-tabs,.design-v19 .cb-league-pills,.design-v19 .cb-status-pills{
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+.design-v19 .home-screen,.design-v19 .auth-screen{
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(148,198,238,.20) transparent;
+  background:
+    radial-gradient(ellipse 92% 38% at 50% -10%,rgba(14,132,255,.16),transparent 62%),
+    radial-gradient(ellipse 56% 28% at 92% 95%,rgba(242,201,93,.07),transparent 65%),
+    linear-gradient(180deg,#030812 0%,#050d1b 52%,#030710 100%)
+}
+.design-v19 .home-screen::-webkit-scrollbar,.design-v19 .auth-screen::-webkit-scrollbar,.design-v19 .drawer::-webkit-scrollbar{width:5px;height:5px}
+.design-v19 .home-screen::-webkit-scrollbar-track,.design-v19 .auth-screen::-webkit-scrollbar-track,.design-v19 .drawer::-webkit-scrollbar-track{background:transparent}
+.design-v19 .home-screen::-webkit-scrollbar-thumb,.design-v19 .auth-screen::-webkit-scrollbar-thumb,.design-v19 .drawer::-webkit-scrollbar-thumb{background:rgba(148,198,238,.18);border-radius:999px}
+@media(max-width:900px){
+  .design-v19 .home-screen,.design-v19 .auth-screen,.design-v19 .drawer{scrollbar-width:none}
+  .design-v19 .home-screen::-webkit-scrollbar,.design-v19 .auth-screen::-webkit-scrollbar,.design-v19 .drawer::-webkit-scrollbar{display:none}
+}
+
+/* Frosted Glass Native Top App Bar */
+.design-v19 .cb-header{
+  background:rgba(5,12,24,.78);
+  backdrop-filter:blur(22px) saturate(165%);
+  -webkit-backdrop-filter:blur(22px) saturate(165%);
+  border-bottom:1px solid rgba(180,214,244,.11);
+  box-shadow:0 8px 28px rgba(0,0,0,.38),inset 0 -1px 0 rgba(255,255,255,.04)
+}
+.design-v19 .cb-header .brand-wordmark{
+  border-radius:8px;
+  filter:drop-shadow(0 2px 10px rgba(66,197,255,.20))
+}
+.design-v19 .cb-header .icon-button{
+  border-radius:999px;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(186,220,248,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  color:#e6f2fc
+}
+.design-v19 .cb-header .icon-button:hover{
+  background:rgba(66,197,255,.14);
+  border-color:rgba(110,206,255,.42);
+  color:#fff
+}
+.design-v19 .cb-header .profile-button{
+  background:linear-gradient(145deg,rgba(26,46,76,.96),rgba(10,22,40,.98));
+  border:1px solid rgba(242,201,93,.62);
+  box-shadow:0 2px 10px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,236,174,.26);
+  color:#fae08a
+}
+.design-v19 .cb-header-pill{
+  padding:4px 10px;
+  background:rgba(16,38,66,.75);
+  border:1px solid rgba(110,196,255,.32);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+  color:#ccebff;
+  letter-spacing:.08em
+}
+.design-v19 .cb-header-pill.live,.design-v19 .cb-header-pill.on-air{
+  background:linear-gradient(180deg,#f0224a,#be0d31);
+  border-color:rgba(255,154,174,.75);
+  box-shadow:0 0 16px rgba(240,34,74,.45),inset 0 1px 0 rgba(255,255,255,.25)
+}
+
+/* Smooth Entrance on Page Switch */
+.design-v19 .cb-app[data-cb-page="home"] #cbCarouselSection,
+.design-v19 .cb-app[data-cb-page="matches"] #cbLeagueFeedSection,
+.design-v19 .cb-app[data-cb-page="match"] #cbMatchCenter,
+.design-v19 .cb-app[data-cb-page="studio"] .cb-broadcast-deck{
+  animation:mk97-view-in .2s var(--ease) both
+}
+
+/* Refined Section Headers & Champagne-Gold Active League Selector */
+.design-v19 .cb-section-kicker{
+  font-size:10.5px;font-weight:850;letter-spacing:.14em;color:#efd07a
+}
+.design-v19 .cb-see-all-btn{
+  color:#8cd3ff;font-size:11.5px;font-weight:750;letter-spacing:.01em
+}
+.design-v19 .cb-league-pills{gap:7px;padding:1px 0 2px}
+.design-v19 .cb-league-pills button{
+  min-height:34px;padding:4px 13px;border-radius:999px;
+  background:rgba(11,23,40,.82);
+  border:1px solid rgba(170,210,245,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  color:#a8c5dc;font-size:11.5px;font-weight:750;letter-spacing:.02em
+}
+.design-v19 .cb-league-pills button.active{
+  background:linear-gradient(180deg,rgba(242,201,93,.22) 0%,rgba(196,144,32,.14) 100%);
+  border-color:rgba(242,201,93,.76);
+  color:#fff6d6;
+  box-shadow:0 4px 16px rgba(242,201,93,.16),inset 0 1px 0 rgba(255,244,200,.30)
+}
+.design-v19 .cb-league-pills button[data-cb-club="refresh"],
+.design-v19 .cb-league-pills button[data-cb-club="custom"]{
+  background:rgba(255,255,255,.04);
+  border-color:rgba(170,210,245,.18);
+  color:#cde8ff
+}
+.design-v19 .cb-league-pills button[data-cb-club="refresh"]{
+  min-width:34px;padding:4px 9px
+}
+
+/* iOS / Apple-Sports Recessed Segmented Control (Live / Schedule / Results) */
+.design-v19 .cb-home-tabs{
+  gap:4px;padding:4px;border-radius:14px;margin-bottom:13px;
+  background:rgba(4,10,20,.92);
+  border:1px solid rgba(170,210,245,.13);
+  box-shadow:inset 0 2px 7px rgba(0,0,0,.55)
+}
+.design-v19 .cb-home-tabs button{
+  min-height:36px;padding:4px 6px;border-radius:10px;border:1px solid transparent;
+  background:none;color:#89a9c4;font-size:11.5px;font-weight:750;letter-spacing:.01em
+}
+.design-v19 .cb-home-tabs button.active{
+  background:linear-gradient(180deg,rgba(30,56,92,.96) 0%,rgba(16,34,60,.98) 100%);
+  border-color:rgba(130,198,255,.34);
+  color:#fff;
+  box-shadow:0 4px 14px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.18)
+}
+.design-v19 .cb-home-tabs button.has-live{color:#ffb3c3}
+.design-v19 .cb-home-tabs button.has-live.active{
+  background:linear-gradient(180deg,rgba(150,20,48,.88),rgba(92,12,30,.95));
+  border-color:rgba(255,116,144,.52);
+  color:#fff
+}
+
+/* Compact Native Live-Quiet Status Strip & Shimmer Loading Skeletons */
+.design-v19 .cb-live-quiet-banner{
+  grid-column:1 / -1;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:11px 13px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(14,28,48,.86),rgba(7,15,28,.94));
+  border:1px solid rgba(170,210,245,.13);
+  box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.07)
+}
+.design-v19 .cb-quiet-copy{
+  display:flex;align-items:center;gap:9px;font-size:12px;font-weight:650;color:#d6e8f7;min-width:0
+}
+.design-v19 .cb-quiet-dot{
+  width:7px;height:7px;border-radius:50%;flex-shrink:0;
+  background:var(--cb-gold);box-shadow:0 0 8px rgba(242,201,93,.65)
+}
+.design-v19 .cb-quiet-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.design-v19 .cb-quiet-chip{
+  min-height:28px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:750;
+  background:rgba(255,255,255,.06);border:1px solid rgba(170,210,245,.20);color:#d9eeff;white-space:nowrap
+}
+.design-v19 .cb-quiet-chip:hover{background:rgba(66,197,255,.16);border-color:rgba(110,206,255,.45);color:#fff}
+.design-v19 .cb-quiet-chip.primary-chip{
+  background:rgba(10,132,255,.22);border-color:rgba(82,190,255,.48);color:#e6f6ff
+}
+
+.design-v19 .cb-skeleton-card{
+  padding:14px;gap:10px;pointer-events:none;
+  background:linear-gradient(165deg,rgba(12,24,42,.88),rgba(6,13,25,.95))
+}
+.design-v19 .cb-skel-line{
+  height:12px;border-radius:999px;width:100%;
+  background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(140,200,248,.11) 50%,rgba(255,255,255,.04) 75%);
+  background-size:200% 100%;
+  animation:mk97-shimmer 1.5s linear infinite
+}
+.design-v19 .cb-skel-top{width:46%;height:10px}
+.design-v19 .cb-skel-row{height:18px;border-radius:8px}
+.design-v19 .cb-skel-row.short{width:76%}
+.design-v19 .cb-skel-foot{width:34%;height:10px;margin-top:4px}
+
+/* Flagship Broadcast Match Cards, Multi-Palette Crests & Split Score Typography */
+.design-v19 .cb-home-cards{gap:12px}
+.design-v19 .cb-card{
+  position:relative;border-radius:18px;overflow:hidden;
+  background:linear-gradient(165deg,rgba(14,29,50,.92) 0%,rgba(7,15,28,.98) 100%);
+  border:1px solid rgba(175,214,248,.13);
+  box-shadow:0 10px 28px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.08);
+  transition:transform .16s var(--ease),border-color .16s var(--ease),box-shadow .16s var(--ease)
+}
+.design-v19 .cb-card::before{
+  content:'';position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;
+  background:rgba(148,198,238,.28);z-index:1
+}
+.design-v19 .cb-card.status-live::before{
+  background:linear-gradient(180deg,#ff3b60,#c81036);
+  box-shadow:0 0 12px rgba(255,45,85,.60)
+}
+.design-v19 .cb-card.status-scheduled::before{
+  background:linear-gradient(180deg,#f5d061,#c6911e)
+}
+.design-v19 .cb-card.status-complete::before{
+  background:linear-gradient(180deg,rgba(96,178,248,.72),rgba(40,98,168,.38))
+}
+.design-v19 .cb-card:hover{
+  border-color:rgba(116,198,255,.32);
+  box-shadow:0 14px 34px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.12)
+}
+.design-v19 .cb-card:active{transform:scale(.988)}
+.design-v19 .cb-card.active{
+  border-color:rgba(110,206,255,.58);
+  box-shadow:0 12px 32px rgba(10,132,255,.22),inset 0 1px 0 rgba(255,255,255,.14)
+}
+.design-v19 .cb-card-top{
+  padding:9px 13px 8px 15px;
+  background:rgba(255,255,255,.025);
+  border-bottom:1px solid rgba(164,206,238,.08)
+}
+.design-v19 .cb-card-series{
+  font-size:10.5px;font-weight:650;color:#8aaac4;letter-spacing:.01em
+}
+.design-v19 .cb-pill{
+  padding:2.5px 8px;font-size:9px;font-weight:900;letter-spacing:.08em
+}
+.design-v19 .cb-pill.live{
+  background:linear-gradient(180deg,#ea1f48,#b60c2d);
+  color:#fff;box-shadow:0 0 12px rgba(234,31,72,.45)
+}
+.design-v19 .cb-pill.complete{
+  background:rgba(148,200,244,.11);color:#b7d9f5;border:1px solid rgba(148,200,244,.24)
+}
+.design-v19 .cb-pill.scheduled{
+  background:rgba(242,201,93,.15);color:#ffe494;border:1px solid rgba(242,201,93,.34)
+}
+.design-v19 .cb-card-body{
+  gap:9px;padding:12px 13px 11px 15px
+}
+.design-v19 .cb-team-row{gap:10px}
+.design-v19 .cb-team-left{gap:10px}
+.design-v19 .cb-team-left b{
+  font-size:14px;font-weight:750;letter-spacing:-.015em;color:#f4f9fd
+}
+.design-v19 .cb-team-row.is-winner .cb-team-left b,
+.design-v19 .cb-team-row.is-winner .cb-team-score{color:#fff}
+.design-v19 .cb-team-row.is-muted .cb-team-left b,
+.design-v19 .cb-team-row.is-muted .cb-team-score{color:#8aa6be;font-weight:650}
+
+/* 6 Broadcast-Safe Team Crest Palettes (Obsidian, Gold, Indigo, Crimson, Cobalt, Copper — Zero Green) */
+.design-v19 .cb-flag{
+  width:30px;height:30px;border-radius:9px;font-size:9.5px;font-weight:900;letter-spacing:.01em;
+  box-shadow:0 4px 10px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.28)
+}
+.design-v19 .cb-flag.cb-flag-sm{width:24px;height:24px;border-radius:7px;font-size:8.5px}
+.design-v19 .cb-flag-0{background:linear-gradient(145deg,#1b7fff,#094091);color:#fff}
+.design-v19 .cb-flag-1{background:linear-gradient(145deg,#dfb03d,#8a600e);color:#fffaf0}
+.design-v19 .cb-flag-2{background:linear-gradient(145deg,#6366f1,#2e2a7a);color:#fff}
+.design-v19 .cb-flag-3{background:linear-gradient(145deg,#e11d48,#7f0d2b);color:#fff}
+.design-v19 .cb-flag-4{background:linear-gradient(145deg,#0284c7,#0c3d69);color:#fff}
+.design-v19 .cb-flag-5{background:linear-gradient(145deg,#d97706,#78350f);color:#fff7e6}
+
+.design-v19 .cb-team-score-wrap{
+  display:inline-flex;align-items:baseline;gap:5px;flex-shrink:0
+}
+.design-v19 .cb-team-score{
+  font-size:16px;font-weight:850;letter-spacing:-.02em;color:#f6fbff;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-team-score.is-placeholder{
+  font-size:12px;font-weight:600;color:#7d9cb6
+}
+.design-v19 .cb-team-overs{
+  font-size:11px;font-weight:650;color:#84a3be;font-variant-numeric:tabular-nums;white-space:nowrap
+}
+.design-v19 .cb-card-summary{
+  margin:3px 0 0;padding-top:8px;border-top:1px solid rgba(164,206,238,.08);
+  font-size:11.5px;font-weight:650;color:#8ad2ff;letter-spacing:.005em
+}
+.design-v19 .cb-card-summary.is-result{color:#f2d479}
+.design-v19 .cb-card-summary.is-live{color:#ff9fb3}
+.design-v19 .cb-card-foot{
+  padding:7px 12px 7px 14px;
+  background:rgba(3,9,18,.62);
+  border-top:1px solid rgba(164,206,238,.08)
+}
+.design-v19 .cb-link-btn{font-size:11.5px;font-weight:700;border-radius:8px;padding:4px 8px}
+.design-v19 .cb-stream-btn{
+  background:linear-gradient(180deg,#1ea3ff,#0669e8);
+  border:1px solid rgba(125,215,255,.55);
+  color:#fff;padding:4px 12px;
+  box-shadow:0 4px 12px rgba(10,124,255,.32),inset 0 1px 0 rgba(255,255,255,.26)
+}
+.design-v19 .cb-lock-pill{
+  padding:3px 9px;background:rgba(255,255,255,.04);border:1px solid rgba(164,206,238,.16);color:#91aec6
+}
+
+/* Matches Feed & Search Polish */
+.design-v19 .cb-matches-search{
+  min-height:42px;border-radius:12px;padding:8px 36px 8px 14px;
+  background:rgba(6,15,28,.92);border:1px solid rgba(164,206,238,.18);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.38)
+}
+.design-v19 .cb-feed-group{
+  border-radius:18px;
+  background:linear-gradient(165deg,rgba(13,27,46,.90),rgba(6,14,26,.97));
+  border:1px solid rgba(175,214,248,.13);
+  box-shadow:0 10px 26px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.06)
+}
+.design-v19 .cb-feed-row{padding:11px 13px}
+.design-v19 .cb-feed-team{padding:1px 0}
+.design-v19 .cb-feed-team .cb-team-left b{font-size:13px}
+.design-v19 .cb-feed-team .cb-team-score{font-size:14.5px}
+
+/* Stadium Hero Match Center & Broadcast Studio Command Deck */
+.design-v19 .cb-match-center{
+  border-radius:20px;
+  background:linear-gradient(170deg,rgba(13,28,50,.94),rgba(6,14,26,.98));
+  border:1px solid rgba(175,214,248,.15);
+  box-shadow:0 18px 42px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.08)
+}
+.design-v19 .cb-tabs{
+  background:rgba(4,10,20,.88);border-bottom:1px solid rgba(175,214,248,.12)
+}
+.design-v19 .cb-tabs button{min-height:46px;font-size:12.5px;font-weight:750}
+.design-v19 .cb-tabs button.active{
+  color:#fff;border-bottom-color:var(--cb-gold);
+  background:linear-gradient(180deg,rgba(242,201,93,.10),rgba(10,132,255,.08))
+}
+.design-v19 .cb-live-head{
+  padding:14px;margin:-2px 0 14px;border-radius:14px;
+  background:linear-gradient(155deg,rgba(16,38,68,.75),rgba(7,16,30,.85));
+  border:1px solid rgba(164,206,238,.12)
+}
+.design-v19 .cb-live-runs{font-size:32px;letter-spacing:-.03em}
+.design-v19 .cb-ball{
+  min-width:28px;height:28px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 6px rgba(0,0,0,.35)
+}
+.design-v19 .cb-table tbody tr:nth-child(even){background:rgba(255,255,255,.02)}
+.design-v19 .cb-broadcast-deck .home-tile{
+  border-radius:18px;
+  background:linear-gradient(160deg,rgba(16,34,58,.92),rgba(7,16,30,.97));
+  border:1px solid rgba(175,214,248,.14);
+  box-shadow:0 12px 28px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.08)
+}
+.design-v19 .cb-broadcast-deck .home-tile svg{
+  width:38px;height:38px;padding:8px;border-radius:13px
+}
+.design-v19 .cb-tile-golive{
+  border-color:rgba(242,201,93,.56)!important;
+  background:linear-gradient(155deg,rgba(22,60,112,.88),rgba(8,19,36,.97))!important;
+  box-shadow:0 14px 32px rgba(10,132,255,.20),inset 0 1px 0 rgba(255,236,174,.18)!important
+}
+
+/* Floating Frosted Native Bottom Dock */
+.design-v19 .cb-bottom-nav{
+  background:rgba(5,12,23,.84);
+  backdrop-filter:blur(26px) saturate(180%);
+  -webkit-backdrop-filter:blur(26px) saturate(180%);
+  border-top:1px solid rgba(255,255,255,.09);
+  box-shadow:0 -10px 36px rgba(0,0,0,.62)
+}
+.design-v19 .cb-bottom-nav button{
+  position:relative;color:#7e9fb9;font-size:9.5px;font-weight:750;letter-spacing:.01em
+}
+.design-v19 .cb-bottom-nav button.active{color:#e8f6ff}
+.design-v19 .cb-bottom-nav button.active::before{
+  content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+  width:24px;height:2.5px;border-radius:999px;
+  background:linear-gradient(90deg,#38bdf8,#f2c95d);
+  box-shadow:0 0 10px rgba(66,197,255,.75)
+}
+.design-v19 .cb-bottom-nav button.cb-nav-live{
+  transform:translateY(-4px);
+  border-radius:15px;margin:0 4px;
+  background:linear-gradient(180deg,#24a8ff 0%,#0a7cff 55%,#005cd6 100%);
+  border:1px solid rgba(155,225,255,.62);
+  box-shadow:0 8px 22px rgba(10,132,255,.42),inset 0 1px 0 rgba(255,255,255,.34);
+  color:#fff
+}
+.design-v19 .cb-bottom-nav button.cb-nav-live:active{transform:translateY(-2px) scale(.97)}
+
+/* Premium Auth Hero Glass Shell */
+.design-v19 .auth-shell{
+  border-radius:24px;
+  background:linear-gradient(168deg,rgba(15,30,52,.88),rgba(6,13,25,.96));
+  border:1px solid rgba(180,214,244,.16);
+  box-shadow:0 28px 72px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,255,255,.10)
+}
+.design-v19 .auth-kicker{color:#efd07a;letter-spacing:.24em}
+
+/* Native Bottom-Sheet Drawers on Mobile Portrait */
+@media(max-width:760px) and (orientation:portrait){
+  .design-v19 .drawer{
+    top:max(12px,env(safe-area-inset-top));
+    height:auto;bottom:0;
+    border-radius:22px 22px 0 0;
+    border-top:1px solid rgba(186,220,248,.22);
+    box-shadow:0 -18px 60px rgba(0,0,0,.78);
+    animation:mk97-sheet-in .22s var(--ease) both
+  }
+  .design-v19 .drawer::before{
+    content:'';display:block;width:38px;height:4px;border-radius:999px;
+    background:rgba(186,220,248,.26);margin:0 auto 10px
+  }
+  .design-v19 .drawer-heading{
+    position:sticky;top:-14px;z-index:5;
+    margin:0 -16px 14px;padding:10px 16px 12px;
+    background:rgba(8,19,34,.92);
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+  }
+}
+
+/* Keep Mobile Landscape Bottom Nav & Live Studio Razor-Compact */
+@media(orientation:landscape) and (max-height:540px){
+  .design-v19 .cb-bottom-nav button.cb-nav-live{
+    transform:none;border-radius:10px;
+    box-shadow:0 4px 12px rgba(10,132,255,.32),inset 0 1px 0 rgba(255,255,255,.26)
+  }
+  .design-v19 .cb-home-cards>.cb-live-quiet-banner{grid-column:1 / -1}
+}
