@@ -1,5 +1,5 @@
 import { installInterface } from './interface.mjs';
-import { openNativeCamera, captureProfile, programSize } from './capture.mjs';
+import { openNativeCamera, captureProfile, programSize, effectiveVideoSettings, detectViewportPortrait, shouldReopenCameraForOrientation, SIZES } from './capture.mjs';
 import { PROFILES, effectiveBitrate, cloudIngestBitrate, captureReady, parseMatch, relayOrigin, chooseMime, supportedMimes, clampZoom, duration, preflight } from './core.mjs';
 import { installStudio } from './studio.mjs';
 import { installYouTube } from './youtube.mjs';
@@ -205,7 +205,12 @@ function syncThermalConfig() {
     charging: state.batteryCharging
   });
 }
-const stabilizer = new GimbalStabilizer({ mode: state.gimbalMode, pictureProfile: state.pictureProfile, onTelemetry: renderGimbalHud });
+const stabilizer = new GimbalStabilizer({
+  mode: state.gimbalMode,
+  pictureProfile: state.pictureProfile,
+  onTelemetry: renderGimbalHud,
+  onDimensionsChange: () => syncCameraDimensions($('cameraVideo'))
+});
 const bgKeeper = createBackgroundKeeper({
   videoEl: $('cameraVideo'),
   onTick: () => runStreamHeartbeat(),
@@ -1004,13 +1009,38 @@ function setupExposure(track) {
     }
   }
 }
+let lastOrientationAttemptKey = '';
+function syncCameraDimensions(videoEl = $('cameraVideo')) {
+  const track = rawVideoTrack();
+  if (!track) return false;
+  const merged = effectiveVideoSettings(track.getSettings?.(), videoEl);
+  if (!(merged.width > 0 && merged.height > 0)) return false;
+  const prevW = Number(state.camera?.width) || 0;
+  const prevH = Number(state.camera?.height) || 0;
+  const changed = merged.width !== prevW || merged.height !== prevH;
+  state.camera = merged;
+  if (changed || !$('cameraSpec')?.textContent) {
+    const targetFps = state.coolMode ? 24 : 30;
+    if ($('cameraSpec')) {
+      $('cameraSpec').textContent = `${merged.width} × ${merged.height} · ${Math.round(merged.frameRate || targetFps)} fps${state.coolMode ? ' · Cool' : ''}${state.gimbalMode !== 'off' ? ' · Gimbal' : ''}`;
+    }
+    const prof = captureProfile(merged);
+    if (prof) health('video', `${prof}p camera ready${state.gimbalMode !== 'off' ? ' · stabilized' : ''}`, 'good');
+    ui?.frameMonitor?.();
+    updateControls();
+  }
+  return changed;
+}
+$('cameraVideo')?.addEventListener('loadedmetadata', () => syncCameraDimensions($('cameraVideo')));
+$('cameraVideo')?.addEventListener('resize', () => syncCameraDimensions($('cameraVideo')));
+
 async function openCamera(deviceId = '') {
   if (state.cameraBusy || state.live || state.starting) return;
   state.cameraBusy = true; updateControls(); closeCamera(false);
   try {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Camera access needs HTTPS. Open your hosted MK97 app in a current browser.');
     chooseMime(window.MediaRecorder);
-    const wantPortrait = state.orientationLock === 'portrait' ? true : state.orientationLock === 'landscape' ? false : matchMedia('(orientation: portrait)').matches;
+    const wantPortrait = state.orientationLock === 'portrait' ? true : state.orientationLock === 'landscape' ? false : detectViewportPortrait(window);
     const targetFps = state.coolMode ? 24 : 30;
     let openedStream;
     let fellBackAuto = false;
@@ -1039,6 +1069,7 @@ async function openCamera(deviceId = '') {
     const activeStream = await rebuildMediaPipeline();
     ui?.resetMonitor(); $('cameraVideo').removeAttribute('src'); $('cameraVideo').srcObject = activeStream; $('cameraVideo').hidden = false;
     await $('cameraVideo').play().catch(() => {});
+    syncCameraDimensions($('cameraVideo'));
     state.previewOff = false; $('previewHidden').hidden = true; $('previewToggle').setAttribute('aria-pressed', 'false');
     $('previewToggle').textContent = '◐ Hide preview'; $('cameraPlaceholder').hidden = true;
     const caps = track.getCapabilities?.() || {};
@@ -1049,6 +1080,7 @@ async function openCamera(deviceId = '') {
     syncThermalConfig();
     thermalGuardian.start();
     wakeLock(true);
+    ui?.frameMonitor?.();
     await listCameras().catch(() => {});
     notice(fellBackAuto
       ? `Camera opened at ${captureProfile(state.camera) || 'auto'}p (best resolution supported by this lens).`
@@ -1072,7 +1104,7 @@ function closeCamera(update = true) {
   if (state.stream && state.stream !== state.rawStream) for (const track of state.stream.getTracks()) track.stop();
   stopAudioMeter();
   if (!state.live && state.wake) { state.wake.release().catch(() => {}); state.wake = null; }
-  state.rawStream = null; state.stream = null; state.camera = null; state.zoom = null; state.exposureCap = null; state.torchSupported = false; state.torchOn = false;
+  state.rawStream = null; state.stream = null; state.camera = null; state.zoom = null; state.exposureCap = null; state.torchSupported = false; state.torchOn = false; lastOrientationAttemptKey = '';
   ui?.resetMonitor();
   $('cameraVideo').srcObject = null; $('cameraVideo').hidden = true; $('cameraPlaceholder').hidden = false; $('previewHidden').hidden = true;
   $('cameraSpec').textContent = `${state.captureResolution === 'auto' ? 'Auto' : state.captureResolution + 'p'} target · ${state.coolMode ? '24 fps (Cool)' : '30 fps'}`; health('video', 'Camera off');
@@ -1314,7 +1346,7 @@ async function startStream() {
   // Refresh real track settings and adapt resolution if sensor reported a valid lower profile.
   const liveTrack = rawVideoTrack();
   if (liveTrack && liveTrack.readyState === 'live') {
-    state.camera = liveTrack.getSettings();
+    state.camera = effectiveVideoSettings(liveTrack.getSettings(), $('cameraVideo'));
     if (state.captureResolution !== 'auto' && !captureReady(state.camera, state.captureResolution)) {
       const actualProfile = captureProfile(state.camera);
       if (actualProfile) state.captureResolution = actualProfile;
@@ -1941,21 +1973,32 @@ async function setOrientationMode(mode) {
   if (state.live || state.starting || state.stopping || state.cameraBusy) return;
   const next = ['auto', 'landscape', 'portrait'].includes(mode) ? mode : 'auto';
   state.orientationLock = next;
+  lastOrientationAttemptKey = '';
   save('orientationLock', next);
   if ($('orientationSelect')) $('orientationSelect').value = next;
-  await ui?.applyOrientationLock?.(next);
+  const lockRes = await ui?.applyOrientationLock?.(next);
   updateControls();
   if (state.rawStream) {
-    const track = rawVideoTrack();
-    const s = track?.getSettings?.();
-    const isPortraitCam = s && Number(s.height) > Number(s.width);
-    if ((next === 'landscape' && isPortraitCam) || (next === 'portrait' && !isPortraitCam)) {
+    syncCameraDimensions($('cameraVideo'));
+    const screenPortrait = detectViewportPortrait(window);
+    const decision = shouldReopenCameraForOrientation({
+      orientationLock: next,
+      screenPortrait,
+      camWidth: state.camera?.width,
+      camHeight: state.camera?.height,
+      lastAttemptKey: ''
+    });
+    if (decision.reopen) {
+      lastOrientationAttemptKey = decision.key;
       await openCamera(state.camera?.deviceId || '');
     }
   }
+  ui?.frameMonitor?.();
   notice(
-    next === 'landscape' ? 'Landscape (16:9) orientation preferred. Tap Fullscreen to lock rotation on mobile browsers.'
-      : next === 'portrait' ? 'Portrait orientation preferred. Tap Fullscreen to lock rotation on mobile browsers.'
+    next === 'landscape'
+      ? (lockRes?.locked ? 'Landscape (16:9) orientation locked.' : 'Landscape (16:9) broadcast preferred. Rotate phone horizontally or tap Fullscreen to lock.')
+      : next === 'portrait'
+        ? (lockRes?.locked ? 'Portrait (9:16) orientation locked.' : 'Portrait (9:16) broadcast preferred. Hold phone vertically or tap Fullscreen to lock.')
         : 'Screen orientation set to Auto rotate.',
     'info'
   );
@@ -1965,32 +2008,77 @@ $('orientationButton')?.addEventListener('click', () => {
   setOrientationMode(state.orientationLock === 'landscape' ? 'auto' : 'landscape');
 });
 let orientationTimer = null;
+let lastKnownViewportPortrait = detectViewportPortrait(window);
 function handleDeviceOrientationChange() {
   clearTimeout(orientationTimer);
   ui?.frameMonitor?.();
-  orientationTimer = setTimeout(() => {
+  // Wait briefly so iOS Safari / Android Chrome finish native camera rotation & viewport reflow first.
+  orientationTimer = setTimeout(async () => {
     ui?.frameMonitor?.();
-    if (!state.rawStream) return;
-    const track = rawVideoTrack();
-    if (!track) return;
-    state.camera = track.getSettings();
-    if (state.live || state.starting || state.stopping || state.cameraBusy) {
+    const screenPortrait = detectViewportPortrait(window);
+    const orientationFlipped = screenPortrait !== lastKnownViewportPortrait;
+    lastKnownViewportPortrait = screenPortrait;
+    if (orientationFlipped) lastOrientationAttemptKey = '';
+    if (!state.rawStream) {
       updateControls();
       return;
     }
-    if (state.orientationLock === 'auto') {
-      const screenPortrait = matchMedia('(orientation: portrait)').matches;
-      const camPortrait = Number(state.camera?.height) > Number(state.camera?.width);
-      if (state.camera?.width && state.camera?.height && screenPortrait !== camPortrait) {
-        openCamera(state.camera?.deviceId || '');
+    const track = rawVideoTrack();
+    if (!track) return;
+    syncCameraDimensions($('cameraVideo'));
+    if (state.live || state.starting || state.stopping) {
+      if (orientationFlipped && state.programCanvas) {
+        const canvasPortrait = state.programCanvas.height > state.programCanvas.width;
+        if (canvasPortrait !== screenPortrait) {
+          notice(`Live broadcast is locked to ${canvasPortrait ? 'portrait (9:16)' : 'landscape (16:9)'}. Rotate back to fill the viewfinder.`, 'info');
+        }
+      }
+      updateControls();
+      return;
+    }
+    if (state.cameraBusy) return;
+    const decision = shouldReopenCameraForOrientation({
+      orientationLock: state.orientationLock,
+      screenPortrait,
+      camWidth: state.camera?.width,
+      camHeight: state.camera?.height,
+      lastAttemptKey: lastOrientationAttemptKey
+    });
+    if (decision.reopen) {
+      // First try non-destructive applyConstraints so rotation stays seamless with zero black flash.
+      const profile = captureProfile(state.camera) || (SIZES[state.captureResolution] ? state.captureResolution : '1080');
+      const target = SIZES[profile] || SIZES['1080'];
+      const wantW = decision.wantPortrait ? target.height : target.width;
+      const wantH = decision.wantPortrait ? target.width : target.height;
+      try {
+        if (typeof track.applyConstraints === 'function') {
+          await track.applyConstraints({ width: { ideal: wantW }, height: { ideal: wantH } });
+          await new Promise(resolve => setTimeout(resolve, 220));
+          syncCameraDimensions($('cameraVideo'));
+        }
+      } catch {}
+      const after = shouldReopenCameraForOrientation({
+        orientationLock: state.orientationLock,
+        screenPortrait: detectViewportPortrait(window),
+        camWidth: state.camera?.width,
+        camHeight: state.camera?.height,
+        lastAttemptKey: lastOrientationAttemptKey
+      });
+      if (after.reopen && !state.live && !state.starting && !state.stopping && !state.cameraBusy && state.rawStream) {
+        lastOrientationAttemptKey = after.key;
+        await openCamera(state.camera?.deviceId || '');
         return;
       }
     }
     updateControls();
-  }, 240);
+  }, 380);
 }
 window.addEventListener('orientationchange', handleDeviceOrientationChange);
 screen.orientation?.addEventListener?.('change', handleDeviceOrientationChange);
+window.addEventListener('resize', () => {
+  const nowPortrait = detectViewportPortrait(window);
+  if (nowPortrait !== lastKnownViewportPortrait) handleDeviceOrientationChange();
+});
 $('exitBattery').addEventListener('click', exitBattery);
 $('batteryScreen').addEventListener('click', e => { if (e.target.id === 'batteryScreen') exitBattery(); });
 $('batteryScreen').addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); $('exitBattery').focus(); } if (e.key === 'Escape') exitBattery(); });

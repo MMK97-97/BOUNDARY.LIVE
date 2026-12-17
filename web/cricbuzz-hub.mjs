@@ -574,8 +574,9 @@ export function installCricbuzzHub({
       pasteBtn.addEventListener('click', () => openPasteSchedule?.());
       actions.append(scrapeBtn, pasteBtn);
       if (fixturesHref) {
-        const ext = el('a', `${clubLabel} on CricClubs ↗`, 'button-link secondary cb-mini-btn');
+        const ext = el('a', 'CricClubs ↗', 'button-link secondary cb-mini-btn');
         ext.href = fixturesHref;
+        ext.title = `${clubLabel} schedule on CricClubs`;
         ext.target = '_blank';
         ext.rel = 'noopener noreferrer';
         actions.append(ext);

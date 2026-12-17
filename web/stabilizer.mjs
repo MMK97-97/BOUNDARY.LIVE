@@ -270,10 +270,11 @@ export async function requestMotionSensorPermission(env = globalThis) {
 }
 
 export class GimbalStabilizer {
-  constructor({ mode = 'off', pictureProfile = 'natural', onTelemetry = () => {}, env = globalThis } = {}) {
+  constructor({ mode = 'off', pictureProfile = 'natural', onTelemetry = () => {}, onDimensionsChange = () => {}, env = globalThis } = {}) {
     this.mode = normalizeStabilizerMode(mode);
     this.pictureProfile = normalizePictureProfile(pictureProfile);
     this.onTelemetry = onTelemetry;
+    this.onDimensionsChange = onDimensionsChange;
     this.env = env;
     this.filter = new GimbalFilter(this.mode);
     this.rawStream = null;
@@ -368,8 +369,8 @@ export class GimbalStabilizer {
     }
 
     const analysisCanvas = doc.createElement('canvas');
-    analysisCanvas.width = 64;
-    analysisCanvas.height = 36;
+    analysisCanvas.width = this.height > this.width ? 36 : 64;
+    analysisCanvas.height = this.height > this.width ? 64 : 36;
     const analysisCtx = analysisCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
 
     this.sourceVideo = sourceVideo;
@@ -444,7 +445,12 @@ export class GimbalStabilizer {
       this.canvas.height = vh;
       this.width = vw;
       this.height = vh;
+      if (this.analysisCanvas) {
+        this.analysisCanvas.width = vh > vw ? 36 : 64;
+        this.analysisCanvas.height = vh > vw ? 64 : 36;
+      }
       this.filter.reset();
+      try { this.onDimensionsChange({ width: vw, height: vh }); } catch {}
     }
 
     let dxNorm = 0;
@@ -452,15 +458,17 @@ export class GimbalStabilizer {
     let contrast = 0;
     // Half-rate EIS projection analysis halves GPU->CPU readback power & phone heat with smooth motion tracking
     const analyzeThisFrame = (++this.frameIndex % 2 === 1) || !this.filter.lastProj;
-    if (!STABILIZER_MODES[this.mode]?.zeroCopy && this.analysisCtx && analyzeThisFrame) {
+    if (!STABILIZER_MODES[this.mode]?.zeroCopy && this.analysisCtx && this.analysisCanvas && analyzeThisFrame) {
       try {
-        this.analysisCtx.drawImage(this.sourceVideo, 0, 0, 64, 36);
-        const data = this.analysisCtx.getImageData(0, 0, 64, 36).data;
-        const proj = computeProjections(data, 64, 36);
+        const aw = this.analysisCanvas.width;
+        const ah = this.analysisCanvas.height;
+        this.analysisCtx.drawImage(this.sourceVideo, 0, 0, aw, ah);
+        const data = this.analysisCtx.getImageData(0, 0, aw, ah).data;
+        const proj = computeProjections(data, aw, ah);
         contrast = proj.contrast;
-        if (this.filter.lastProj) {
-          dxNorm = estimateShift1D(this.filter.lastProj.col, proj.col, 6) / 64;
-          dyNorm = estimateShift1D(this.filter.lastProj.row, proj.row, 4) / 36;
+        if (this.filter.lastProj && this.filter.lastProj.col.length === aw && this.filter.lastProj.row.length === ah) {
+          dxNorm = estimateShift1D(this.filter.lastProj.col, proj.col, Math.max(4, Math.round(aw / 10))) / aw;
+          dyNorm = estimateShift1D(this.filter.lastProj.row, proj.row, Math.max(4, Math.round(ah / 9))) / ah;
         }
         this.filter.lastProj = proj;
       } catch {}

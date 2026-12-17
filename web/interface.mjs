@@ -63,6 +63,7 @@ export function installInterface({ state, ui, home, notice }) {
     document.body.classList.toggle('at-home', view === 'home');
     document.body.classList.toggle('at-studio', view === 'studio');
     closeMenu(); mountCloud();
+    if (view === 'studio') ui?.frameMonitor?.();
   }
   function signIn() {
     if (state.session) { ui.panel('settings', 'accountPanel'); return; }

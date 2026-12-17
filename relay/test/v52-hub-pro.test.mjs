@@ -58,12 +58,12 @@ test('formatMatchSummaryText builds crisp shareable summaries for live, schedule
   assert.match(sched, /12\/12\/2026 09:00 AM · Evans Park/);
 });
 
-test('Matches tab search bar and updated league frontiers are present for Build v52', () => {
+test('Matches tab search bar and updated league frontiers are present for Build v52+', () => {
   const html = fs.readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
   const $ = load(html);
   assert.equal($('#cbLeagueFeedSection #cbMatchesSearch').length, 1);
   assert.equal($('#cbLeagueFeedSection #cbMatchesSearchClear').length, 1);
-  assert.match($('#appVersionBadge').text(), /Build v52/);
+  assert.match($('#appVersionBadge').text(), /Build v(5[2-9]|[6-9]\d|\d{3,})/);
   assert.ok(KNOWN_FRONTIERS['300'] >= 1008);
   assert.ok(KNOWN_FRONTIERS['1507'] >= 3956);
   assert.ok(KNOWN_FRONTIERS['157'] >= 6240);

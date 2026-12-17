@@ -1,4 +1,4 @@
-import { programRect, programSize, captureProfile } from './capture.mjs';
+import { programRect, programSize, captureProfile, detectViewportPortrait } from './capture.mjs';
 import { graphicSvg, calculateEquation, parseOversToBalls } from './score-graphic.mjs';
 import { knownLeague } from './cricclubs-reference.mjs';
 import { parseBrowserScorecard, enrichBrowserScore } from './scorecard-import.mjs';
@@ -138,11 +138,25 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     lastScoreSig = sig;
     $('scoreGraphic').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(graphicSvg(s, null, true, '', monitorCanvas, style, ticker));
   }
+  function syncViewportMetrics() {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const vh = Math.round(vv?.height || (typeof window !== 'undefined' ? window.innerHeight : 0) || 0);
+    if (vh > 0) {
+      document.documentElement.style.setProperty('--app-vh', `${vh}px`);
+    }
+    const isPortrait = detectViewportPortrait(typeof window !== 'undefined' ? window : globalThis);
+    document.documentElement.dataset.orientation = isPortrait ? 'portrait' : 'landscape';
+  }
   function frameMonitor() {
+    syncViewportMetrics();
     const canvas = (state.live || state.starting || state.stopping) && state.programCanvas || programSize(state.camera), changed = canvas.width !== monitorCanvas.width || canvas.height !== monitorCanvas.height;
     monitorCanvas = canvas;
     const box = $('viewfinder');
     const bw = box.clientWidth, bh = box.clientHeight;
+    if (!(bw > 0 && bh > 0)) {
+      if (changed) { lastScoreSig = ''; drawScore(); }
+      return;
+    }
     const frameKey = `${bw}x${bh}:${canvas.width}x${canvas.height}`;
     if (!changed && frameKey === lastFrameKey) return;
     lastFrameKey = frameKey;
@@ -153,17 +167,27 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     if (changed) { lastScoreSig = ''; drawScore(); }
   }
   const scheduleFrame = () => {
+    syncViewportMetrics();
     if (frameRaf) return;
     frameRaf = typeof requestAnimationFrame === 'function'
       ? requestAnimationFrame(() => { frameRaf = 0; frameMonitor(); })
       : (frameMonitor(), 0);
   };
+  let settleTimers = [];
+  const settleFrame = () => {
+    for (const id of settleTimers) clearTimeout(id);
+    settleTimers = [];
+    scheduleFrame();
+    for (const delay of [120, 320, 650]) {
+      settleTimers.push(setTimeout(scheduleFrame, delay));
+    }
+  };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleFrame).observe($('viewfinder'));
-  else window.addEventListener('resize', scheduleFrame);
-  const settleFrame = () => { scheduleFrame(); setTimeout(scheduleFrame, 180); };
+  window.addEventListener('resize', settleFrame);
   window.addEventListener('orientationchange', settleFrame);
   screen.orientation?.addEventListener?.('change', settleFrame);
   window.visualViewport?.addEventListener?.('resize', scheduleFrame);
+  window.addEventListener('pageshow', settleFrame);
   frameMonitor();
   function tabs(root, attribute, changed) {
     const buttons = [...$(root).querySelectorAll('button')];
@@ -281,11 +305,21 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   }
   async function applyOrientationLock(mode) {
     try {
-      if (!screen.orientation) return;
-      if (mode === 'landscape' && typeof screen.orientation.lock === 'function') await screen.orientation.lock('landscape');
-      else if (mode === 'portrait' && typeof screen.orientation.lock === 'function') await screen.orientation.lock('portrait');
-      else if (mode === 'auto' && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
+      if (!screen.orientation) return { locked: false, reason: 'unsupported' };
+      if (mode === 'landscape' && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+        return { locked: true, reason: 'landscape' };
+      }
+      if (mode === 'portrait' && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('portrait');
+        return { locked: true, reason: 'portrait' };
+      }
+      if (mode === 'auto' && typeof screen.orientation.unlock === 'function') {
+        screen.orientation.unlock();
+        return { locked: false, reason: 'unlocked' };
+      }
     } catch {}
+    return { locked: false, reason: 'requires-fullscreen' };
   }
   async function exitFullscreenMode() {
     immersiveFullscreen = false;

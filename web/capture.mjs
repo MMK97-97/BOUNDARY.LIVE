@@ -5,6 +5,45 @@ export function captureProfile(settings) {
   if (![w, h].every(Number.isInteger) || Math.min(w, h) < 480 || Math.max(w, h) > 4096 || Math.min(w, h) > 2160) return null;
   return ['1080', '720', '480'].find(size => Math.max(w, h) >= SIZES[size].width && Math.min(w, h) >= SIZES[size].height) || null;
 }
+export function effectiveVideoSettings(trackSettings, videoEl) {
+  const base = trackSettings && typeof trackSettings === 'object' ? { ...trackSettings } : {};
+  const vw = Math.round(Number(videoEl?.videoWidth) || 0);
+  const vh = Math.round(Number(videoEl?.videoHeight) || 0);
+  if (vw >= 480 && vh >= 480 && Math.max(vw, vh) <= 4096 && Math.min(vw, vh) <= 2160) {
+    base.width = vw;
+    base.height = vh;
+  }
+  return base;
+}
+export function detectViewportPortrait(env = globalThis) {
+  const vvW = Number(env?.visualViewport?.width);
+  const vvH = Number(env?.visualViewport?.height);
+  if (Number.isFinite(vvW) && Number.isFinite(vvH) && vvW > 0 && vvH > 0 && Math.abs(vvH - vvW) > 1) {
+    return vvH > vvW;
+  }
+  const iw = Number(env?.innerWidth);
+  const ih = Number(env?.innerHeight);
+  if (Number.isFinite(iw) && Number.isFinite(ih) && iw > 0 && ih > 0 && Math.abs(ih - iw) > 1) {
+    return ih > iw;
+  }
+  const type = String(env?.screen?.orientation?.type || '');
+  if (/^portrait/i.test(type)) return true;
+  if (/^landscape/i.test(type)) return false;
+  if (typeof env?.matchMedia === 'function') {
+    try { return Boolean(env.matchMedia('(orientation: portrait)').matches); } catch {}
+  }
+  return false;
+}
+export function shouldReopenCameraForOrientation({ orientationLock = 'auto', screenPortrait = false, camWidth = 0, camHeight = 0, lastAttemptKey = '' } = {}) {
+  const w = Number(camWidth), h = Number(camHeight);
+  const wantPortrait = orientationLock === 'portrait' ? true : orientationLock === 'landscape' ? false : Boolean(screenPortrait);
+  const key = `${orientationLock}:${wantPortrait ? 'P' : 'L'}`;
+  if (!(w > 0 && h > 0)) return { reopen: false, wantPortrait, key };
+  const camPortrait = h > w;
+  if (camPortrait === wantPortrait) return { reopen: false, wantPortrait, key };
+  if (key === lastAttemptKey) return { reopen: false, wantPortrait, key };
+  return { reopen: true, wantPortrait, key };
+}
 export function captureReady(settings, resolution = '1080') {
   const profile = captureProfile(settings);
   return Boolean(profile && (resolution === 'auto' || SIZES[resolution] && Number(profile) >= Number(resolution)));
