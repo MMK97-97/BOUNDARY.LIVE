@@ -1,6 +1,6 @@
 import { installInterface } from './interface.mjs';
 import { openNativeCamera, captureProfile, programSize, effectiveVideoSettings, detectViewportPortrait, shouldReopenCameraForOrientation, SIZES } from './capture.mjs';
-import { PROFILES, effectiveBitrate, cloudIngestBitrate, captureReady, parseMatch, relayOrigin, chooseMime, supportedMimes, clampZoom, duration, preflight } from './core.mjs';
+import { PROFILES, effectiveBitrate, cloudIngestBitrate, thermalAdaptiveBitrate, captureReady, parseMatch, relayOrigin, chooseMime, supportedMimes, clampZoom, duration, preflight } from './core.mjs';
 import { installStudio } from './studio.mjs';
 import { installYouTube } from './youtube.mjs';
 import { createFeed, fetchPublicSchedule } from './feed.mjs';
@@ -21,7 +21,7 @@ import { BroadcastAudioProcessor, AUDIO_PRESETS, normalizeAudioPreset, clampMicG
 import { BroadcastMoments } from './moments.mjs';
 import { runNetworkProbe } from './network-probe.mjs';
 import { LocalClipRecorder, RECORDING_PROFILES, normalizeRecordingQuality } from './local-recorder.mjs';
-import { ThermalGuardian, THERMAL_STATES } from './thermal-guardian.mjs';
+import { ThermalGuardian, THERMAL_STATES, recommendedThermalActions } from './thermal-guardian.mjs';
 import { createNotificationStore, formatRelativeTime, buildLiveMatchAlerts } from './notifications.mjs';
 import { createOneClickOrchestrator } from './one-click-stream.mjs';
 let ui = null;
@@ -105,6 +105,7 @@ const localRecorder = new LocalClipRecorder({
     clearInterval(recTickTimer);
     recTickTimer = snap.recording ? setInterval(updateRecBadge, 1000) : null;
     updateRecBadge();
+    syncAudioMeterState();
     updateControls();
   },
   onSaved: ({ filename, bytes, durationSeconds, resolutionLabel }) => {
@@ -174,6 +175,15 @@ function renderThermalState(t = state.thermalState) {
   state.thermalState = t || THERMAL_STATES.cool;
   const id = state.thermalState.id || 'cool';
   const zeroCopy = Boolean(!stabilizer.running);
+  const actions = recommendedThermalActions({
+    thermalState: state.thermalState,
+    live: Boolean(state.live || state.starting),
+    localRecording: Boolean(state.localRecording),
+    stabilizerRunning: Boolean(stabilizer.running),
+    previewOff: Boolean(state.previewOff),
+    autoDim: Boolean(state.autoDim),
+    thermalShield: Boolean(state.thermalShield)
+  });
   if ($('thermalHud')) {
     $('thermalHud').hidden = !state.stream;
     $('thermalHud').textContent = state.thermalState.label;
@@ -185,17 +195,25 @@ function renderThermalState(t = state.thermalState) {
   }
   if ($('thermalDetail')) {
     $('thermalDetail').textContent = id === 'hot'
-      ? 'Device warming detected. Thermal Shield paused non-essential GPU effects — tap Cool Down Now (OLED Blackout) to cut screen heat immediately.'
+      ? 'Device warming detected. Thermal Shield stripped UI GPU load & throttled wakeups — tap Cool Down Now to darken OLED screen while HD capture continues.'
       : id === 'warm'
-        ? 'Phone is slightly warm. Keep Hardware OIS (Zero Heat) enabled or enable OLED Blackout to lower temperature.'
+        ? 'Phone warming slightly. Thermal Shield is capping dual-encode heat & UI GPU effects — Hardware OIS (Zero Heat) and OLED Blackout keep temperatures low.'
         : zeroCopy
-          ? 'Zero-copy hardware camera path active (0% canvas overhead). GPU blur & glow animations stay off while streaming.'
-          : 'Software EIS canvas active. Switch stabilization to Hardware OIS · Zero Heat if broadcasting long matches in direct sun.';
+          ? 'Zero-copy hardware camera path · 30fps sensor cap · Hardware H.264 ASIC active. GPU blur & glow stay off during streaming and local recording.'
+          : 'Software EIS canvas active. Switch stabilization to Hardware OIS · Zero Heat if broadcasting or recording long matches in direct sun.';
   }
-  document.body.classList.toggle('thermal-cool', Boolean(state.thermalShield && (state.live || state.starting || id === 'warm' || id === 'hot')));
-  if (state.live && state.thermalShield && id === 'hot' && !state.thermalWarned) {
+  document.body.classList.toggle('thermal-cool', actions.stripGpuEffects);
+  if (actions.autoPausePreview && state.stream && !state.previewOff) {
     state.thermalWarned = true;
-    notice('Phone warming up — Thermal Shield minimized UI GPU load. Tap Battery Screen to darken display and cool fast.', 'warning');
+    togglePreview(true);
+    notice('Phone running hot — Thermal Shield paused the local monitor to cool OLED & GPU immediately. HD upload/recording continues at full quality.', 'warning');
+  } else if (actions.suggestDropSoftwareEis && !state.thermalWarned && !state.cameraBusy) {
+    state.thermalWarned = true;
+    setGimbalMode('hardware').catch(() => {});
+    notice('Phone warming up — Thermal Shield switched stabilization to Hardware OIS (Zero Heat) to preserve HD clarity while cooling down.', 'warning');
+  } else if ((state.live || state.localRecording) && state.thermalShield && id === 'hot' && !state.thermalWarned) {
+    state.thermalWarned = true;
+    notice('Phone warming up — Thermal Shield minimized UI GPU load. Tap Cool Down Now to darken display and cool fast.', 'warning');
   }
 }
 const thermalGuardian = new ThermalGuardian({ onChange: renderThermalState });
@@ -204,6 +222,7 @@ function syncThermalConfig() {
     enabled: state.thermalShield,
     hardwarePassthrough: !stabilizer.running,
     coolMode: state.coolMode,
+    previewPaused: Boolean(state.previewOff),
     batteryLevel: state.batteryLevel,
     charging: state.batteryCharging
   });
@@ -498,8 +517,15 @@ function updateControls() {
           : 'Off: streams raw native camera sensor directly with zero processing overhead.';
   }
   if ($('recQualitySelect')) $('recQualitySelect').disabled = state.localRecording;
-  if ($('thermalCoolBtn')) $('thermalCoolBtn').disabled = !state.live;
-  document.body.classList.toggle('thermal-cool', Boolean(state.thermalShield && (state.live || state.starting || state.thermalState?.level >= 2)));
+  if ($('thermalCoolBtn')) {
+    const canCool = Boolean(state.live || state.localRecording);
+    $('thermalCoolBtn').disabled = !canCool;
+    $('thermalCoolBtn').textContent = state.live
+      ? '❄ Cool Down Now (OLED Blackout Mode)'
+      : state.localRecording
+        ? (state.previewOff ? '◉ Resume Camera Monitor' : '❄ Cool Down Now (Pause Monitor · Keep Recording)')
+        : '❄ Cool Down Now (OLED Blackout Mode)';
+  }
   if ($('orientationSelect')) $('orientationSelect').disabled = locked || state.cameraBusy;
   if ($('pictureProfileSelect')) $('pictureProfileSelect').disabled = (locked && !stabilizer.running) || state.cameraBusy;
   if ($('audioPresetSelect')) $('audioPresetSelect').disabled = (locked && !audioStudio.active) || state.cameraBusy;
@@ -1181,13 +1207,14 @@ async function openCamera(deviceId = '') {
     chooseMime(window.MediaRecorder);
     const wantPortrait = state.orientationLock === 'portrait' ? true : state.orientationLock === 'landscape' ? false : detectViewportPortrait(window);
     const targetFps = state.coolMode ? 24 : 30;
+    const contentHint = $('qualitySelect')?.value === 'detail' ? 'detail' : 'motion';
     let openedStream;
     let fellBackAuto = false;
     try {
-      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, wantPortrait, { frameRate: targetFps, facingMode: state.facingMode });
+      openedStream = await openNativeCamera(navigator.mediaDevices, state.captureResolution, deviceId, wantPortrait, { frameRate: targetFps, facingMode: state.facingMode, contentHint });
     } catch (err) {
       if (err?.name === 'OverconstrainedError' && state.captureResolution !== 'auto') {
-        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, wantPortrait, { frameRate: targetFps, facingMode: state.facingMode });
+        openedStream = await openNativeCamera(navigator.mediaDevices, 'auto', deviceId, wantPortrait, { frameRate: targetFps, facingMode: state.facingMode, contentHint });
         const actual = captureProfile(openedStream.getVideoTracks()[0]?.getSettings());
         state.captureResolution = actual || 'auto';
         fellBackAuto = true;
@@ -1341,11 +1368,11 @@ function syncAudioMeterState() {
     if ($('audioPeakLabel')) $('audioPeakLabel').textContent = state.micMuted ? 'Mic muted' : 'Mic idle';
     return;
   }
-  const shouldPause = state.micMuted || document.hidden || (state.coolMode && state.previewOff);
+  const shouldPause = state.micMuted || document.hidden || state.previewOff || state.localRecording;
   if (shouldPause) {
     if (audioCtx.state === 'running') audioCtx.suspend().catch(() => {});
     if ($('audioMeterFill')) $('audioMeterFill').style.width = '0%';
-    if ($('audioPeakLabel')) $('audioPeakLabel').textContent = state.micMuted ? 'Mic muted' : 'Paused (Cool saver)';
+    if ($('audioPeakLabel')) $('audioPeakLabel').textContent = state.micMuted ? 'Mic muted' : state.localRecording ? 'Recording HD (Cool saver)' : 'Paused (Cool saver)';
   } else if (audioCtx.state === 'suspended') {
     audioCtx.resume().catch(() => {});
   }
@@ -1356,7 +1383,8 @@ function startAudioMeter(stream) {
   const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   if (!Ctx) return;
   try {
-    audioCtx = new Ctx();
+    try { audioCtx = new Ctx({ latencyHint: 'playback' }); }
+    catch { audioCtx = new Ctx(); }
     audioAnalyser = audioCtx.createAnalyser();
     audioAnalyser.fftSize = 256;
     const audioOnly = new MediaStream([stream.getAudioTracks()[0]]);
@@ -1364,7 +1392,7 @@ function startAudioMeter(stream) {
     audioSource.connect(audioAnalyser);
     audioBuf = new Uint8Array(audioAnalyser.frequencyBinCount);
     audioTimer = setInterval(() => {
-      if (!audioAnalyser || state.micMuted || document.hidden || state.live || (state.coolMode && state.previewOff)) return;
+      if (!audioAnalyser || state.micMuted || document.hidden || state.live || state.previewOff || state.localRecording) return;
       audioAnalyser.getByteTimeDomainData(audioBuf);
       let peak = 0;
       for (let i = 0; i < audioBuf.length; i++) {
@@ -1387,6 +1415,7 @@ function togglePreview(off) {
     if (state.stream) { $('cameraVideo').hidden = false; $('cameraVideo').play().catch(() => notice('Tap Show preview again to resume the preview.')); }
     if (state.coolMode && state.score) ui?.score(state.score);
   }
+  syncThermalConfig();
   syncAudioMeterState();
   ui?.update();
 }
@@ -1450,14 +1479,15 @@ function cleanupStream() {
   exitBattery(); $('stopConfirm').hidden = true; health('upload', 'Upload idle'); updateControls();
 }
 function abortStream(message) { cleanupStream(); notice(message, 'error'); }
-function createLiveRecorder(stream, bitrate, coolMode) {
+function createLiveRecorder(stream, bitrate, coolMode, highClarityAudio = false) {
   const mimes = supportedMimes(window.MediaRecorder);
-  const audioBits = coolMode ? 96_000 : 128_000;
+  const audioBits = coolMode ? 96_000 : highClarityAudio ? 160_000 : 128_000;
   const safeBitrate = Math.min(bitrate, 4_500_000);
   let lastErr = null;
   for (const mimeType of mimes) {
     for (const opts of [
       { mimeType, videoBitsPerSecond: bitrate, audioBitsPerSecond: audioBits },
+      { mimeType, videoBitsPerSecond: bitrate, audioBitsPerSecond: 128_000 },
       { mimeType, videoBitsPerSecond: bitrate },
       { mimeType, videoBitsPerSecond: safeBitrate, audioBitsPerSecond: 128_000 },
       { mimeType, videoBitsPerSecond: safeBitrate },
@@ -1550,8 +1580,12 @@ async function startStream() {
   try {
     const nativeProfile = captureProfile(capture);
     const isCloudRelay = state.info?.mode === 'cloud' || /\.onrender\.com$/i.test(new URL(state.relay).hostname);
-    const bitrate = cloudIngestBitrate($('qualitySelect').value, nativeProfile, Boolean(state.coolMode), isCloudRelay);
-    const { recorder, mimeType } = createLiveRecorder(state.stream, bitrate, Boolean(state.coolMode));
+    const baseBitrate = cloudIngestBitrate($('qualitySelect').value, nativeProfile, Boolean(state.coolMode), isCloudRelay);
+    const bitrate = state.thermalShield
+      ? thermalAdaptiveBitrate({ baseBitrate, thermalLevel: state.thermalState?.level || 0, localRecording: Boolean(localRecorder.recording) })
+      : baseBitrate;
+    const highClarityAudio = $('qualitySelect').value === 'detail' && !state.coolMode && (state.thermalState?.level || 0) < 2;
+    const { recorder, mimeType } = createLiveRecorder(state.stream, bitrate, Boolean(state.coolMode), highClarityAudio);
     state.recorder = recorder;
     const { ticket } = await api('/api/ticket', { method: 'POST', body: '{}', timeoutMs: 30000 });
     if (!state.starting) return;
@@ -1901,13 +1935,24 @@ function toggleLocalRecording() {
     const w = Number(settings.width) || 1920;
     const h = Number(settings.height) || 1080;
     const shortSide = Math.min(w, h);
-    localRecorder.start(state.stream, { matchLabel: label, quality: state.recQuality, width: w, height: h, resolutionHeight: shortSide });
+    localRecorder.start(state.stream, {
+      matchLabel: label,
+      quality: state.recQuality,
+      width: w,
+      height: h,
+      resolutionHeight: shortSide,
+      concurrentStream: Boolean(state.live || state.starting),
+      thermalLevel: state.thermalShield ? (state.thermalState?.level || 0) : 0
+    });
+    syncAudioMeterState();
     const prof = RECORDING_PROFILES[state.recQuality]?.label || 'Broadcast HD';
     const resTag = localRecorder.resolutionLabel || 'HD';
+    const mbpsTag = localRecorder.appliedBitrate ? `${(localRecorder.appliedBitrate / 1e6).toFixed(1)} Mbps` : '';
+    const heatTag = localRecorder.dualSafe ? ' · Dual-Safe Cool HD' : ' · Hardware H.264 ASIC';
     notice(
       shortSide < 680
         ? `Local recording started at 480p (${prof}). Switch camera to 720p or 1080p before opening camera for HD recording.`
-        : `Recording ${resTag} locally (${prof} · saved directly to your device Downloads).`,
+        : `Recording ${resTag}${mbpsTag ? ` @ ${mbpsTag}` : ''}${heatTag} — saved directly to your device Downloads.`,
       shortSide < 680 ? 'warning' : 'success'
     );
   } catch (err) {
@@ -2117,8 +2162,23 @@ $('thermalShieldToggle')?.addEventListener('change', () => {
   updateControls();
 });
 $('thermalCoolBtn')?.addEventListener('click', () => {
-  if (!state.live) return notice('Start streaming first to switch into zero-heat OLED blackout mode.', 'info');
-  openBatteryScreen();
+  if (state.live) {
+    openBatteryScreen();
+    return;
+  }
+  if (state.localRecording) {
+    const nextOff = !state.previewOff;
+    togglePreview(nextOff);
+    updateControls();
+    notice(
+      nextOff
+        ? 'Camera monitor paused to cut OLED & GPU heat — local HD recording continues at full quality.'
+        : 'Camera monitor resumed.',
+      'info'
+    );
+    return;
+  }
+  notice('Start streaming or local recording first to engage zero-heat screen cooling.', 'info');
 });
 async function setOrientationMode(mode) {
   if (state.live || state.starting || state.stopping || state.cameraBusy) return;

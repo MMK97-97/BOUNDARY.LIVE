@@ -90,7 +90,9 @@ export class BroadcastAudioProcessor {
     if (!Ctx || typeof this.env.MediaStream !== 'function') return tracks;
 
     try {
-      const ctx = new Ctx();
+      // Use 'playback' latencyHint so mobile CoreAudio/AAudio runs larger hardware DMA buffers (far less CPU heat & zero crackle)
+      let ctx;
+      try { ctx = new Ctx({ latencyHint: 'playback' }); } catch { ctx = new Ctx(); }
       const inputStream = new this.env.MediaStream([tracks[0]]);
       const source = ctx.createMediaStreamSource(inputStream);
       const highPass = ctx.createBiquadFilter();

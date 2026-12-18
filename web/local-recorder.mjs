@@ -12,24 +12,37 @@ export function normalizeRecordingQuality(quality) {
   return Object.hasOwn(RECORDING_PROFILES, quality) ? quality : 'high';
 }
 
-export function recordingBitrates(quality = 'high', resolutionHeight = 1080) {
+export function recordingBitrates(quality = 'high', resolutionHeight = 1080, { concurrentStream = false, thermalLevel = 0 } = {}) {
   const p = RECORDING_PROFILES[normalizeRecordingQuality(quality)];
   const h = Number(resolutionHeight) || 1080;
-  const videoBitsPerSecond = h >= 1000 ? p.bitrate1080 : h >= 680 ? p.bitrate720 : p.bitrate480;
-  return { videoBitsPerSecond, audioBitsPerSecond: p.audioBps };
+  let videoBitsPerSecond = h >= 1000 ? p.bitrate1080 : h >= 680 ? p.bitrate720 : p.bitrate480;
+  let audioBitsPerSecond = p.audioBps;
+  // When recording locally at the same time as live streaming (dual-encode) or when phone is warm/hot,
+  // cap local bitrate to a crisp hardware-ASIC-friendly HD ceiling to prevent overheating while preserving sharp HD detail.
+  if (concurrentStream || Number(thermalLevel) >= 2) {
+    const dualCap = h >= 1000 ? 8_500_000 : h >= 680 ? 5_500_000 : 2_800_000;
+    videoBitsPerSecond = Math.min(videoBitsPerSecond, dualCap);
+    audioBitsPerSecond = Math.min(audioBitsPerSecond, 128_000);
+  }
+  return { videoBitsPerSecond, audioBitsPerSecond };
 }
 
 export function chooseLocalMime(Recorder = globalThis.MediaRecorder) {
   if (!Recorder || typeof Recorder.isTypeSupported !== 'function') return '';
   const candidates = [
-    // High Profile H.264 MP4 gives crispest edges and universal phone/TV/YouTube playback
+    // High Profile H.264 MP4 runs on phone hardware video ASIC (coolest battery, sharpest edges, universal playback)
+    'video/mp4;codecs=avc1.64002a,mp4a.40.2',
     'video/mp4;codecs=avc1.640029,mp4a.40.2',
     'video/mp4;codecs=avc1.640028,mp4a.40.2',
     'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
+    'video/mp4;codecs=avc1.42E028,mp4a.40.2',
     'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4',
-    'video/webm;codecs=vp9,opus',
+    // Hardware H.264 in WebM (safe for local files; avoids software VP9 CPU heat on Android Chrome)
+    'video/webm;codecs=h264,opus',
     'video/webm;codecs=vp8,opus',
+    // Software VP9 is last fallback only — high CPU heat on phones
+    'video/webm;codecs=vp9,opus',
     'video/webm'
   ];
   return candidates.find(m => {
@@ -63,6 +76,8 @@ export class LocalClipRecorder {
     this.matchLabel = '';
     this.resolutionLabel = '';
     this.appliedBitrate = 0;
+    this.dualSafe = false;
+    this.timesliceMs = 4000;
     this.recording = false;
   }
 
@@ -75,7 +90,7 @@ export class LocalClipRecorder {
     return this.recording && this.startedAt ? Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000)) : 0;
   }
 
-  start(stream, { matchLabel = '', quality = 'high', resolutionHeight = 1080, width = 0, height = 0, videoBitsPerSecond = null, audioBitsPerSecond = null } = {}) {
+  start(stream, { matchLabel = '', quality = 'high', resolutionHeight = 1080, width = 0, height = 0, videoBitsPerSecond = null, audioBitsPerSecond = null, concurrentStream = false, thermalLevel = 0, timesliceMs = 4000 } = {}) {
     if (this.recording) return true;
     if (!stream) throw new Error('Open the camera first before starting local recording.');
     const R = this._Recorder || (typeof window !== 'undefined' ? window.MediaRecorder : globalThis.MediaRecorder);
@@ -85,9 +100,11 @@ export class LocalClipRecorder {
     const actualW = Number(width) || Number(vSettings.width) || 0;
     const actualH = Number(height) || Number(vSettings.height) || 0;
     const shortSide = actualW && actualH ? Math.min(actualW, actualH) : Number(resolutionHeight) || 1080;
-    const rates = recordingBitrates(quality, shortSide);
+    const dualSafe = Boolean(concurrentStream || Number(thermalLevel) >= 2);
+    const rates = recordingBitrates(quality, shortSide, { concurrentStream, thermalLevel });
     const vBps = Number(videoBitsPerSecond) || rates.videoBitsPerSecond;
     const aBps = Number(audioBitsPerSecond) || rates.audioBitsPerSecond;
+    const sliceMs = Math.max(1000, Math.min(10000, Math.round(Number(timesliceMs) || 4000)));
     const stepMid = Math.min(vBps, shortSide >= 1000 ? 10_000_000 : 6_500_000);
     const stepSafe = Math.min(vBps, shortSide >= 1000 ? 8_000_000 : 5_000_000);
     const resTag = shortSide >= 1000 ? '1080p HD' : shortSide >= 680 ? '720p HD' : '480p';
@@ -127,6 +144,8 @@ export class LocalClipRecorder {
     this.matchLabel = matchLabel;
     this.resolutionLabel = resTag;
     this.appliedBitrate = chosenBps;
+    this.dualSafe = dualSafe;
+    this.timesliceMs = sliceMs;
     this.mimeType = rec.mimeType || mimeType || 'video/webm';
     this.recorder = rec;
     this.startedAt = Date.now();
@@ -166,7 +185,8 @@ export class LocalClipRecorder {
     };
 
     try {
-      rec.start(1000);
+      // 4s timeslice cuts JS/IPC blob chunk wakeups by 75% (cooler battery, zero clarity loss)
+      rec.start(sliceMs);
     } catch (err) {
       this._reset();
       throw err;
@@ -220,7 +240,9 @@ export class LocalClipRecorder {
       elapsedSeconds: this.elapsedSeconds(),
       mimeType: this.mimeType,
       resolutionLabel: this.resolutionLabel,
-      appliedBitrate: this.appliedBitrate
+      appliedBitrate: this.appliedBitrate,
+      dualSafe: this.dualSafe,
+      timesliceMs: this.timesliceMs
     };
   }
 }

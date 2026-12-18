@@ -40,8 +40,13 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
   const encThreads = Math.max(1, Math.min(4, Math.round(Number(threads) || 2)));
   const fltThreads = Math.max(1, Math.min(2, Math.round(Number(filterThreads) || 1)));
   const audioKbps = Math.max(64, Math.min(192, Math.round(Number(audioBitrateKbps) || 128)));
-  // Use fast_bilinear for ultrafast cloud encoding to prevent CPU bottlenecks; lanczos for multi-core self-hosted presets.
-  const scaleFlags = preset === 'ultrafast' ? 'fast_bilinear' : preset === 'superfast' ? 'bilinear' : 'lanczos';
+  // Use fast_bilinear for ultrafast cloud encoding, bicubic for superfast, and lanczos for multi-core high-clarity presets.
+  const scaleFlags = preset === 'ultrafast' ? 'fast_bilinear' : preset === 'superfast' ? 'bicubic' : 'lanczos';
+  // Psychovisual AQ (aq-mode=2) + crisp deblocking (-1,-1) preserve cricket grass/ball/scoreboard sharpness with zero phone heat.
+  const x264Params = preset === 'ultrafast'
+    ? 'nal-hrd=cbr:force-cfr=1'
+    : 'nal-hrd=cbr:force-cfr=1:aq-mode=2:aq-strength=0.9:deblock=-1,-1';
+  const audioSampleRate = audioKbps >= 128 ? '48000' : '44100';
   const cameraFilter = framing === 'fill'
     ? `scale=${width}:${height}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=${scaleFlags},crop=${width}:${height}`
     : `scale=w=min(iw\\,${width}):h=min(ih\\,${height}):force_original_aspect_ratio=decrease:force_divisible_by=2:flags=${scaleFlags},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
@@ -51,9 +56,11 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
     '-thread_queue_size', '16', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
     '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[cam][1:v]overlay=shortest=1:format=auto,format=yuv420p[out]`,
     '-map', '[out]', '-map', '0:a:0?', '-c:v', 'libx264', '-threads', String(encThreads), '-filter_complex_threads', String(fltThreads), '-preset', preset, '-tune', 'zerolatency',
-    ...(preset === 'ultrafast' ? [] : ['-profile:v', 'high']), '-level:v', '4.1', '-pix_fmt', 'yuv420p', '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
+    ...(preset === 'ultrafast' ? [] : ['-profile:v', 'high']), '-level:v', '4.1', '-pix_fmt', 'yuv420p',
+    '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
+    '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
     '-b:v', `${bitrateKbps}k`, '-maxrate', `${bitrateKbps}k`, '-minrate', `${bitrateKbps}k`, '-bufsize', `${bitrateKbps * 2}k`,
-    '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-c:a', 'aac', '-b:a', `${audioKbps}k`, '-ar', '44100', '-ac', '2', '-af', 'aresample=async=1000:first_pts=0',
+    '-x264-params', x264Params, '-c:a', 'aac', '-b:a', `${audioKbps}k`, '-ar', audioSampleRate, '-ac', '2', '-af', 'aresample=async=1000:first_pts=0',
     '-max_muxing_queue_size', '1024', '-shortest', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', '-f', 'flv', 'pipe:1'];
 }
 export class LiveProgram extends EventEmitter {

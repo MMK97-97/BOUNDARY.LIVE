@@ -53,9 +53,11 @@ export function ingestArgs({ font, overlay = true, bitrateKbps = 6000, mimeType 
     '-f', mimeType.toLowerCase().startsWith('video/webm') ? 'matroska' : 'mov', '-i', 'pipe:0',
     '-map', '0:v:0', '-map', '0:a:0?', '-vf', overlayFilter(font, overlay),
     '-c:v', 'libx264', '-threads', String(Math.min(8, os.availableParallelism())), '-preset', 'veryfast', '-tune', 'zerolatency',
-    '-profile:v', 'high', '-level:v', '4.1', '-pix_fmt', 'yuv420p', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
+    '-profile:v', 'high', '-level:v', '4.1', '-pix_fmt', 'yuv420p',
+    '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
+    '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
     '-b:v', `${kbps}k`, '-minrate', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`,
-    '-x264-params', 'nal-hrd=cbr:force-cfr=1', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+    '-x264-params', 'nal-hrd=cbr:force-cfr=1:aq-mode=2:aq-strength=0.9:deblock=-1,-1', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
     '-af', 'aresample=async=1000:first_pts=0', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', '-f', 'flv', 'pipe:1'];
 }
 export function outputArgs(destination, env = {}) {

@@ -23,6 +23,13 @@ export function cloudIngestBitrate(profileKey, nativeProfile = '1080', coolMode 
       : (coolMode ? 1_000_000 : isDetail ? 2_200_000 : 1_600_000);
   return Math.min(base, cloudCap);
 }
+export function thermalAdaptiveBitrate({ baseBitrate = 4_800_000, thermalLevel = 0, localRecording = false } = {}) {
+  const base = Math.max(950_000, Number(baseBitrate) || 4_800_000);
+  const level = Math.max(0, Number(thermalLevel) || 0);
+  if (level >= 3) return Math.max(1_800_000, Math.round(base * 0.75));
+  if (level >= 2 || localRecording) return Math.max(2_000_000, Math.round(base * 0.88));
+  return base;
+}
 export function relayOrigin(value) {
   const u = new URL(value);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
@@ -34,7 +41,8 @@ export function supportedMimes(Recorder) {
   // Prefer fragmented H.264/AAC MP4 (Chrome 126+ & Safari) or VP8/Opus WebM (Android/Firefox).
   // Never pick video/webm;codecs=h264,opus: Chrome omits SPS/PPS avcC headers in live MKV chunks, producing audio-only / blank video in FFmpeg.
   const candidates = [
-    // Prefer H.264 High Profile (CABAC) for ~25-30% sharper sports video at the same bitrate, then Main, then Baseline
+    // Prefer H.264 High Profile (CABAC + 8x8 transforms) hardware ASIC for crispest sports video at lowest heat
+    'video/mp4;codecs=avc1.64002a,mp4a.40.2',
     'video/mp4;codecs=avc1.640029,mp4a.40.2',
     'video/mp4;codecs=avc1.640028,mp4a.40.2',
     'video/mp4;codecs=avc1.4D4028,mp4a.40.2',

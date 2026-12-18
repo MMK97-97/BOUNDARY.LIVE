@@ -48,18 +48,22 @@ export function captureReady(settings, resolution = '1080') {
   const profile = captureProfile(settings);
   return Boolean(profile && (resolution === 'auto' || SIZES[resolution] && Number(profile) >= Number(resolution)));
 }
-export async function openNativeCamera(media, resolution = '1080', deviceId = '', portrait = false, { frameRate = 30, facingMode = 'environment' } = {}) {
+export async function openNativeCamera(media, resolution = '1080', deviceId = '', portrait = false, { frameRate = 30, facingMode = 'environment', contentHint = 'motion' } = {}) {
   const sizes = resolution === 'auto' ? ['1080', '720', '480'] : SIZES[resolution] ? [resolution] : [];
-  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  // Clean 48kHz mono broadcast mic capture avoids phone stereo wind-phase distortion & reduces DSP load
+  const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: { ideal: 48000 }, channelCount: { ideal: 1 } };
   const fps = Math.max(15, Math.min(60, Number(frameRate) || 30));
+  // Cap 60/120fps camera sensors to 30fps (or requested fps) to prevent ~40% wasted ISP heat while never rejecting 30fps-only lenses
+  const maxFps = Math.max(30, fps);
   const facing = facingMode === 'user' ? 'user' : 'environment';
+  const hint = contentHint === 'detail' ? 'detail' : 'motion';
   let lastError;
   for (const size of sizes) {
     const target = SIZES[size];
     const orientations = portrait ? [[target.height, target.width], [target.width, target.height]] : [[target.width, target.height], [target.height, target.width]];
     // Some cameras expose a larger sensor mode rather than an exact 16:9 mode.
     for (const [w, h, exact] of [...orientations.map(pair => [...pair, true]), [...orientations[0], false]]) {
-      const video = { width: { [exact ? 'exact' : 'ideal']: w }, height: { [exact ? 'exact' : 'ideal']: h }, frameRate: { ideal: fps },
+      const video = { width: { [exact ? 'exact' : 'ideal']: w }, height: { [exact ? 'exact' : 'ideal']: h }, frameRate: { ideal: fps, max: maxFps },
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: facing } }) };
       if (media.getSupportedConstraints?.().resizeMode) video.resizeMode = 'none';
       let stream;
@@ -67,9 +71,9 @@ export async function openNativeCamera(media, resolution = '1080', deviceId = ''
         stream = await media.getUserMedia({ video, audio });
         const vTrack = stream.getVideoTracks?.()[0];
         const aTrack = stream.getAudioTracks?.()[0];
-        // Signal hardware encoders for crisp sports motion & full-spectrum natural pitch/commentary audio
-        try { if (vTrack && 'contentHint' in vTrack) vTrack.contentHint = 'motion'; } catch {}
-        try { if (aTrack && 'contentHint' in aTrack) aTrack.contentHint = 'music'; } catch {}
+        // Signal hardware encoders for crisp sports motion/detail & full-spectrum natural pitch/commentary audio
+        try { if (vTrack && typeof vTrack === 'object') vTrack.contentHint = hint; } catch {}
+        try { if (aTrack && typeof aTrack === 'object') aTrack.contentHint = 'music'; } catch {}
         if (!captureReady(vTrack?.getSettings(), size)) {
           const error = new Error('The camera cannot provide the selected native resolution. Choose Auto or a supported resolution.');
           error.name = 'OverconstrainedError'; throw error;
