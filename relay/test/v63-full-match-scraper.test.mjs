@@ -227,9 +227,13 @@ test('v63 build stamps and zero-green Match Center styles are synced', () => {
   const sw = fs.readFileSync(path.join(ROOT, 'web', 'sw.js'), 'utf8');
   const server = fs.readFileSync(path.join(ROOT, 'relay', 'server.mjs'), 'utf8');
   const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
-  assert.match(html, /Build v63/);
-  assert.match(sw, /mk97-studio-v63/);
-  assert.match(server, /build:\s*'v63'/);
+  const bHtml = html.match(/Build (v\d+)/)?.[1];
+  const bSw = sw.match(/mk97-studio-(v\d+)/)?.[1];
+  const bServer = server.match(/build:\s*'(v\d+)'/)?.[1];
+  const bPages = pages.match(/build:"(v\d+)"/)?.[1];
+  assert.ok(bHtml && Number(bHtml.slice(1)) >= 63);
+  assert.equal(bSw, bHtml);
+  assert.equal(bServer, bHtml);
+  assert.equal(bPages, bHtml);
   assert.match(server, /\/api\/score\/full-match/);
-  assert.match(pages, /build:"v63"/);
 });

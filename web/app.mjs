@@ -25,6 +25,7 @@ import { ThermalGuardian, THERMAL_STATES, recommendedThermalActions } from './th
 import { createNotificationStore, formatRelativeTime, buildLiveMatchAlerts } from './notifications.mjs';
 import { createOneClickOrchestrator } from './one-click-stream.mjs';
 import { parseBrowserScorecard, enrichBrowserScore, exportScoreAsMatchJson } from './scorecard-import.mjs';
+import { createMatchAccumulator } from './match-accumulator.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -724,9 +725,12 @@ $('clearLocalData')?.addEventListener('click', async () => {
   } catch {}
   notice('All local browser preferences and caches cleared. MK97 collects zero tracking or personal data.', 'success');
 });
+const matchAccumulator = createMatchAccumulator();
 function renderScore(result) {
   const prevStatus = state.score?.status, prevMatch = state.score ? `${state.score.clubId}:${state.score.matchId}` : '';
-  const s = result?.score || null; state.score = s; state.scoreError = result?.error || ''; state.scoreTransport = result?.transport || state.scoreTransport || '';
+  const rawScore = result?.score || null;
+  const s = rawScore ? matchAccumulator.record(rawScore) : null;
+  state.score = s; state.scoreError = result?.error || ''; state.scoreTransport = result?.transport || state.scoreTransport || '';
   $('scoreOverlay').hidden = !s || !$('overlayToggle').checked;
   if (!s) {
     ui?.score(null);
@@ -741,7 +745,7 @@ function renderScore(result) {
   if (sameMatch && prevStatus === 'scheduled' && s.status === 'live') {
     notice(`Match ${s.matchId} is now LIVE on CricClubs! (${s.batting} ${s.runs}/${s.wickets})`, 'success');
     if (state.session && !s.cards?.complete && s.scorecard?.state !== 'complete' && s.scorecard?.state !== 'blocked') {
-      api('/api/score/scrape', { method: 'POST', body: '{}' }).then(scraped => {
+      api('/api/score/full-match', { method: 'POST', body: JSON.stringify({ force: false, includeHtml: true }) }).then(scraped => {
         if (scraped?.score && state.score?.matchId === scraped.score.matchId && state.score?.clubId === scraped.score.clubId) {
           renderScore({ ...result, ...scraped, transport: 'relay' });
         }
@@ -1123,7 +1127,7 @@ async function loadSelectedMatch(input, club, opts = {}) {
     }
     if (!result?.score) throw new Error(result?.error || 'No score data was returned.');
     if (result.score.status !== 'scheduled' && state.session && !result.score.cards?.complete && result.score.scorecard?.state !== 'complete' && result.score.scorecard?.state !== 'blocked') {
-      api('/api/score/scrape', { method: 'POST', body: '{}' }).then(scraped => {
+      api('/api/score/full-match', { method: 'POST', body: JSON.stringify({ force: false, includeHtml: true }) }).then(scraped => {
         if (scraped?.score && state.score?.matchId === scraped.score.matchId && state.score?.clubId === scraped.score.clubId) {
           renderScore({ ...result, ...scraped, transport: 'relay' });
         }

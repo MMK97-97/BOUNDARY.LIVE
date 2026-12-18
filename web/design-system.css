@@ -4209,3 +4209,65 @@ body.design-v19{
 .design-v19 .cb-role-tag.wk{
   background:rgba(66,197,255,.16);border-color:rgba(66,197,255,.38);color:#7fd4ff
 }
+
+/* ==========================================================================
+   v64: Automatic 1-Click Match Center Hero, Full Live Scorecard Display &
+   Subtle Collapsible Advanced Tools (Zero Link Pasting Required)
+   ========================================================================== */
+.design-v19 .cb-match-hero{
+  display:grid;gap:11px;padding:15px 16px;border-radius:16px;margin-bottom:13px;
+  background:linear-gradient(155deg,rgba(12,28,52,.94),rgba(7,16,30,.96));
+  border:1px solid rgba(110,192,255,.22);
+  box-shadow:0 12px 28px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.08)
+}
+.design-v19 .cb-match-hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.design-v19 .cb-match-hero-meta{font-size:11.5px;font-weight:700;color:#8fb2d8;letter-spacing:.03em}
+.design-v19 .cb-match-hero-scores{display:grid;gap:8px}
+.design-v19 .cb-match-hero-team{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 11px;border-radius:11px;
+  background:rgba(5,13,26,.65);border:1px solid rgba(180,214,248,.10)
+}
+.design-v19 .cb-match-hero-team strong{font-size:14px;color:#f1f7ff}
+.design-v19 .cb-match-hero-val{display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums}
+.design-v19 .cb-match-hero-val b{font-size:16px;color:#fff;font-weight:800}
+.design-v19 .cb-match-hero-val small{font-size:11.5px;color:#8fb2d8;font-weight:600}
+.design-v19 .cb-match-hero-result{
+  margin:0;font-size:13px;font-weight:700;color:#f2c95d
+}
+.design-v19 .cb-match-hero-pills{display:flex;flex-wrap:wrap;gap:6px}
+.design-v19 .cb-hero-chip{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:rgba(13,30,54,.85);border:1px solid rgba(180,214,248,.15);
+  color:#cce1f8;text-decoration:none
+}
+.design-v19 .cb-hero-chip.gold{
+  background:rgba(242,201,93,.14);border-color:rgba(242,201,93,.38);color:#f7d87a
+}
+.design-v19 .cb-hero-chip.yt{
+  background:rgba(255,68,94,.14);border-color:rgba(255,78,112,.42);color:#ff9ab0
+}
+.design-v19 .cb-innings-title-wrap{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.design-v19 .cb-inn-badge{
+  padding:2px 7px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.04em;
+  background:rgba(66,197,255,.14);border:1px solid rgba(66,197,255,.32);color:#8ad8ff;text-transform:uppercase
+}
+.design-v19 .cb-inn-badge.complete{
+  background:rgba(242,201,93,.16);border-color:rgba(242,201,93,.42);color:#f2c95d
+}
+.design-v19 .cb-innings-summary-box{
+  display:grid;gap:5px;padding:12px 13px;border-radius:11px;margin:8px 0;
+  background:rgba(7,18,34,.75);border:1px solid rgba(180,214,248,.11)
+}
+.design-v19 .cb-inn-sum-main{font-size:13.5px;font-weight:700;color:#eaf4ff}
+.design-v19 .cb-innings-summary-box small{font-size:11.5px;color:#8aa8ca;line-height:1.45}
+.design-v19 .cb-advanced-tools{
+  margin-top:14px;border-radius:12px;
+  background:rgba(7,16,30,.72);border:1px solid rgba(180,214,248,.11)
+}
+.design-v19 .cb-advanced-tools summary{
+  padding:10px 13px;cursor:pointer;font-size:12px;font-weight:700;color:#8eb0d6;list-style:none
+}
+.design-v19 .cb-advanced-tools summary::-webkit-details-marker{display:none}
+.design-v19 .cb-advanced-body{padding:0 12px 12px;display:grid;gap:10px}
