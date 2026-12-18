@@ -13,6 +13,7 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     ($('home').dataset.cbPage === 'studio' ? $('enterStudio') : $('homeMenuButton'))?.focus();
   }
   $('enterStudio').addEventListener('click', () => openStudio());
+  $('studioDeckLaunch')?.addEventListener('click', () => openStudio());
   $('homeHeroGoStudio')?.addEventListener('click', () => openStudio());
   $('backButton').addEventListener('click', home);
   for (const button of document.querySelectorAll('[data-home-panel]')) button.addEventListener('click', () => {
@@ -69,11 +70,45 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
         }
       }
     }
+    const cloudReady = Boolean(state.session && state.info?.encoder?.ready);
     $('homeRelayState').textContent = state.session ? state.info?.encoder.ready ? 'Relay connected' : 'Encoder needs attention' : 'Connect your cloud studio';
     const ready = state.info?.destinations?.filter(d => d.configured).map(d => d.id) || [];
     $('homePlatformState').textContent = ready.length ? `Ready: ${ready.join(', ')}` : 'Choose your destinations';
     $('homeCameraState').textContent = state.camera ? `${state.camera.width} × ${state.camera.height} · camera ready` : `${state.captureResolution === 'auto' ? 'Auto' : state.captureResolution + 'p'} target · camera off`;
     $('homeConnection').textContent = state.live ? 'Sending video' : state.session ? 'Relay online' : 'Studio offline';
+    $('homeConnection').classList.toggle('online', Boolean(state.session));
+    $('homeConnection').classList.toggle('live', Boolean(state.live));
+    if ($('studioDeckHero')) {
+      $('studioDeckHero').classList.toggle('is-live', Boolean(state.live));
+      $('studioDeckHero').classList.toggle('is-ready', Boolean(cloudReady && ready.length));
+    }
+    if ($('studioDeckBadge')) {
+      $('studioDeckBadge').replaceChildren();
+      const led = document.createElement('i');
+      const badgeLabel = state.live ? 'ON AIR · LIVE' : cloudReady && ready.length ? 'READY TO STREAM' : state.session ? 'CLOUD CONNECTED' : 'STANDBY';
+      $('studioDeckBadge').append(led, document.createTextNode(badgeLabel));
+      $('studioDeckBadge').className = 'studio-deck-badge' + (state.live ? ' is-live' : cloudReady ? ' is-ready' : '');
+    }
+    if ($('studioDeckHeadline')) {
+      $('studioDeckHeadline').textContent = s
+        ? (s.status === 'scheduled' ? `${s.batting} vs ${s.bowling}` : `${s.batting} ${s.runs}/${s.wickets} · ${s.overs} ov`)
+        : 'Your Live Broadcast Studio';
+    }
+    if ($('studioDeckSub')) {
+      $('studioDeckSub').textContent = s
+        ? ([s.series || `Club ${s.clubId}`, `Match #${s.matchId}`, s.status === 'live' ? 'Live scoring synced' : s.status === 'complete' ? 'Completed · Scorecard mode' : (s.stats?.date || 'Scheduled match')].filter(Boolean).join(' · '))
+        : 'Connect cloud, pick a match & stream in 1080p HD with automatic live cricket graphics.';
+    }
+    const sysPairs = [
+      ['deckSysCloud', cloudReady],
+      ['deckSysMatch', Boolean(s && !s.stale)],
+      ['deckSysPlatform', ready.length > 0],
+      ['deckSysCamera', Boolean(state.camera)]
+    ];
+    for (const [id, ok] of sysPairs) $(id)?.classList.toggle('ready', ok);
+    $('telemPodRelay')?.classList.toggle('ready', cloudReady);
+    $('telemPodPlatform')?.classList.toggle('ready', ready.length > 0);
+    $('telemPodCamera')?.classList.toggle('ready', Boolean(state.camera));
   }
   update();
   return { update, openStudio, home };

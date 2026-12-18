@@ -3831,3 +3831,282 @@ body.design-v19{
   .design-v19 .setup-hero-card .setup-checklist{grid-template-columns:1fr}
   .design-v19 .setup-quick-grid{grid-template-columns:1fr}
 }
+
+/* ==========================================================================
+   v61: MK97 9.0 — Dynamic Broadcast Studio Control Deck & Cinema Live Tally
+   (Strict MK97 Obsidian Deep-Blue & Champagne-Gold; zero Cricbuzz green)
+   ========================================================================== */
+
+@keyframes mk97-radar-breathe{
+  0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.82}
+  50%{transform:translate(-50%,-50%) scale(1.06);opacity:1}
+}
+@keyframes mk97-tally-glow{
+  0%,100%{box-shadow:0 0 0 1px rgba(255,52,92,.48),0 24px 64px rgba(0,0,0,.72),0 0 28px rgba(255,52,92,.22)}
+  50%{box-shadow:0 0 0 1.5px rgba(255,78,112,.76),0 24px 64px rgba(0,0,0,.72),0 0 44px rgba(255,52,92,.36)}
+}
+
+/* ---------- 1. DYNAMIC BROADCAST STUDIO COMMAND DECK ([data-cb-page="studio"]) ---------- */
+.design-v19 .studio-deck-hero{
+  position:relative;overflow:hidden;isolation:isolate;
+  padding:20px 20px 18px;margin-bottom:16px;border-radius:24px;
+  background:
+    radial-gradient(ellipse 84% 58% at 50% -10%,rgba(22,126,255,.24),transparent 64%),
+    radial-gradient(ellipse 46% 36% at 92% 96%,rgba(242,201,93,.13),transparent 66%),
+    linear-gradient(168deg,rgba(14,30,54,.94) 0%,rgba(6,13,26,.98) 100%);
+  border:1px solid rgba(186,220,248,.18);
+  box-shadow:0 22px 54px rgba(0,0,0,.56),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:border-color .22s var(--ease),box-shadow .22s var(--ease)
+}
+.design-v19 .studio-deck-hero::before{
+  content:'';position:absolute;left:78%;top:46%;transform:translate(-50%,-50%);
+  width:240px;height:240px;border-radius:50%;pointer-events:none;z-index:-1;
+  border:1px solid rgba(242,201,93,.12);
+  box-shadow:0 0 0 42px rgba(66,197,255,.012),0 0 0 43px rgba(148,206,248,.055),0 0 0 88px rgba(242,201,93,.008),0 0 0 89px rgba(148,206,248,.03);
+  animation:mk97-radar-breathe 7s ease-in-out infinite
+}
+.design-v19 .studio-deck-hero::after{
+  content:'';position:absolute;left:16%;right:16%;top:0;height:1.5px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(66,197,255,.55) 34%,rgba(242,201,93,.68) 50%,rgba(66,197,255,.55) 66%,transparent)
+}
+.design-v19 .studio-deck-hero.is-ready{border-color:rgba(110,206,255,.40)}
+.design-v19 .studio-deck-hero.is-live{
+  border-color:rgba(255,74,110,.62);
+  box-shadow:0 22px 54px rgba(0,0,0,.60),0 0 32px rgba(255,52,92,.22),inset 0 1px 0 rgba(255,200,214,.22)
+}
+.design-v19 .studio-deck-hero-top{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px
+}
+.design-v19 .studio-deck-badge{
+  display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;
+  font-size:10px;font-weight:900;letter-spacing:.11em;
+  background:rgba(242,201,93,.14);border:1px solid rgba(242,201,93,.42);color:#ffea9e
+}
+.design-v19 .studio-deck-badge>i{
+  width:7px;height:7px;border-radius:50%;background:#f2c95d;box-shadow:0 0 8px rgba(242,201,93,.85)
+}
+.design-v19 .studio-deck-badge.is-ready{
+  background:rgba(56,189,248,.16);border-color:rgba(110,206,255,.52);color:#dcf5ff
+}
+.design-v19 .studio-deck-badge.is-ready>i{
+  background:#42c5ff;box-shadow:0 0 9px rgba(66,197,255,.9)
+}
+.design-v19 .studio-deck-badge.is-live{
+  background:linear-gradient(135deg,#ff345c,#c80e34);border-color:rgba(255,156,176,.65);color:#fff;
+  box-shadow:0 0 18px rgba(255,52,92,.44)
+}
+.design-v19 .studio-deck-badge.is-live>i{
+  background:#fff;box-shadow:0 0 8px #fff;animation:mk97-pulse 1.2s ease-in-out infinite
+}
+.design-v19 .studio-deck-hero .connection-pill.online{
+  background:rgba(56,189,248,.16);border-color:rgba(110,206,255,.45);color:#d7f3ff
+}
+.design-v19 .studio-deck-hero .connection-pill.live{
+  background:rgba(234,31,72,.22);border-color:rgba(255,104,136,.52);color:#ffd6df
+}
+.design-v19 .studio-deck-hero-main{margin-bottom:14px}
+.design-v19 .studio-deck-hero-main .cb-section-kicker{display:block;margin-bottom:4px}
+.design-v19 .studio-deck-hero-main h2{
+  margin:0 0 5px;font-size:clamp(21px,3vw,28px);font-weight:850;letter-spacing:-.03em;line-height:1.12;
+  background:linear-gradient(180deg,#ffffff 35%,#b8dcfa 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent
+}
+.design-v19 .studio-deck-hero-main p{
+  margin:0;font-size:12.5px;line-height:1.48;color:#9fc0da;max-width:620px
+}
+
+/* 4-System Live Readiness Pills Inside Broadcast Studio Hero */
+.design-v19 .studio-deck-systems{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:15px
+}
+.design-v19 .studio-sys-pill{
+  display:inline-flex;align-items:center;gap:6px;min-height:31px;padding:4px 11px;border-radius:999px;
+  background:rgba(5,12,24,.78);border:1px solid rgba(180,214,244,.16);color:#b9d4e9;
+  font-size:11px;font-weight:750;
+  transition:transform .14s var(--ease),border-color .14s var(--ease),background .14s var(--ease)
+}
+.design-v19 .studio-sys-pill>i{
+  width:7px;height:7px;border-radius:50%;background:#f59e0b;box-shadow:0 0 7px rgba(245,158,11,.65);flex-shrink:0
+}
+.design-v19 .studio-sys-pill.ready{
+  background:rgba(16,44,76,.88);border-color:rgba(66,197,255,.52);color:#e4f6ff
+}
+.design-v19 .studio-sys-pill.ready>i{
+  background:#42c5ff;box-shadow:0 0 9px rgba(66,197,255,.88)
+}
+.design-v19 .studio-sys-pill:hover{
+  transform:translateY(-1px);border-color:rgba(110,206,255,.48);background:rgba(14,34,60,.92);color:#fff
+}
+.design-v19 .studio-deck-hero-actions{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap
+}
+.design-v19 .studio-launch-btn{
+  flex:1 1 220px;min-height:48px;padding:0 20px;border-radius:14px;
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  font-size:14.5px;font-weight:800;letter-spacing:.01em;
+  background:linear-gradient(135deg,#ff345c 0%,#df113a 56%,#b3092b 100%);
+  border:1px solid rgba(255,156,176,.56);color:#fff;
+  box-shadow:0 10px 28px rgba(234,31,72,.38),inset 0 1px 0 rgba(255,255,255,.30)
+}
+.design-v19 .studio-launch-btn:hover{
+  filter:brightness(1.08);transform:translateY(-1px);
+  box-shadow:0 14px 34px rgba(234,31,72,.50),inset 0 1px 0 rgba(255,255,255,.36)
+}
+.design-v19 .studio-setup-btn{
+  flex:0 1 176px;min-height:48px;padding:0 18px;border-radius:14px;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font-size:13.5px;font-weight:750;
+  background:linear-gradient(135deg,rgba(242,201,93,.15),rgba(14,30,56,.90));
+  border:1px solid rgba(242,201,93,.40);color:#fff6dc
+}
+.design-v19 .studio-setup-btn:hover{
+  background:linear-gradient(135deg,rgba(242,201,93,.24),rgba(20,42,76,.95));
+  border-color:rgba(248,218,124,.72);color:#fff;transform:translateY(-1px)
+}
+.design-v19 .studio-launch-btn svg,.design-v19 .studio-setup-btn svg{width:19px;height:19px}
+
+.design-v19 .studio-deck-subhead{margin:0 0 10px}
+.design-v19 .studio-deck-hint{font-size:11px;font-weight:600;color:#7fa1be}
+
+/* Dynamic Bento Studio Module Cards */
+.design-v19 .cb-broadcast-deck .home-tile{
+  position:relative;overflow:hidden;
+  transition:transform .18s var(--ease),border-color .18s var(--ease),box-shadow .18s var(--ease)
+}
+.design-v19 .cb-broadcast-deck .home-tile:hover{
+  transform:translateY(-3px);border-color:rgba(120,204,255,.46);
+  box-shadow:0 20px 44px rgba(0,0,0,.56),inset 0 1px 0 rgba(255,255,255,.16)
+}
+.design-v19 .cb-broadcast-deck .home-tile .tile-arrow{
+  position:absolute;top:12px;right:13px;font-style:normal;font-size:12px;font-weight:700;
+  color:#7ca4c4;opacity:.7;transition:transform .18s var(--ease),color .18s var(--ease),opacity .18s var(--ease)
+}
+.design-v19 .cb-broadcast-deck .home-tile:hover .tile-arrow{
+  transform:translate(2px,-2px);color:#fae08a;opacity:1
+}
+@media(min-width:820px){
+  .design-v19 .cb-broadcast-deck .home-tiles{
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:12px
+  }
+}
+
+/* 3 Structured Dynamic Telemetry Pods */
+.design-v19 .cb-broadcast-deck .cb-status-strip{
+  display:grid;grid-template-columns:1fr;gap:8px;
+  padding:0;margin-top:14px;background:none;border:0;box-shadow:none
+}
+@media(min-width:640px){
+  .design-v19 .cb-broadcast-deck .cb-status-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+}
+.design-v19 .studio-telem-pod{
+  position:relative;padding:11px 13px;border-radius:15px;
+  background:linear-gradient(160deg,rgba(13,26,46,.88),rgba(6,13,25,.96));
+  border:1px solid rgba(180,214,244,.14);
+  box-shadow:0 8px 22px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07);
+  transition:border-color .18s var(--ease)
+}
+.design-v19 .studio-telem-pod.ready{border-color:rgba(66,197,255,.40)}
+.design-v19 .studio-telem-pod .telem-label{
+  display:inline-flex;align-items:center;gap:6px;margin-bottom:4px;
+  font-size:9.5px;font-weight:850;letter-spacing:.14em;color:#8eadc7
+}
+.design-v19 .studio-telem-pod .telem-label::before{
+  content:'';width:6px;height:6px;border-radius:50%;
+  background:#f59e0b;box-shadow:0 0 7px rgba(245,158,11,.65)
+}
+.design-v19 .studio-telem-pod.ready .telem-label{color:#bce8ff}
+.design-v19 .studio-telem-pod.ready .telem-label::before{
+  background:#42c5ff;box-shadow:0 0 8px rgba(66,197,255,.88)
+}
+.design-v19 .studio-telem-pod p,.design-v19 .studio-telem-pod small{
+  display:block;margin:0;font-size:12px;font-weight:700;color:#eef6fd;line-height:1.35
+}
+
+/* Quick Studio Shortcut Pills with Inline Icons */
+.design-v19 .cb-broadcast-deck .home-links{
+  margin-top:12px;gap:8px;justify-content:flex-start
+}
+.design-v19 .cb-broadcast-deck .home-links button{
+  display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 13px;
+  border-radius:999px;font-size:11.5px;font-weight:750;color:#d6ebfc;
+  background:rgba(12,26,46,.82);border:1px solid rgba(180,214,244,.16);
+  box-shadow:0 4px 12px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.07);
+  transition:transform .14s var(--ease),border-color .14s var(--ease),background .14s var(--ease)
+}
+.design-v19 .cb-broadcast-deck .home-links button svg{width:15px;height:15px;color:#7cd4ff}
+.design-v19 .cb-broadcast-deck .home-links button:hover{
+  transform:translateY(-1px);background:rgba(18,42,74,.94);border-color:rgba(110,206,255,.46);color:#fff
+}
+
+/* ---------- 2. DYNAMIC LIVE STUDIO (#studio): Full-Height, Match Context & Broadcast Tally ---------- */
+@media(min-width:900px){
+  .design-v19 .studio{min-height:100dvh}
+}
+
+/* Gentle Breathing Standby Radar & Floating Specular Stage (Auto-Pauses On Air) */
+.design-v19 .studio:not(.camera-open):not(.is-streaming) .camera-placeholder::before{
+  animation:mk97-radar-breathe 6.5s ease-in-out infinite
+}
+.design-v19 .studio:not(.camera-open) .standby-copy::before{
+  content:'';position:absolute;left:20%;right:20%;top:-1px;height:1.5px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(66,197,255,.55) 35%,rgba(242,201,93,.68) 50%,rgba(66,197,255,.55) 65%,transparent)
+}
+.design-v19 .standby-match-pill[hidden]{display:none!important}
+.design-v19 .standby-match-pill{
+  display:inline-flex;align-items:center;justify-content:center;max-width:100%;
+  margin:0 auto 10px;padding:5px 12px;border-radius:999px;
+  font-size:11px;font-weight:800;letter-spacing:.02em;line-height:1.25;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:rgba(242,201,93,.15);border:1px solid rgba(242,201,93,.44);color:#ffea9e
+}
+.design-v19 .standby-match-pill.is-live{
+  background:rgba(234,31,72,.20);border-color:rgba(255,104,136,.58);color:#ffd8e1;
+  box-shadow:0 0 16px rgba(234,31,72,.26)
+}
+.design-v19 .standby-match-pill.is-final{
+  background:rgba(56,189,248,.16);border-color:rgba(110,206,255,.46);color:#d7f2ff
+}
+
+/* State-Reactive Broadcast Tally Frame (Camera Active -> Electric Sky, On Air -> Pulsing Crimson) */
+.design-v19 .studio.camera-open .viewfinder{
+  border-color:rgba(66,197,255,.46);
+  box-shadow:0 24px 64px rgba(0,0,0,.72),0 0 24px rgba(66,197,255,.14),inset 0 0 0 1px rgba(148,216,255,.10)
+}
+.design-v19 .studio.is-streaming .viewfinder{
+  border-color:rgba(255,52,92,.82);
+  animation:mk97-tally-glow 2.4s ease-in-out infinite
+}
+.design-v19 .studio.is-streaming .stage-header{
+  border-color:rgba(255,78,112,.44);
+  box-shadow:0 12px 34px rgba(0,0,0,.52),0 0 24px rgba(255,52,92,.14),inset 0 1px 0 rgba(255,180,196,.20)
+}
+.design-v19 .studio.is-streaming .player-controls .timer{
+  border-color:rgba(255,78,112,.54);color:#ffe8ee;
+  box-shadow:0 0 14px rgba(255,52,92,.24)
+}
+
+/* Dynamic All-Systems-Ready Readiness Dock & Frosted Live Director Switcher */
+.design-v19 .readiness-strip.all-ready{
+  border-color:rgba(110,206,255,.55);
+  box-shadow:0 12px 32px rgba(0,0,0,.56),0 0 24px rgba(66,197,255,.24),inset 0 1px 0 rgba(255,255,255,.16)
+}
+.design-v19 .director-dock{
+  background:rgba(5,12,24,.84);
+  backdrop-filter:blur(22px) saturate(185%);-webkit-backdrop-filter:blur(22px) saturate(185%);
+  border:1px solid rgba(186,220,248,.20);
+  box-shadow:0 14px 36px rgba(0,0,0,.64),inset 0 1px 0 rgba(255,255,255,.12)
+}
+.design-v19 .qd-btn{
+  transition:transform .12s var(--ease),border-color .14s var(--ease),background .14s var(--ease)
+}
+.design-v19 .qd-btn:active:not(:disabled){transform:scale(.95)}
+.design-v19 .side-actions button{
+  transition:transform .16s var(--ease),border-color .16s var(--ease),background .16s var(--ease),box-shadow .16s var(--ease)
+}
+.design-v19 .side-actions button:active{transform:scale(.96)}
+
+@media(prefers-reduced-motion:reduce){
+  .design-v19 .studio-deck-hero::before,
+  .design-v19 .studio:not(.camera-open):not(.is-streaming) .camera-placeholder::before,
+  .design-v19 .studio.is-streaming .viewfinder{animation:none!important}
+}

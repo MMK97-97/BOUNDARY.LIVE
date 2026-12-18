@@ -140,7 +140,10 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   }
   function syncViewportMetrics() {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const vh = Math.round(vv?.height || (typeof window !== 'undefined' ? window.innerHeight : 0) || 0);
+    const innerH = typeof window !== 'undefined' ? Number(window.innerHeight) || 0 : 0;
+    const vvH = Number(vv?.height) || 0;
+    const isDesktop = typeof window !== 'undefined' && (Number(window.innerWidth) || 0) >= 900;
+    const vh = Math.round(isDesktop ? (innerH || vvH) : (vvH || innerH));
     if (vh > 0) {
       document.documentElement.style.setProperty('--app-vh', `${vh}px`);
     }
@@ -705,6 +708,29 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     }
     $('studio').classList.toggle('camera-open', Boolean(state.stream));
     $('studio').classList.toggle('is-streaming', Boolean(state.live));
+    const pill = $('standbyMatchPill');
+    if (pill) {
+      const s = state.score;
+      if (s?.batting && s?.bowling) {
+        pill.hidden = false;
+        const isLive = s.status === 'live' || s.status === 'break';
+        const isDone = s.status === 'complete';
+        pill.className = 'standby-match-pill' + (isLive ? ' is-live' : isDone ? ' is-final' : ' is-scheduled');
+        pill.textContent = isLive
+          ? `● LIVE · ${s.batting} ${s.runs}/${s.wickets} (${s.overs} ov) v ${s.bowling}`
+          : isDone
+            ? `✓ FINAL · ${s.result || `${s.batting} vs ${s.bowling}`}`
+            : `⚡ MATCH DAY · ${s.batting} vs ${s.bowling}${s.stats?.date ? ` · ${s.stats.date}` : ''}`;
+      } else {
+        pill.hidden = true;
+        pill.textContent = '';
+      }
+    }
+    const strip = $('readinessStrip');
+    if (strip) {
+      const allReady = ['readyCloud', 'readyMatch', 'readyDest', 'readyCamera'].every(id => $(id)?.classList.contains('ready'));
+      strip.classList.toggle('all-ready', allReady);
+    }
     $('volumeButton').disabled = !state.stream?.getAudioTracks().length;
     if (lastMicMuted !== state.micMuted) {
       lastMicMuted = state.micMuted;
