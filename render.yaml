@@ -30,6 +30,10 @@ services:
         value: "FWCWL"
       - key: CRICCLUBS_SCORECARD_ENABLED
         value: "true"
+      - key: LIVE_ACCUMULATOR_ENABLED
+        value: "true"
+      - key: LIVE_ACCUMULATOR_CLUBS
+        value: "300,1507,157"
       - key: ENCODER_PRESET
         value: "ultrafast"
       - key: ENCODER_THREADS
@@ -48,3 +52,6 @@ services:
 
 # Supabase: use its Session pooler URI on 5432 and add DATABASE_CA_CERT as the
 # downloaded PEM root certificate in Environment. See docs/SUPABASE_SETUP.md.
+# Live Scorecard Accumulator: automatically discovers and records live league matches
+# (FWCWL 300, TPL/TampaCricket 1507, TCL 157) via the public CricClubs live overlay feed
+# and persists full accumulated scorecards in DATABASE_URL (or /tmp when DB is unset).

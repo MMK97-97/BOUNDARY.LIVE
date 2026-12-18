@@ -1045,8 +1045,8 @@ export function installCricbuzzHub({
       scrapingFullMatch,
       s.clubId, s.matchId, s.status, s.stale, s.runs, s.wickets, s.overs, s.result,
       s.batters, s.bowler, s.balls, s.cards?.batting?.length, s.cards?.bowling?.length,
-      (s.inningsCards || []).map(c => `${c.id}:${c.batting?.length || 0}:${c.bowlers?.length || 0}:${c.partnerships?.length || 0}:${c.overSummary?.length || 0}:${c.complete}`),
-      s.commentary?.length, s.ballByBall?.length, s.squads?.length,
+      (s.inningsCards || []).map(c => `${c.id}:${c.batting?.length || 0}:${c.bowlers?.length || 0}:${c.partnerships?.length || 0}:${c.overSummary?.length || 0}:${c.complete}:${Boolean(c.serverAccumulated)}:${Boolean(c.bowlingReconciled)}`),
+      s.commentary?.length, s.ballByBall?.length, s.squads?.length, s.serverAccumulator?.pollsRecorded,
       s.scorecard?.state, elig.allowed, elig.reason
     ]);
     if (sig === lastCenterSig) return;
@@ -1292,6 +1292,8 @@ export function installCricbuzzHub({
         const headLeft = el('span', null, 'cb-innings-title-wrap');
         headLeft.append(el('strong', `${inn.team || `Innings ${idx + 1}`}`));
         if (inn.complete) headLeft.append(el('span', 'Full Card', 'cb-inn-badge complete'));
+        else if (inn.serverAccumulated && inn.bowlingReconciled) headLeft.append(el('span', 'Auto-Recorded · Full', 'cb-inn-badge complete'));
+        else if (inn.serverAccumulated) headLeft.append(el('span', 'Auto-Recorded', 'cb-inn-badge complete'));
         else if (inn.batting?.length || inn.bowlers?.length) headLeft.append(el('span', 'Live Feed', 'cb-inn-badge'));
         sum.append(
           headLeft,
@@ -1319,7 +1321,7 @@ export function installCricbuzzHub({
           const sumBox = el('div', null, 'cb-innings-summary-box');
           sumBox.append(
             el('div', `${inn.team || `Innings ${idx + 1}`}: ${inn.runs ?? '—'}/${inn.wickets ?? '—'} in ${inn.overs ?? '—'} overs${inn.runRate ? ` · RR ${inn.runRate}` : ''}`, 'cb-inn-sum-main'),
-            el('small', 'Team total synced automatically from CricClubs live feed (individual 1st-innings batter lines are only published when CricClubs enables full scorecard access).')
+            el('small', 'Team total synced from CricClubs live feed. Upcoming matches are automatically recorded ball-by-ball by your Render cloud server so all batters & bowlers stay saved.')
           );
           det.append(sumBox);
         }
@@ -1566,6 +1568,7 @@ export function installCricbuzzHub({
         ...(s.stats?.matchReferee ? [['Match Referee', s.stats.matchReferee]] : []),
         ...(s.stats?.isDls || Number(s.stats?.parScore) > 0 ? [['DLS Par Score', s.stats.parScore || 'Active']] : []),
         ['Broadcast', streamPolicy],
+        ...(s.serverAccumulator ? [['Cloud Recorder', `Render Server · ${s.serverAccumulator.pollsRecorded || 0} snapshots (${s.serverAccumulator.backend || 'live'})${s.serverAccumulator.observedFromStart ? ' · Recorded from Ball 1' : ''}`]] : []),
         ['Data Source', `${s.source || 'CricClubs'} · Updated ${new Date(s.fetchedAt).toLocaleTimeString()}`]
       ];
       for (const [k, v] of rows) {

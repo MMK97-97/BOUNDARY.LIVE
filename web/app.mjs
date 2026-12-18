@@ -1088,6 +1088,32 @@ $('homeScheduleFileInput')?.addEventListener('change', async event => {
   }
 });
 
+const DEFAULT_CLOUD_RELAY = 'https://boundary-live.onrender.com';
+function accumulatorOrigin() {
+  if (state.relay) return state.relay;
+  const savedRelay = saved('relay');
+  if (savedRelay) {
+    try { return relayOrigin(savedRelay); } catch {}
+  }
+  if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol) && !/\.github\.io$/i.test(location.hostname)) {
+    return location.origin;
+  }
+  return DEFAULT_CLOUD_RELAY;
+}
+async function fetchServerAccumulated(clubId, matchId) {
+  try {
+    const base = accumulatorOrigin();
+    if (!base) return null;
+    const url = `${base}/api/score/accumulated?clubId=${encodeURIComponent(clubId)}&matchId=${encodeURIComponent(matchId)}`;
+    const init = { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(4500);
+    const res = await fetch(url, init);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.ok && data.found && data.record ? data.record : null;
+  } catch { return null; }
+}
+
 async function loadSelectedMatch(input, club, opts = {}) {
   if (state.live || state.starting || state.stopping || state.scoreLoading) throw new Error('Stop the current upload before changing matches.');
   const rawInput = String(input || '').trim();
@@ -1126,6 +1152,20 @@ async function loadSelectedMatch(input, club, opts = {}) {
       }
     }
     if (!result?.score) throw new Error(result?.error || 'No score data was returned.');
+    // Pull any server-side Render accumulated scorecard automatically (works even without studio sign-in!)
+    fetchServerAccumulated(ids.clubId, ids.matchId).then(serverRec => {
+      if (serverRec && state.score?.matchId === ids.matchId && state.score?.clubId === ids.clubId) {
+        const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
+        if (merged) renderScore({ ...result, score: merged, transport: state.scoreTransport || result.transport });
+      }
+    }).catch(() => {});
+    // When connected to Render cloud studio, register live or upcoming matches for server-side ball-by-ball recording
+    if (state.session && result.score.status !== 'complete') {
+      api('/api/live-accumulator/watch', {
+        method: 'POST',
+        body: JSON.stringify({ clubId: ids.clubId, matchId: ids.matchId, league: ids.league || '' })
+      }).catch(() => {});
+    }
     if (result.score.status !== 'scheduled' && state.session && !result.score.cards?.complete && result.score.scorecard?.state !== 'complete' && result.score.scorecard?.state !== 'blocked') {
       api('/api/score/full-match', { method: 'POST', body: JSON.stringify({ force: false, includeHtml: true }) }).then(scraped => {
         if (scraped?.score && state.score?.matchId === scraped.score.matchId && state.score?.clubId === scraped.score.clubId) {

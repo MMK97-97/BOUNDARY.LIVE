@@ -23,6 +23,7 @@ import { StudioAccount } from './lib/studio-account.mjs';
 import { discoverLeagueSchedule, parseLeagueScheduleInput, sortScheduleMatches } from '../web/cricclubs-schedule.mjs';
 import { CricClubsLeagueScraper, leagueScheduleReference, parseCricClubsLeagueSchedule } from './lib/cricclubs-schedule-scraper.mjs';
 import { validateLeague } from '../web/cricclubs-reference.mjs';
+import { ServerLiveAccumulator, createConfiguredMatchStore } from './lib/live-accumulator.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../web');
@@ -40,6 +41,14 @@ const auth = value => constantTimeEquals(value, token);
 const sessions = new SessionStore();
 let saved = { vault: null, configured: false, backend: null, message: 'Saved studio storage is not configured. See docs/SAVED_STUDIO.md.' };
 try { saved = await configuredVault(process.env); } catch (e) { saved.message = e.message; }
+const liveAccumulatorEnabled = process.env.LIVE_ACCUMULATOR_ENABLED !== 'false' && !process.env.SCORE_URL_TEMPLATE;
+const matchStore = liveAccumulatorEnabled ? await createConfiguredMatchStore(process.env, saved.vault?.adapter?.pool || null) : null;
+const liveAccumulator = liveAccumulatorEnabled ? new ServerLiveAccumulator({
+  store: matchStore,
+  clubs: String(process.env.LIVE_ACCUMULATOR_CLUBS || '300,1507,157').split(','),
+  discoverIntervalMs: Number(process.env.LIVE_ACCUMULATOR_DISCOVER_MS) || 120_000,
+  pollIntervalMs: Number(process.env.LIVE_ACCUMULATOR_POLL_MS) || 8_000
+}) : null;
 const devices = saved.vault ? new TrustedDevices({ vault: saved.vault, secure: Boolean(publicOrigin) }) : null;
 const account = saved.vault ? new StudioAccount({vault:saved.vault}) : null;
 const ownerOf = identity => identity.owner || identity.id;
@@ -70,7 +79,7 @@ const encoder = probeEncoder(binary, font);
 const scores = new ScoreService({ template: process.env.SCORE_URL_TEMPLATE, headerName: process.env.SCORE_HEADER_NAME,
   headerValue: process.env.SCORE_HEADER_VALUE, pollSeconds: process.env.SCORE_POLL_SECONDS,
   scorecardScraper: process.env.CRICCLUBS_SCORECARD_ENABLED === 'false' ? null : new CricClubsScraper(),
-  scorecardClubId: process.env.CRICCLUBS_CLUB_ID || '300', scorecardLeague: process.env.CRICCLUBS_LEAGUE || 'FWCWL' });
+  scorecardClubId: process.env.CRICCLUBS_CLUB_ID || '300', scorecardLeague: process.env.CRICCLUBS_LEAGUE || 'FWCWL', liveAccumulator });
 const leagueScraper = process.env.CRICCLUBS_SCORECARD_ENABLED === 'false' ? null : new CricClubsLeagueScraper();
 let active = null;
 const parsedAutoEndGrace = Number(process.env.MATCH_END_GRACE_MS);
@@ -211,12 +220,26 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v64', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v64' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v65', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v65' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
-    savedStudio: { configured: saved.configured, backend: saved.backend, message: saved.message, rememberDays: 30 }
+    savedStudio: { configured: saved.configured, backend: saved.backend, message: saved.message, rememberDays: 30 },
+    liveAccumulator: { enabled: Boolean(liveAccumulator), backend: matchStore?.backend || null, clubs: liveAccumulator?.clubs || [] }
   });
+  if (req.method === 'GET' && url.pathname === '/api/live-accumulator/status') {
+    if (rateLimited(req)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
+    return json(res, 200, liveAccumulator ? liveAccumulator.status() : { enabled: false, running: false, backend: null, clubs: [], activeLiveWatches: [], storedMatches: 0, totalPolls: 0 });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/score/accumulated') {
+    if (rateLimited(req)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
+    try {
+      const ids = validateIds(url.searchParams.get('clubId'), url.searchParams.get('matchId'));
+      if (!liveAccumulator) return json(res, 200, { ok: true, enabled: false, found: false, record: null });
+      const record = await liveAccumulator.getAccumulatedViewAsync(ids.clubId, ids.matchId);
+      return json(res, 200, { ok: true, enabled: true, found: Boolean(record), record });
+    } catch (e) { return json(res, 400, { error: e.message.slice(0, 200) }); }
+  }
   if (url.pathname.startsWith('/api/')) {
     if (rateLimited(req)) return json(res, 429, { error: 'Too many requests. Try again in a minute.' });
     const bearer = req.headers.authorization?.replace(/^Bearer /, '');
@@ -434,11 +457,19 @@ const server = http.createServer(async (req, res) => {
         if (active?.sessionId === authenticated.id) finish(active, false);
         return json(res, 200, { ok: true });
       }
+      if (req.method === 'POST' && url.pathname === '/api/live-accumulator/watch') {
+        if (!liveAccumulator) return json(res, 503, { error: 'Server live scorecard accumulator is disabled on this relay.' });
+        const input = await body(req, 8192);
+        const watched = liveAccumulator.watchMatch({ clubId: input.clubId, matchId: input.matchId, league: input.league || '' });
+        liveAccumulator.pollWatchedOnce().catch(() => {});
+        return json(res, 200, { ...watched, status: liveAccumulator.status() });
+      }
       if (req.method === 'POST' && url.pathname === '/api/match') {
         if (active && active.owner !== owner) return json(res, 409, { error: 'Another studio owns the active stream.' });
         const data = await body(req);
         if (active && (String(data.clubId) !== scores.ids?.clubId || String(data.matchId) !== scores.ids?.matchId || data.league != null && data.league !== scores.league)) return json(res, 409, { error: 'Stop the active camera upload before changing matches or leagues.' });
         scores.select(data.clubId, data.matchId, data.league, { allowScheduled: Boolean(data.allowScheduled), scheduleHint: data.scheduleHint });
+        if (liveAccumulator && scores.ids) liveAccumulator.watchMatch({ ...scores.ids, league: scores.league || '' });
         await savePreferences(owner, { match: { ...scores.ids, ...(scores.league ? {league:scores.league} : {}) } });
         const result = await scores.refresh(); updateOverlay();
         return json(res, result.score ? 200 : 502, result);
@@ -746,6 +777,7 @@ const scoreTimer = setInterval(async () => {
 }, 2000);
 scoreTimer.unref();
 const stopScorePolling = startScorePolling(scores, { enabled: () => Boolean(active || sessions.sessions.size) });
+if (liveAccumulator) liveAccumulator.start({ initialDelayMs: 15_000 });
 const heartbeat = setInterval(() => {
   scoreStream.heartbeat();
   for (const ws of wss.clients) {
@@ -765,10 +797,12 @@ server.listen(port, host, () => {
   console.log(`MK97 relay: http://${host}:${server.address().port}`);
   console.log(`Encoder: ${encoder.ready ? 'ready' : encoder.error}`);
   console.log(`Configured outputs: ${DESTINATIONS.filter(id => destinations[id].configured).join(', ') || 'none — edit relay/.env'}`);
+  if (liveAccumulator) console.log(`Live scorecard accumulator: enabled (${matchStore?.backend || 'memory'}) watching clubs ${liveAccumulator.clubs.join(', ')}`);
 });
 function shutdown() {
   clearInterval(scoreTimer); clearInterval(heartbeat);
   stopScorePolling(); scoreStream.closeAll();
+  liveAccumulator?.stop().catch(() => {});
   manualDestinations.owners.clear();
   saved.vault?.close().catch(() => {});
   if (active) finish(active, false);

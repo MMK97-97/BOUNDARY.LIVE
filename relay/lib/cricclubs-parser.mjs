@@ -660,7 +660,7 @@ export function enrichCricClubsScore(score, document) {
   if (String(document.clubId) !== score.clubId || String(document.matchId) !== score.matchId) fail('WRONG_MATCH', 'Full scorecard and ticker identify different matches.');
   const messages = [], cards = [];
   for (const parsed of document.inningsCards) {
-    if (parsed.issues.some(issue => /conflicting|duplicate/i.test(issue))) { messages.push('Conflicting HTML tables were excluded from the score overlay.'); continue; }
+    if ((parsed.issues || []).some(issue => /conflicting|duplicate/i.test(issue))) { messages.push('Conflicting HTML tables were excluded from the score overlay.'); continue; }
     const matches = (score.inningsCards || []).filter(c => sameTeam(c.team, parsed.team));
     if (matches.length !== 1) { messages.push('An HTML innings could not be matched unambiguously to the ticker teams.'); continue; }
     const current = matches[0];

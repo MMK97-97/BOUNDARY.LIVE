@@ -4,7 +4,7 @@ import { CricClubsFullMatchScraper, buildFullMatchDocument, matchEndpoints } fro
 import { CRICCLUBS_LEAGUES, validateLeague } from '../../web/cricclubs-reference.mjs';
 export { clean, validateIds, normalizeScore, scheduledScore, scoreLines, isMatchResultPublished } from '../../web/score-data.mjs';
 export class ScoreService {
-  constructor({ template, headerName, headerValue, pollSeconds = 5, fetchFn = fetch, scorecardScraper = null, scorecardClubId = '300', scorecardLeague = 'FWCWL' } = {}) {
+  constructor({ template, headerName, headerValue, pollSeconds = 5, fetchFn = fetch, scorecardScraper = null, scorecardClubId = '300', scorecardLeague = 'FWCWL', liveAccumulator = null } = {}) {
     this.template = template || 'https://cricclubs.com/liveScoreOverlayData.do?clubId={clubId}&matchId={matchId}';
     this.headerName = headerName; this.headerValue = headerValue;
     this.pollMs = Math.max(5, Number(pollSeconds) || 5) * 1000;
@@ -12,6 +12,7 @@ export class ScoreService {
     this.lastAttempt = 0; this.generation = 0;
     this.allowScheduled = false; this.scheduleHint = null;
     this.scorecardScraper = template ? null : scorecardScraper;
+    this.liveAccumulator = template ? null : liveAccumulator;
     this.scorecardClubId = String(scorecardClubId); this.scorecardLeague = scorecardLeague;
     this.leagues = new Map(CRICCLUBS_LEAGUES.map(item => [item.clubId, item.league]));
     if (scorecardClubId && scorecardLeague) this.leagues.set(validateIds(scorecardClubId, '1').clubId, validateLeague(scorecardLeague));
@@ -81,6 +82,12 @@ export class ScoreService {
         const next = emptyScheduled ? scheduledScore(ids, this.scheduleHint) : normalizeScore(raw, ids);
         if (generation === this.generation) {
           this.score = next; this.error = null; this.retryAt = 0;
+          if (this.liveAccumulator && next.status !== 'scheduled') {
+            try {
+              this.liveAccumulator.recordScore(next, { league: this.league || '' });
+              this.score = this.liveAccumulator.enrichScore(this.score);
+            } catch {}
+          }
           // HTML scraping runs independently; skip pre-match scraping until live scoring begins.
           if (next.status !== 'scheduled') this.enrich(ids, generation);
           this.notify();
@@ -168,6 +175,7 @@ export class ScoreService {
           ...this.score,
           scorecard: { state: 'blocked', code: scraped.sources.scorecardHtml.code || 'ACCESS_BLOCKED', message: clean(scraped.sources.scorecardHtml.message, 220) }
         };
+        if (this.liveAccumulator) { try { this.score = this.liveAccumulator.enrichScore(this.score); } catch {} }
         this.notify();
       }
       return { match: scraped, ...this.snapshot() };
@@ -251,6 +259,7 @@ export class ScoreService {
         this.scorecardDocument = null;
         this.score = { ...this.score, scorecard: { state: ['ACCESS_BLOCKED', 'ROBOTS_DENIED'].includes(error.code) ? 'blocked' : error.code === 'RATE_LIMITED' ? 'rate_limited' : 'unavailable',
           code: clean(error.code, 40), message: clean(error.message, 220) } };
+        if (this.liveAccumulator) { try { this.score = this.liveAccumulator.enrichScore(this.score); } catch {} }
         this.notify();
       }
     })();
