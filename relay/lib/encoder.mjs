@@ -57,7 +57,7 @@ export function ingestArgs({ font, overlay = true, bitrateKbps = 6000, mimeType 
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
     '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
     '-b:v', `${kbps}k`, '-minrate', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`,
-    '-x264-params', 'nal-hrd=cbr:force-cfr=1:aq-mode=2:aq-strength=0.9:deblock=-1,-1', '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+    '-x264-params', 'nal-hrd=cbr:force-cfr=1:aq-mode=2:aq-strength=0.9:deblock=-1,-1', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
     '-af', 'aresample=async=1000:first_pts=0', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', '-f', 'flv', 'pipe:1'];
 }
 export function outputArgs(destination, env = {}) {

@@ -173,12 +173,12 @@ test('v62 ThermalGuardian uses duty-cycled bursts instead of continuous 60fps rA
   g.stop();
 });
 
-test('v62 FFmpeg liveProgramArgs and ingestArgs apply BT.709 color metadata, psychovisual AQ, crisp deblock, and 48kHz HD audio', () => {
+test('v62 FFmpeg liveProgramArgs and ingestArgs apply BT.709 color metadata, psychovisual AQ, crisp deblock, and FLV-safe 44.1kHz AAC', () => {
   const veryfast = liveProgramArgs({ preset: 'veryfast', width: 1920, height: 1080, bitrateKbps: 6000, audioBitrateKbps: 128 });
   assert.equal(veryfast[veryfast.indexOf('-color_primaries') + 1], 'bt709');
   assert.equal(veryfast[veryfast.indexOf('-color_trc') + 1], 'bt709');
   assert.equal(veryfast[veryfast.indexOf('-colorspace') + 1], 'bt709');
-  assert.equal(veryfast[veryfast.indexOf('-ar') + 1], '48000');
+  assert.equal(veryfast[veryfast.indexOf('-ar') + 1], '44100');
   assert.match(veryfast[veryfast.indexOf('-x264-params') + 1], /aq-mode=2/);
   assert.match(veryfast[veryfast.indexOf('-x264-params') + 1], /deblock=-1,-1/);
 
@@ -194,7 +194,7 @@ test('v62 FFmpeg liveProgramArgs and ingestArgs apply BT.709 color metadata, psy
 
   const legacyIngest = ingestArgs({ font: 'arial.ttf', overlay: false, bitrateKbps: 6000 });
   assert.equal(legacyIngest[legacyIngest.indexOf('-colorspace') + 1], 'bt709');
-  assert.equal(legacyIngest[legacyIngest.indexOf('-ar') + 1], '48000');
+  assert.equal(legacyIngest[legacyIngest.indexOf('-ar') + 1], '44100');
   assert.match(legacyIngest[legacyIngest.indexOf('-x264-params') + 1], /aq-mode=2/);
 });
 

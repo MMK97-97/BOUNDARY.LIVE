@@ -46,7 +46,6 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
   const x264Params = preset === 'ultrafast'
     ? 'nal-hrd=cbr:force-cfr=1'
     : 'nal-hrd=cbr:force-cfr=1:aq-mode=2:aq-strength=0.9:deblock=-1,-1';
-  const audioSampleRate = audioKbps >= 128 ? '48000' : '44100';
   const cameraFilter = framing === 'fill'
     ? `scale=${width}:${height}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=${scaleFlags},crop=${width}:${height}`
     : `scale=w=min(iw\\,${width}):h=min(ih\\,${height}):force_original_aspect_ratio=decrease:force_divisible_by=2:flags=${scaleFlags},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
@@ -60,7 +59,7 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
     '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0',
     '-b:v', `${bitrateKbps}k`, '-maxrate', `${bitrateKbps}k`, '-minrate', `${bitrateKbps}k`, '-bufsize', `${bitrateKbps * 2}k`,
-    '-x264-params', x264Params, '-c:a', 'aac', '-b:a', `${audioKbps}k`, '-ar', audioSampleRate, '-ac', '2', '-af', 'aresample=async=1000:first_pts=0',
+    '-x264-params', x264Params, '-c:a', 'aac', '-b:a', `${audioKbps}k`, '-ar', '44100', '-ac', '2', '-af', 'aresample=async=1000:first_pts=0',
     '-max_muxing_queue_size', '1024', '-shortest', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', '-f', 'flv', 'pipe:1'];
 }
 export class LiveProgram extends EventEmitter {
