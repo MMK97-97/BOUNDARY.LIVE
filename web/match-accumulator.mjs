@@ -200,15 +200,24 @@ export function createMatchAccumulator({ storage = null } = {}) {
       if (people.bowler) addSquadPlayer(log, bowlTeamName, { name: people.bowler, teamId: oppTeamObj?.id });
       if (people.fielder && people.fielder !== people.bowler) addSquadPlayer(log, bowlTeamName, { name: people.fielder, teamId: oppTeamObj?.id });
 
-      // Record Fall of Wicket when observed live (deduped by batter name)
+      // Record Fall of Wicket accurately using partnership offset when known (e.g., 208 - 88 = 120/5)
       const wktNum = Number(score.wickets);
+      const totalRunsNum = Number(score.runs);
+      const pRuns = score.stats?.partnership?.runs != null ? Number(score.stats.partnership.runs) : NaN;
+      const pBalls = score.stats?.partnership?.balls != null ? Number(score.stats.partnership.balls) : NaN;
       if (wktNum > 0 && !activeInn.fow.some(f => normKey(f.batter) === normKey(lo.name))) {
-        activeInn.fow.push({
-          wicket: String(wktNum),
-          runs: String(score.runs ?? ''),
-          over: String(score.overs ?? ''),
-          batter: lo.name
-        });
+        const fowRuns = Number.isFinite(totalRunsNum) && Number.isFinite(pRuns) && pRuns >= 0 && pRuns <= totalRunsNum
+          ? String(totalRunsNum - pRuns)
+          : (Number.isFinite(pBalls) && pBalls > 0 ? '' : String(score.runs ?? ''));
+        const fowOver = (!Number.isFinite(pBalls) || pBalls === 0) ? String(score.overs ?? '') : '';
+        if (fowRuns !== '') {
+          activeInn.fow.push({
+            wicket: String(wktNum),
+            runs: fowRuns,
+            over: fowOver,
+            batter: lo.name
+          });
+        }
       }
     }
 

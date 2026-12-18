@@ -51,6 +51,10 @@ test('v64 matchAccumulator automatically populates active innings batters, bowle
   assert.equal(inn2.partnerships.length, 1);
   assert.equal(inn2.partnerships[0].runs, '88');
   assert.equal(inn2.partnerships[0].batter1Runs, '53');
+  assert.equal(inn2.fallOfWicketsList.length, 1);
+  assert.equal(inn2.fallOfWicketsList[0].runs, '120');
+  assert.equal(inn2.fallOfWicketsList[0].wicket, '5');
+  assert.equal(inn2.fallOfWicketsList[0].over, '');
   assert.equal(inn2.overSummary.length, 1);
   assert.equal(inn2.overSummary[0].over, '31');
   assert.ok(enriched.squads.some(s => s.team === 'Royal Bulls CC' && s.players.some(p => p.name === 'Hemant Kumar D')));
