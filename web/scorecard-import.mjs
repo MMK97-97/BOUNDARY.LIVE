@@ -13,9 +13,66 @@ const aliases = {
   name: ['batting', 'batsman', 'batsmen', 'batter', 'batters', 'bowling', 'bowler', 'bowlers', 'player', 'name'],
   runs: ['r', 'runs'], balls: ['b', 'bf', 'balls', 'ballsfaced'], fours: ['4', '4s', 'fours'], sixes: ['6', '6s', 'sixes'],
   strikeRate: ['sr', 'strikerate'], status: ['dismissal', 'howout', 'out', 'status'],
+  dots: ['0', '0s', 'dots', 'dotballs', 'dot'], minutes: ['min', 'mins', 'minutes'],
   overs: ['o', 'ov', 'overs'], maidens: ['m', 'maidens'], wickets: ['w', 'wkts', 'wickets'], economy: ['econ', 'eco', 'er', 'economy'],
+  wides: ['wd', 'wds', 'wides'], noBalls: ['nb', 'nbs', 'noballs'],
   over: ['over', 'ball', 'delivery'], text: ['commentary', 'comment', 'description']
 };
+function parseFowList(rawList = []) {
+  const out = [];
+  for (const raw of Array.isArray(rawList) ? rawList : [rawList]) {
+    const text = clean(raw, 2000);
+    if (!text) continue;
+    const re = /(\d{1,4})\s*([-/])\s*(\d{1,4})\s*\(\s*([^,()]+?)(?:\s*,\s*(\d{1,3}(?:\.[0-5])?)\s*(?:ov|overs?)?)?\s*\)/gi;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const a = Number(m[1]), sep = m[2], b = Number(m[3]);
+      const batter = clean(m[4], 120), ov = overs(m[5] || '');
+      let runs, wicket;
+      if (sep === '/') { runs = String(a); wicket = String(b); }
+      else if (a === out.length + 1 && b >= a && a <= 10) { wicket = String(a); runs = String(b); }
+      else if (b === out.length + 1 && b <= 10) { runs = String(a); wicket = String(b); }
+      else if (a <= 10 && b > 10) { wicket = String(a); runs = String(b); }
+      else { runs = String(a); wicket = String(b); }
+      out.push({ wicket, runs, over: ov, batter });
+    }
+  }
+  return out.slice(0, 20);
+}
+function deriveFowPartnerships(card) {
+  const fow = card?.fallOfWicketsList || [];
+  if (!fow.length) return [];
+  const parts = [];
+  let prev = 0;
+  for (const [idx, item] of fow.entries()) {
+    const cur = Number(item.runs);
+    if (!Number.isFinite(cur)) continue;
+    parts.push({ wicket: String(item.wicket || idx + 1), runs: String(Math.max(0, cur - prev)), balls: '', batter1: item.batter || '', batter2: '', derivedFromFow: true });
+    prev = cur;
+  }
+  const total = Number(card?.runs);
+  if (Number.isFinite(total) && total > prev) {
+    const notOut = (card.batting || []).filter(p => /not\s+out/i.test(p.status || '')).map(p => p.name);
+    parts.push({ wicket: `${fow.length + 1}*`, runs: String(total - prev), balls: '', batter1: notOut[0] || '', batter2: notOut[1] || '', derivedFromFow: true });
+  }
+  return parts;
+}
+function cardAnalytics(card) {
+  const batting = card.batting || [], bowlers = card.bowlers || [];
+  const totalFours = batting.reduce((s, p) => s + (Number(p.fours) || 0), 0);
+  const totalSixes = batting.reduce((s, p) => s + (Number(p.sixes) || 0), 0);
+  const boundaryRuns = totalFours * 4 + totalSixes * 6;
+  const totalRuns = Number(card.runs) || batting.reduce((s, p) => s + (Number(p.runs) || 0), 0);
+  const boundaryPct = totalRuns > 0 ? Number(((boundaryRuns / totalRuns) * 100).toFixed(1)) : 0;
+  const extrasRuns = Number(card.extras?.total) || 0;
+  const topBat = [...batting].sort((a, b) => (Number(b.runs) || 0) - (Number(a.runs) || 0))[0];
+  const topBowl = [...bowlers].sort((a, b) => (Number(b.wickets) || 0) - (Number(a.wickets) || 0) || (Number(a.runs) || 999) - (Number(b.runs) || 999))[0];
+  return {
+    totalFours, totalSixes, boundaryRuns, boundaryPct, extrasRuns,
+    topBatter: topBat ? `${topBat.name} ${topBat.runs}(${topBat.balls})` : '',
+    topBowler: topBowl ? `${topBowl.name} ${topBowl.wickets}/${topBowl.runs} (${topBowl.overs})` : ''
+  };
+}
 
 function summary(text, cells = []) {
   text = clean(text, 1000);
@@ -67,11 +124,13 @@ function rowPlayer(cells, h) {
     for (const n of clone.querySelectorAll('small,.dismissal,.out-string')) n.remove();
     rawName = clone.textContent;
   }
+  const isCaptain = /\(\s*c(?:\s*&\s*wk)?\s*\)/i.test(rawName);
+  const isWicketKeeper = /\(\s*(?:c\s*&\s*)?wk\s*\)|†/i.test(rawName);
   const name = clean(rawName, 120).replace(/\s*(?:\((?:c|wk|c\s*&\s*wk)\)|[*†])+\s*$/i, '');
   let id = '';
   try { const url = new URL(link.getAttribute('href'), 'https://cricclubs.com'); id = number(url.searchParams.get('playerId')); } catch {}
   const status = at('status') || clean(detail || (link ? cell.textContent.replace(link.textContent, '') : ''), 200);
-  return { at, id, name, status };
+  return { at, id, name, status, isCaptain, isWicketKeeper };
 }
 
 function extras(text) {
@@ -258,11 +317,11 @@ export function parseBrowserScorecard(rawInput, ref) {
   if (text.startsWith('{')) {
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Error('Invalid JSON scorecard file.'); }
-    if (parsed?.schema === 'mk97.cricclubs.scorecard.v1') {
+    if (['mk97.cricclubs.scorecard.v1', 'mk97.cricclubs.match.v1'].includes(parsed?.schema)) {
       if (String(parsed.clubId) !== ids.clubId || String(parsed.matchId) !== ids.matchId) throw new Error('The imported JSON scorecard is for a different Club ID or Match ID.');
       return { ...parsed, origin: 'imported-json', fetchedAt: Date.now() };
     }
-    throw new Error('Unsupported JSON schema. Use a CricClubs HTML scorecard or mk97.cricclubs.scorecard.v1 JSON.');
+    throw new Error('Unsupported JSON schema. Use a CricClubs HTML scorecard or mk97.cricclubs.match.v1 / scorecard.v1 JSON.');
   }
   if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(text)) {
     throw new Error('The provided HTML is a Cloudflare verification screen, not the match scorecard.');
@@ -331,9 +390,19 @@ export function parseBrowserScorecard(rawInput, ref) {
       if (cells.length < 3) continue;
       const p = rowPlayer(cells, found.indexes);
       if (!p.name) continue;
-      const player = field === 'batting' ? { id: p.id, name: p.name, status: p.status, runs: number(p.at('runs')), balls: number(p.at('balls')),
-        fours: number(p.at('fours')), sixes: number(p.at('sixes')), strikeRate: rate(p.at('strikeRate')) } :
-        { id: p.id, name: p.name, overs: overs(p.at('overs')), maidens: number(p.at('maidens')), runs: number(p.at('runs')), wickets: number(p.at('wickets')), economy: rate(p.at('economy')) };
+      const dotsVal = number(p.at('dots')), widesVal = number(p.at('wides')), noBallsVal = number(p.at('noBalls'));
+      const player = field === 'batting' ? {
+        id: p.id, name: p.name, status: p.status, runs: number(p.at('runs')), balls: number(p.at('balls')),
+        fours: number(p.at('fours')), sixes: number(p.at('sixes')), strikeRate: rate(p.at('strikeRate')),
+        ...(dotsVal ? { dots: dotsVal } : {}),
+        ...(p.isCaptain ? { isCaptain: true } : {}),
+        ...(p.isWicketKeeper ? { isWicketKeeper: true } : {})
+      } : {
+        id: p.id, name: p.name, overs: overs(p.at('overs')), maidens: number(p.at('maidens')), runs: number(p.at('runs')), wickets: number(p.at('wickets')), economy: rate(p.at('economy')),
+        ...(dotsVal ? { dots: dotsVal } : {}),
+        ...(widesVal ? { wides: widesVal } : {}),
+        ...(noBallsVal ? { noBalls: noBallsVal } : {})
+      };
       if (player.runs === '' || field === 'batting' && player.balls === '' || field === 'bowlers' && (player.overs === '' || player.wickets === '')) continue;
       if (!parsed.some(v => p.id && v.id === p.id || sameTeam(v.name, p.name))) parsed.push(player);
     }
@@ -351,7 +420,11 @@ export function parseBrowserScorecard(rawInput, ref) {
       card.batting.reduce((n, p) => n + Number(p.runs), 0) + Number(card.extras.total) === Number(card.runs);
     const bowlingOK = card.overs !== '' && card.bowlers.length > 0 && card.bowlers.reduce((n, p) => n + legalBalls(p.overs), 0) === legalBalls(card.overs);
     card.complete = Boolean(card.tables.batting && card.tables.bowling && card.wickets !== '' && Number(card.wickets) <= 20 && battingOK && bowlingOK);
-    card.didNotBat = [...new Set(card.didNotBat)].slice(0, 15); card.fallOfWickets = card.fallOfWickets.slice(0, 20);
+    card.didNotBat = [...new Set(card.didNotBat)].slice(0, 15);
+    card.fallOfWickets = card.fallOfWickets.slice(0, 20);
+    card.fallOfWicketsList = parseFowList(card.fallOfWickets);
+    card.partnerships = deriveFowPartnerships(card);
+    card.analytics = cardAnalytics(card);
     delete card.tables;
   }
   return {
@@ -393,19 +466,115 @@ export function enrichBrowserScore(score, document) {
     inningsCards,
     cards: active ? { batting: active.batting || [], bowling: active.bowlers || [], complete: Boolean(active.complete) } : score.cards,
     commentary: document.commentary?.length ? document.commentary : score.commentary,
+    ...(document.ballByBall?.length ? { ballByBall: document.ballByBall } : {}),
+    ...(document.squads?.length ? { squads: document.squads } : {}),
     stats: {
       ...score.stats,
       toss: document.metadata?.toss || score.stats?.toss || '',
       playerOfMatch: document.metadata?.playerOfMatch || score.stats?.playerOfMatch || '',
       date: document.metadata?.date || score.stats?.date || '',
+      startTime: document.metadata?.startTime || score.stats?.startTime || '',
       umpires: document.metadata?.umpires || score.stats?.umpires || '',
+      umpire1: document.metadata?.umpire1 || score.stats?.umpire1 || '',
+      umpire2: document.metadata?.umpire2 || score.stats?.umpire2 || '',
+      matchReferee: document.metadata?.matchReferee || score.stats?.matchReferee || '',
       scorer: document.metadata?.scorer || score.stats?.scorer || '',
-      matchType: document.metadata?.matchType || score.stats?.matchType || ''
+      matchType: document.metadata?.matchType || score.stats?.matchType || '',
+      ballType: document.metadata?.ballType || score.stats?.ballType || '',
+      division: document.metadata?.division || score.stats?.division || ''
     },
     scorecard: {
       state: complete ? 'complete' : 'partial',
       fetchedAt: document.fetchedAt || Date.now(),
       message: complete ? 'Full scorecard loaded and reconciled.' : 'Full scorecard tables loaded.'
+    }
+  };
+}
+
+export function exportScoreAsMatchJson(score, league = 'FWCWL') {
+  if (!score?.clubId || !score?.matchId) throw new Error('Load a match first before exporting match JSON.');
+  const cleanLeague = clean(league || 'FWCWL', 80).replace(/[^A-Za-z0-9_-]/g, '') || 'FWCWL';
+  const q = `matchId=${encodeURIComponent(score.matchId)}&clubId=${encodeURIComponent(score.clubId)}`;
+  const inningsCards = (score.inningsCards || []).map(c => ({
+    ...c,
+    fallOfWicketsList: c.fallOfWicketsList?.length ? c.fallOfWicketsList : parseFowList(c.fallOfWickets || []),
+    partnerships: c.partnerships?.length ? c.partnerships : deriveFowPartnerships(c),
+    analytics: c.analytics || cardAnalytics(c)
+  }));
+  const battingRows = inningsCards.reduce((n, c) => n + (c.batting?.length || 0), 0);
+  const bowlingRows = inningsCards.reduce((n, c) => n + (c.bowlers?.length || 0), 0);
+  const fowCount = inningsCards.reduce((n, c) => n + (c.fallOfWicketsList?.length || 0), 0);
+  const partnershipCount = inningsCards.reduce((n, c) => n + (c.partnerships?.length || 0), 0);
+  const reconciledInnings = inningsCards.filter(c => c.complete).length;
+  return {
+    schema: 'mk97.cricclubs.match.v1',
+    clubId: String(score.clubId),
+    matchId: String(score.matchId),
+    league: cleanLeague,
+    scrapedAt: Date.now(),
+    urls: {
+      liveOverlay: `https://cricclubs.com/liveScoreOverlayData.do?clubId=${encodeURIComponent(score.clubId)}&matchId=${encodeURIComponent(score.matchId)}`,
+      scorecard: `https://cricclubs.com/${cleanLeague}/viewScorecard.do?${q}`,
+      ballByBall: `https://cricclubs.com/${cleanLeague}/ballByBall.do?${q}`,
+      info: `https://cricclubs.com/${cleanLeague}/info.do?${q}`
+    },
+    match: {
+      status: score.status || 'live',
+      series: score.series || '',
+      division: score.stats?.division || '',
+      matchType: score.stats?.matchType || '',
+      ballType: score.stats?.ballType || '',
+      totalOvers: score.totalOvers || '',
+      date: score.stats?.date || '',
+      startTime: score.stats?.startTime || '',
+      ground: score.ground || '',
+      toss: score.stats?.toss || '',
+      tossWon: score.stats?.tossWon || '',
+      result: score.result || '',
+      playerOfMatch: score.stats?.playerOfMatch || '',
+      momImage: score.stats?.momImage || '',
+      umpires: score.stats?.umpires || '',
+      umpire1: score.stats?.umpire1 || '',
+      umpire2: score.stats?.umpire2 || '',
+      scorer: score.stats?.scorer || '',
+      matchReferee: score.stats?.matchReferee || '',
+      liveYouTubeLink: score.stats?.liveYouTubeLink || '',
+      isDls: Boolean(score.stats?.isDls),
+      parScore: score.stats?.parScore || '',
+      superOver: Boolean(score.superOver)
+    },
+    teams: score.teams || [],
+    live: {
+      innings: score.innings || '',
+      batting: score.batting || '',
+      bowling: score.bowling || '',
+      runs: score.runs || '0',
+      wickets: score.wickets || '0',
+      overs: score.overs || '0.0',
+      runRate: score.runRate || '',
+      requiredRate: score.requiredRate || '',
+      target: score.target || '',
+      balls: score.balls || [],
+      batters: score.batters || [],
+      bowler: score.bowler || null,
+      lastOut: score.lastOut || null,
+      partnership: score.stats?.partnership || null
+    },
+    inningsCards,
+    ballByBall: score.ballByBall || [],
+    commentary: score.commentary || [],
+    squads: score.squads || [],
+    coverage: {
+      innings: inningsCards.length,
+      reconciledInnings,
+      battingRows,
+      bowlingRows,
+      fallOfWickets: fowCount,
+      partnerships: partnershipCount,
+      ballByBall: (score.ballByBall || []).length,
+      commentary: (score.commentary || []).length,
+      squadPlayers: (score.squads || []).reduce((n, sq) => n + (sq.players?.length || 0), 0),
+      complete: Boolean(inningsCards.length > 0 && reconciledInnings === inningsCards.length && battingRows > 0 && bowlingRows > 0)
     }
   };
 }

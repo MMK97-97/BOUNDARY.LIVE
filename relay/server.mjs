@@ -211,7 +211,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v62', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v62' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v63', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v63' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -394,6 +394,13 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, clubId: ids.clubId, league, leagueUrl: ref.fixturesUrl, matches, counts });
       }
       if (req.method === 'GET' && url.pathname === '/api/score') return json(res, 200, scores.snapshot());
+      if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/score/full-match') {
+        const input = req.method === 'POST' ? await body(req, 65536).catch(() => ({})) : Object.fromEntries(url.searchParams.entries());
+        const force = Boolean(input.force === true || input.force === '1' || req.method === 'POST');
+        const includeHtml = input.includeHtml !== false && input.includeHtml !== '0';
+        const result = await scores.scrapeFullMatch({ force, includeHtml }); updateOverlay();
+        return json(res, 200, { ok: true, ...result });
+      }
       if (req.method === 'POST' && url.pathname === '/api/score/scrape') {
         const result = await scores.scrapeScorecard({ force: true }); updateOverlay();
         return json(res, 200, result);

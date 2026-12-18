@@ -4110,3 +4110,102 @@ body.design-v19{
   .design-v19 .studio:not(.camera-open):not(.is-streaming) .camera-placeholder::before,
   .design-v19 .studio.is-streaming .viewfinder{animation:none!important}
 }
+
+/* ==========================================================================
+   v63: Full CricClubs Match Data — Match Center Scrape/Import/Export, FOW Chips,
+   Extras, Partnerships, Over-by-Over Strip & Playing XI Squads (Zero Green)
+   ========================================================================== */
+.design-v19 .cb-match-tools{
+  display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px
+}
+.design-v19 .cb-tool-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:36px;padding:0 12px;border-radius:10px;
+  background:rgba(13,29,51,.88);border:1px solid rgba(180,214,248,.16);
+  color:#d9ebff;font-size:12.5px;font-weight:700;text-decoration:none;cursor:pointer;
+  transition:border-color .16s var(--ease),background .16s var(--ease),transform .12s var(--ease)
+}
+.design-v19 .cb-tool-btn:hover{border-color:rgba(66,197,255,.45);background:rgba(16,40,70,.95)}
+.design-v19 .cb-tool-btn.primary-tool{
+  background:linear-gradient(135deg,#0a84ff,#0052b8);
+  border-color:rgba(110,206,255,.45);color:#fff
+}
+.design-v19 .cb-tool-btn:disabled{opacity:.55;cursor:not-allowed}
+.design-v19 .cb-blocked-note{
+  padding:11px 13px;border-radius:12px;margin-bottom:12px;
+  background:linear-gradient(180deg,rgba(242,201,93,.10),rgba(13,29,51,.85));
+  border:1px solid rgba(242,201,93,.28)
+}
+.design-v19 .cb-blocked-note strong{display:block;font-size:12.5px;color:#f2c95d;margin-bottom:4px}
+.design-v19 .cb-blocked-note p{margin:0;font-size:12px;color:#c2d7ef;line-height:1.45}
+.design-v19 .cb-import-inline{
+  display:grid;gap:9px;padding:13px;border-radius:14px;margin-bottom:14px;
+  background:rgba(8,20,36,.92);border:1px solid rgba(66,197,255,.26)
+}
+.design-v19 .cb-import-inline strong{font-size:13px;color:#edf5ff}
+.design-v19 .cb-import-inline p{margin:0;font-size:12px;color:#9eb7d4;line-height:1.45}
+.design-v19 .cb-import-inline textarea{
+  width:100%;min-height:88px;padding:9px 11px;border-radius:10px;
+  background:rgba(4,11,22,.9);border:1px solid rgba(180,214,248,.16);
+  color:#e8f2ff;font-size:12px;font-family:ui-monospace,Consolas,monospace;resize:vertical
+}
+.design-v19 .cb-import-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.design-v19 .cb-extras-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:8px 12px;margin:8px 0 4px;border-radius:10px;
+  background:rgba(10,25,46,.76);border:1px solid rgba(180,214,248,.10);
+  font-size:12.5px;color:#b8d1ec
+}
+.design-v19 .cb-extras-row strong{color:#f0f6ff;font-variant-numeric:tabular-nums}
+.design-v19 .cb-analytics-strip{
+  display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px
+}
+.design-v19 .cb-analytics-strip span{
+  padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:rgba(10,132,255,.12);border:1px solid rgba(66,197,255,.24);
+  color:#b8e4ff;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-fow-section{margin-top:12px;display:grid;gap:7px}
+.design-v19 .cb-sub-kicker{
+  font-size:10.5px;font-weight:800;letter-spacing:.12em;color:#7fa3c9;text-transform:uppercase
+}
+.design-v19 .cb-fow-chips{display:flex;flex-wrap:wrap;gap:6px}
+.design-v19 .cb-fow-chip{
+  padding:4px 9px;border-radius:8px;font-size:11.5px;font-weight:600;
+  background:rgba(13,29,51,.85);border:1px solid rgba(180,214,248,.14);color:#d7e8fb
+}
+.design-v19 .cb-over-strip-box{display:grid;gap:7px;margin-bottom:12px}
+.design-v19 .cb-over-strip{
+  display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin
+}
+.design-v19 .cb-over-pill{
+  flex:0 0 auto;min-width:68px;padding:7px 9px;border-radius:10px;text-align:center;
+  background:rgba(10,24,44,.88);border:1px solid rgba(180,214,248,.14);
+  display:grid;gap:2px;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-over-pill small{font-size:10px;color:#8aa8ca;font-weight:700}
+.design-v19 .cb-over-pill strong{font-size:13px;color:#eef6ff}
+.design-v19 .cb-over-pill span{font-size:10.5px;color:#9eb9d8}
+.design-v19 .cb-over-pill.has-wkt{border-color:rgba(255,78,112,.45);background:rgba(66,16,32,.55)}
+.design-v19 .cb-over-pill.big-over{border-color:rgba(242,201,93,.48);background:rgba(56,42,12,.48)}
+.design-v19 .cb-squads-box{margin-top:14px;display:grid;gap:8px}
+.design-v19 .cb-squads-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.design-v19 .cb-squad-card{
+  padding:12px;border-radius:12px;
+  background:rgba(8,20,36,.85);border:1px solid rgba(180,214,248,.14)
+}
+.design-v19 .cb-squad-card strong{display:block;font-size:13px;color:#f2c95d;margin-bottom:8px}
+.design-v19 .cb-squad-card ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.design-v19 .cb-squad-card li{
+  display:flex;align-items:center;gap:6px;font-size:12.5px;color:#d8e9fc;
+  padding:4px 0;border-bottom:1px solid rgba(180,214,248,.07)
+}
+.design-v19 .cb-squad-card li:last-child{border-bottom:none}
+.design-v19 .cb-role-tag{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:1px 5px;border-radius:5px;font-size:10px;font-weight:800;
+  background:rgba(242,201,93,.18);border:1px solid rgba(242,201,93,.42);color:#f2c95d
+}
+.design-v19 .cb-role-tag.wk{
+  background:rgba(66,197,255,.16);border-color:rgba(66,197,255,.38);color:#7fd4ff
+}

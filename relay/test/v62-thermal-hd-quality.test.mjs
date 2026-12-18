@@ -205,9 +205,13 @@ test('v62 build markers and thermal-cool Safari GPU blur strip are synced', () =
   const server = fs.readFileSync(path.join(ROOT, 'relay', 'server.mjs'), 'utf8');
   const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
 
-  assert.match(html, /Build v62/);
-  assert.match(sw, /mk97-studio-v62/);
-  assert.match(server, /build:\s*'v62'/);
-  assert.match(pages, /build:"v62"/);
+  const bHtml = html.match(/Build (v\d+)/)?.[1];
+  const bSw = sw.match(/mk97-studio-(v\d+)/)?.[1];
+  const bServer = server.match(/build:\s*'(v\d+)'/)?.[1];
+  const bPages = pages.match(/build:"(v\d+)"/)?.[1];
+  assert.ok(bHtml && Number(bHtml.slice(1)) >= 62);
+  assert.equal(bSw, bHtml);
+  assert.equal(bServer, bHtml);
+  assert.equal(bPages, bHtml);
   assert.match(css, /body\.thermal-cool \*::before[\s\S]*-webkit-backdrop-filter:none!important/);
 });

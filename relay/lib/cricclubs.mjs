@@ -1,6 +1,10 @@
 import robotsParser from 'robots-parser';
 import { CricClubsError, cricclubsReference, parseCricClubsScorecard } from './cricclubs-parser.mjs';
-export { CricClubsError, cricclubsReference, parseCricClubsScorecard, enrichCricClubsScore } from './cricclubs-parser.mjs';
+export {
+  CricClubsError, cricclubsReference, parseCricClubsScorecard, enrichCricClubsScore,
+  parseDismissal, parseFallOfWickets, derivePartnershipsFromFow, computeInningsAnalytics,
+  buildOverSummary, parseBallByBallHtml, parseMatchInfoHtml
+} from './cricclubs-parser.mjs';
 
 const AGENT = 'MK97Scorecard';
 const USER_AGENT = `${AGENT}/1.0 (+https://github.com/MMK97-97/BOUNDARY.LIVE)`;

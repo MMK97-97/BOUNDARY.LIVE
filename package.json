@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=relay/.env relay/server.mjs",
     "setup": "node relay/setup.mjs",
     "scrape": "node scripts/scrape-cricclubs.mjs",
+    "scrape:match": "node scripts/scrape-match.mjs",
     "test": "node --test --test-concurrency=1",
     "check": "node scripts/check.mjs"
   },

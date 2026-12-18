@@ -100,8 +100,12 @@ const aliases = {
   name: ['batting', 'batsman', 'batsmen', 'batter', 'batters', 'bowling', 'bowler', 'bowlers', 'player', 'name'],
   runs: ['r', 'runs'], balls: ['b', 'bf', 'balls', 'ballsfaced'], fours: ['4', '4s', 'fours'], sixes: ['6', '6s', 'sixes'],
   strikeRate: ['sr', 'strikerate'], status: ['dismissal', 'howout', 'out', 'status'],
+  dots: ['0', '0s', 'dots', 'dotballs', 'dot'], minutes: ['min', 'mins', 'minutes'],
   overs: ['o', 'ov', 'overs'], maidens: ['m', 'maidens'], wickets: ['w', 'wkts', 'wickets'], economy: ['econ', 'eco', 'er', 'economy'],
-  over: ['over', 'ball', 'delivery'], text: ['commentary', 'comment', 'description']
+  wides: ['wd', 'wds', 'wides'], noBalls: ['nb', 'nbs', 'noballs'],
+  over: ['over', 'ball', 'delivery'], text: ['commentary', 'comment', 'description'],
+  fowWicket: ['wkt', 'wicket', 'fall'], fowScore: ['score', 'runs', 'teamscore'],
+  partWicket: ['wkt', 'wicket', 'forwicket'], partBatters: ['batters', 'batsmen', 'partners', 'partnership', 'players']
 };
 function header($, row) {
   const cells = $(row).children('th,td').toArray(), titles = cells.map(e => key($(e).text())), indexes = {};
@@ -109,18 +113,204 @@ function header($, row) {
   const batting = indexes.runs >= 0 && indexes.balls >= 0 && (indexes.fours >= 0 || indexes.strikeRate >= 0);
   const bowling = indexes.overs >= 0 && indexes.runs >= 0 && indexes.wickets >= 0;
   const commentary = indexes.over >= 0 && indexes.text >= 0;
+  const partnership = !batting && !bowling && indexes.runs >= 0 && indexes.balls >= 0 && indexes.partBatters >= 0;
+  const fow = !batting && !bowling && !commentary && indexes.fowWicket >= 0 && indexes.fowScore >= 0 && indexes.over >= 0;
   if (indexes.name < 0 && titles[0] === '' && (batting || bowling)) indexes.name = 0;
   if (indexes.status < 0 && indexes.name === 0 && indexes.runs > 1 && titles[1] === '') indexes.status = 1;
-  return { indexes, type: commentary ? 'commentary' : bowling && indexes.name >= 0 ? 'bowling' : batting && indexes.name >= 0 ? 'batting' : null };
+  return { indexes, type: commentary ? 'commentary' : bowling && indexes.name >= 0 ? 'bowling' : batting && indexes.name >= 0 ? 'batting' : partnership ? 'partnership' : fow ? 'fow' : null };
+}
+export function parseDismissal(rawStatus) {
+  const text = clean(rawStatus, 200);
+  if (!text) return { kind: '', bowler: '', fielder: '' };
+  if (/^not\s+out\b/i.test(text) || /^batting\b/i.test(text)) return { kind: 'not_out', bowler: '', fielder: '' };
+  if (/^retired\b/i.test(text)) return { kind: 'retired', bowler: '', fielder: '' };
+  const cAndB = text.match(/^c\s*(?:&|and)\s*b\s+(.+)$/i);
+  if (cAndB) { const b = clean(cAndB[1], 80); return { kind: 'caught_and_bowled', bowler: b, fielder: b }; }
+  const st = text.match(/^st\s+(.+?)\s+b\s+(.+)$/i);
+  if (st) return { kind: 'stumped', fielder: clean(st[1].replace(/[†*]/g, ''), 80), bowler: clean(st[2], 80) };
+  const caught = text.match(/^c\s+(.+?)\s+b\s+(.+)$/i);
+  if (caught) return { kind: 'caught', fielder: clean(caught[1].replace(/[†*]/g, ''), 80), bowler: clean(caught[2], 80) };
+  const lbw = text.match(/^lbw\s+(?:b\s+)?(.+)$/i);
+  if (lbw) return { kind: 'lbw', bowler: clean(lbw[1], 80), fielder: '' };
+  const hitWkt = text.match(/^hit\s+wicket\s+(?:b\s+)?(.+)$/i);
+  if (hitWkt) return { kind: 'hit_wicket', bowler: clean(hitWkt[1], 80), fielder: '' };
+  const runOut = text.match(/^run\s*out(?:\s*\(([^)]+)\))?/i);
+  if (runOut) return { kind: 'run_out', bowler: '', fielder: clean(runOut[1] || '', 80) };
+  const bowled = text.match(/^b\s+(.+)$/i);
+  if (bowled) return { kind: 'bowled', bowler: clean(bowled[1], 80), fielder: '' };
+  return { kind: 'out', bowler: '', fielder: '' };
+}
+export function parseFallOfWickets(rawList = []) {
+  const out = [];
+  const entries = Array.isArray(rawList) ? rawList : [rawList];
+  for (const raw of entries) {
+    const text = clean(raw, 2000);
+    if (!text) continue;
+    // Match both "40-1 (Player One, 5.2 ov)" and "1-40 (Player One, 5.2)" and "40/1 (Player One, 5.2)"
+    const re = /(\d{1,4})\s*([-/])\s*(\d{1,4})\s*\(\s*([^,()]+?)(?:\s*,\s*(\d{1,3}(?:\.[0-5])?)\s*(?:ov|overs?)?)?\s*\)/gi;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const a = Number(m[1]), sep = m[2], b = Number(m[3]);
+      const batter = clean(m[4], 120), ov = overs(m[5] || '');
+      let runs, wicket;
+      if (sep === '/') { runs = String(a); wicket = String(b); }
+      else if (a === out.length + 1 && b >= a && a <= 10 && !(b === out.length + 1 && a > b)) { wicket = String(a); runs = String(b); }
+      else if (b === out.length + 1 && b <= 10) { runs = String(a); wicket = String(b); }
+      else if (a <= 10 && b > 10) { wicket = String(a); runs = String(b); }
+      else { runs = String(a); wicket = String(b); }
+      out.push({ wicket, runs, over: ov, batter });
+    }
+  }
+  return out.slice(0, 20);
+}
+export function derivePartnershipsFromFow(card) {
+  const fow = card?.fallOfWicketsList || [];
+  if (!fow.length) return [];
+  const parts = [];
+  let prevRuns = 0;
+  for (const [idx, item] of fow.entries()) {
+    const curRuns = Number(item.runs);
+    if (!Number.isFinite(curRuns)) continue;
+    const standRuns = Math.max(0, curRuns - prevRuns);
+    parts.push({
+      wicket: String(item.wicket || idx + 1),
+      runs: String(standRuns),
+      balls: '',
+      batter1: item.batter || '',
+      batter2: '',
+      derivedFromFow: true
+    });
+    prevRuns = curRuns;
+  }
+  const totalRuns = Number(card?.runs);
+  if (Number.isFinite(totalRuns) && totalRuns > prevRuns) {
+    const notOut = (card.batting || []).filter(p => /not\s+out/i.test(p.status || '')).map(p => p.name);
+    parts.push({
+      wicket: `${fow.length + 1}*`,
+      runs: String(totalRuns - prevRuns),
+      balls: '',
+      batter1: notOut[0] || '',
+      batter2: notOut[1] || '',
+      derivedFromFow: true
+    });
+  }
+  return parts.slice(0, 20);
+}
+export function computeInningsAnalytics(card) {
+  if (!card) return null;
+  const batting = Array.isArray(card.batting) ? card.batting : [];
+  const bowlers = Array.isArray(card.bowlers) ? card.bowlers : [];
+  const totalFours = batting.reduce((sum, p) => sum + (Number(p.fours) || 0), 0);
+  const totalSixes = batting.reduce((sum, p) => sum + (Number(p.sixes) || 0), 0);
+  const boundaryRuns = totalFours * 4 + totalSixes * 6;
+  const totalRuns = Number(card.runs) || batting.reduce((sum, p) => sum + (Number(p.runs) || 0), 0);
+  const boundaryPct = totalRuns > 0 ? Number(((boundaryRuns / totalRuns) * 100).toFixed(1)) : 0;
+  const extrasRuns = Number(card.extras?.total) || 0;
+  const topBat = [...batting].sort((a, b) => (Number(b.runs) || 0) - (Number(a.runs) || 0) || (Number(a.balls) || 999) - (Number(b.balls) || 999))[0];
+  const topBowl = [...bowlers].sort((a, b) => (Number(b.wickets) || 0) - (Number(a.wickets) || 0) || (Number(a.runs) || 999) - (Number(b.runs) || 999))[0];
+  return {
+    totalFours,
+    totalSixes,
+    boundaryRuns,
+    boundaryPct,
+    extrasRuns,
+    battingCount: batting.length,
+    bowlingCount: bowlers.length,
+    topBatter: topBat ? `${topBat.name} ${topBat.runs}(${topBat.balls})` : '',
+    topBowler: topBowl ? `${topBowl.name} ${topBowl.wickets}/${topBowl.runs} (${topBowl.overs})` : ''
+  };
+}
+export function buildOverSummary(deliveries = []) {
+  const byOver = new Map();
+  for (const d of deliveries) {
+    const m = String(d?.over || '').match(/^(\d{1,3})(?:\.(\d))?$/);
+    if (!m) continue;
+    const overNum = Number(m[1]) + (m[2] !== undefined ? 1 : 0);
+    const keyOver = String(overNum);
+    let entry = byOver.get(keyOver);
+    if (!entry) {
+      entry = { over: keyOver, runs: 0, wickets: 0, bowler: d.bowler || '', balls: [] };
+      byOver.set(keyOver, entry);
+    }
+    const r = Number(d.runs);
+    if (Number.isFinite(r) && r >= 0) entry.runs += r;
+    if (d.isWicket) entry.wickets += 1;
+    if (!entry.bowler && d.bowler) entry.bowler = d.bowler;
+    const token = d.isWicket ? 'W' : d.extraType ? `${d.runs || 1}${d.extraType}` : d.runs !== '' && d.runs != null ? String(d.runs) : '.';
+    entry.balls.push(token);
+  }
+  const sorted = [...byOver.values()].sort((a, b) => Number(a.over) - Number(b.over));
+  let cumRuns = 0, cumWkts = 0;
+  return sorted.map(o => {
+    cumRuns += o.runs;
+    cumWkts += o.wickets;
+    return {
+      over: o.over,
+      runs: String(o.runs),
+      wickets: String(o.wickets),
+      cumulativeRuns: String(cumRuns),
+      cumulativeWickets: String(cumWkts),
+      bowler: o.bowler,
+      balls: o.balls.slice(0, 16)
+    };
+  });
+}
+function parseDeliveryLine(over, rawText, id = '', innings = '') {
+  const text = clean(rawText, 1000);
+  const ov = clean(over, 10);
+  if (!text) return null;
+  const low = text.toLowerCase();
+  const isWicket = /\b(?:out|wicket|bowled|caught|lbw|stumped|run out|hit wicket)\b/i.test(text);
+  const isSix = /\b(?:six|6 runs|maximum)\b/i.test(text);
+  const isFour = !isSix && /\b(?:four|4 runs|boundary)\b/i.test(text);
+  let extraType = '', extraRuns = '';
+  if (/\bwide\b|\bwd\b/i.test(low)) extraType = 'wd';
+  else if (/\bno\s*ball\b|\bnb\b/i.test(low)) extraType = 'nb';
+  else if (/\bleg\s*bye\b|\blb\b/i.test(low)) extraType = 'lb';
+  else if (/\bbye\b/i.test(low)) extraType = 'b';
+  let runs = '';
+  if (isSix) runs = '6';
+  else if (isFour) runs = '4';
+  else if (/\bno\s+run\b|\bdot\b/i.test(low)) runs = '0';
+  else {
+    const rm = text.match(/\b(\d)\s*runs?\b/i);
+    if (rm) runs = rm[1];
+    else if (/\bsingle\b|\b1\s*run\b/i.test(low)) runs = '1';
+    else if (extraType) runs = '1';
+    else if (isWicket) runs = '0';
+  }
+  if (extraType) extraRuns = runs || '1';
+  let bowler = '', batter = '';
+  const vsMatch = text.match(/^([A-Za-z][A-Za-z .'-]{1,40}?)\s+to\s+([A-Za-z][A-Za-z .'-]{1,40}?)\s*[,:-]/i);
+  if (vsMatch) { bowler = clean(vsMatch[1], 80); batter = clean(vsMatch[2], 80); }
+  const ballPart = ov.includes('.') ? ov.split('.')[1] : '';
+  return {
+    id: clean(id, 80) || createHash('sha256').update(`${innings}|${ov}|${text}`).digest('hex').slice(0, 24),
+    ...(innings ? { innings: clean(innings, 8) } : {}),
+    over: ov,
+    ...(ballPart ? { ball: ballPart } : {}),
+    ...(bowler ? { bowler } : {}),
+    ...(batter ? { batter } : {}),
+    ...(runs !== '' ? { runs } : {}),
+    ...(isFour ? { isFour: true } : {}),
+    ...(isSix ? { isSix: true } : {}),
+    ...(isWicket ? { isWicket: true } : {}),
+    ...(extraType ? { extraType } : {}),
+    ...(extraRuns ? { extraRuns } : {}),
+    text
+  };
 }
 function rowPlayer($, cells, h) {
   const at = field => h[field] < 0 || !cells[h[field]] ? '' : clean($(cells[h[field]]).text(), 300);
   const cell = $(cells[h.name]), link = cell.find('a[href]').filter((_, e) => /viewPlayer\.do/.test($(e).attr('href'))).first();
   const detail = cell.find('small,.dismissal,.out-string').first().text();
-  const name = clean(link.length ? link.text() : cell.clone().find('small,.dismissal,.out-string').remove().end().text(), 120).replace(/\s*(?:\((?:c|wk|c\s*&\s*wk)\)|[*†])+\s*$/i, '');
+  const rawNameText = clean(link.length ? link.text() : cell.clone().find('small,.dismissal,.out-string').remove().end().text(), 140);
+  const isCaptain = /\(\s*c(?:\s*&\s*wk)?\s*\)/i.test(rawNameText);
+  const isWicketKeeper = /\(\s*(?:c\s*&\s*)?wk\s*\)|†/i.test(rawNameText);
+  const name = clean(rawNameText.replace(/\s*(?:\((?:c|wk|c\s*&\s*wk)\)|[*†])+\s*$/i, ''), 120);
   let id = ''; try { const url = new URL(link.attr('href'), 'https://cricclubs.com'); id = number(url.searchParams.get('playerId')); } catch { /* optional public player ID */ }
   const status = at('status') || clean(detail || (link.length ? cell.text().replace(link.text(), '') : ''), 200);
-  return { at, id, name, status };
+  return { at, id, name, status, isCaptain, isWicketKeeper };
 }
 function extras(text) {
   const value = text.match(/^extras?\s*[:\-]?\s*(\d{1,6})\b/i)?.[1] || text.match(/\)\s*(\d{1,6})\s*$/)?.[1];
@@ -130,17 +320,24 @@ function extras(text) {
   return out;
 }
 function metadata($) {
-  const out = { series: '', ground: '', result: '', toss: '', playerOfMatch: '', date: '', umpires: '', scorer: '', matchType: '' };
+  const out = { series: '', division: '', ground: '', result: '', toss: '', playerOfMatch: '', date: '', startTime: '', umpires: '', umpire1: '', umpire2: '', scorer: '', matchReferee: '', matchType: '', ballType: '', totalOvers: '' };
   const labels = {
-    series: ['series', 'tournament', 'league', 'division'],
+    series: ['series', 'tournament', 'league'],
+    division: ['division', 'group', 'category'],
     ground: ['ground', 'venue', 'location', 'stadium'],
     result: ['result', 'matchresult', 'status'],
     toss: ['toss', 'tosswonby'],
     playerOfMatch: ['playerofthematch', 'manofthematch', 'mom', 'mvp'],
     date: ['date', 'matchdate', 'playedon', 'datetime'],
+    startTime: ['starttime', 'time', 'matchtime'],
     umpires: ['umpires', 'umpire', 'matchofficials', 'officials'],
+    umpire1: ['umpire1', 'firstumpire', 'mainumpire'],
+    umpire2: ['umpire2', 'secondumpire', 'legumpire'],
     scorer: ['scorer', 'scorers'],
-    matchType: ['matchtype', 'format', 'gameformat']
+    matchReferee: ['referee', 'matchreferee'],
+    matchType: ['matchtype', 'format', 'gameformat'],
+    ballType: ['balltype', 'ball'],
+    totalOvers: ['overs', 'maxovers', 'totalovers']
   };
   const set = (label, value) => { for (const [field, names] of Object.entries(labels)) if (names.includes(key(label)) && value && !out[field]) out[field] = clean(value, 200); };
   $('tr').slice(0, 500).each((_, e) => {
@@ -152,12 +349,68 @@ function metadata($) {
   $('dt').slice(0, 100).each((_, e) => set($(e).text(), $(e).next('dd').text()));
   $('li,p,.match-info,.ms-match-info').slice(0, 120).each((_, e) => {
     const text = clean($(e).text(), 260);
-    const m = text.match(/^([A-Za-z ]{2,25})\s*:\s*(.+)$/);
+    const m = text.match(/^([A-Za-z0-9 ]{2,25})\s*:\s*(.+)$/);
     if (m) set(m[1], m[2]);
   });
   $('time,.match-date,[data-match-date]').slice(0, 4).each((_, e) => { if (!out.date) out.date = clean($(e).text() || $(e).attr('datetime'), 100); });
   $('.match-result,[data-match-result]').slice(0, 2).each((_, e) => { if (!out.result) out.result = clean($(e).text(), 200); });
+  if (!out.umpires && (out.umpire1 || out.umpire2)) {
+    out.umpires = [out.umpire1, out.umpire2].filter(Boolean).join(', ');
+  }
   return out;
+}
+function extractSquadsFromDom($, inningsCards = []) {
+  const byTeam = new Map();
+  const ensureTeam = team => {
+    const name = clean(team, 100);
+    if (!name) return null;
+    const k = key(name);
+    if (!byTeam.has(k)) byTeam.set(k, { team: name, players: new Map() });
+    return byTeam.get(k);
+  };
+  const addPlayer = (teamObj, p) => {
+    if (!teamObj || !p?.name) return;
+    const pk = p.id ? `id:${p.id}` : `n:${key(p.name)}`;
+    const prev = teamObj.players.get(pk) || {};
+    teamObj.players.set(pk, {
+      id: p.id || prev.id || '',
+      name: p.name || prev.name,
+      ...(p.role || prev.role ? { role: p.role || prev.role } : {}),
+      ...(p.isCaptain || prev.isCaptain ? { isCaptain: true } : {}),
+      ...(p.isWicketKeeper || prev.isWicketKeeper ? { isWicketKeeper: true } : {}),
+      ...(p.played === true || prev.played === true ? { played: true } : p.played === false ? { played: false } : {})
+    });
+  };
+  // 1. Pull explicit Playing XI / Squad containers if present in HTML
+  $('.squad,.playing-xi,.team-squad,[data-squad-team]').slice(0, 8).each((_, node) => {
+    const el = $(node);
+    const tName = el.attr('data-squad-team') || el.find('h2,h3,h4,.squad-team,.panel-title').first().text().replace(/\s*(?:playing\s*xi|squad|roster)\s*$/i, '');
+    const teamObj = ensureTeam(tName);
+    if (!teamObj) return;
+    el.find('li,a[href*="viewPlayer.do"],.player-name').slice(0, 25).each((__, pNode) => {
+      const raw = clean($(pNode).text(), 140);
+      if (!raw || raw.length < 2) return;
+      const isCaptain = /\(\s*c(?:\s*&\s*wk)?\s*\)/i.test(raw);
+      const isWicketKeeper = /\(\s*(?:c\s*&\s*)?wk\s*\)|†/i.test(raw);
+      const name = clean(raw.replace(/\s*(?:\((?:c|wk|c\s*&\s*wk)\)|[*†])+\s*$/i, ''), 120);
+      let id = '';
+      const href = $(pNode).attr('href') || $(pNode).find('a[href*="viewPlayer.do"]').first().attr('href') || '';
+      try { if (href) id = number(new URL(href, 'https://cricclubs.com').searchParams.get('playerId')); } catch {}
+      addPlayer(teamObj, { id, name, isCaptain, isWicketKeeper, played: true });
+    });
+  });
+  // 2. Merge batting, did-not-bat, and bowling lists from innings cards so full Playing XIs are complete
+  for (const card of inningsCards) {
+    const batTeam = ensureTeam(card.team);
+    for (const b of card.batting || []) addPlayer(batTeam, { id: b.id, name: b.name, isCaptain: b.isCaptain, isWicketKeeper: b.isWicketKeeper, played: true });
+    for (const dnb of card.didNotBat || []) addPlayer(batTeam, { name: dnb, played: true });
+    const bowlTeam = ensureTeam(card.bowling);
+    for (const bw of card.bowlers || []) addPlayer(bowlTeam, { id: bw.id, name: bw.name, played: true });
+  }
+  return [...byTeam.values()].map(entry => ({
+    team: entry.team,
+    players: [...entry.players.values()].slice(0, 25)
+  })).filter(s => s.players.length > 0);
 }
 
 export function parseCricClubsScorecard(html, input) {
@@ -192,13 +445,45 @@ export function parseCricClubsScorecard(html, input) {
       for (const row of rows.slice(found.row + 1)) { const c = $(row).children('td,th'); addComment(c.eq(found.indexes.over).text(), c.eq(found.indexes.text).text(), $(row).attr('id')); }
       return;
     }
+    if (found.type === 'partnership' || found.type === 'fow') {
+      if (!ctx?.team) return;
+      let targetCard = inningsCards.find(c => sameTeam(c.team, ctx.team));
+      if (!targetCard) return;
+      if (found.type === 'fow') {
+        targetCard.fallOfWicketsList ||= [];
+        for (const row of rows.slice(found.row + 1)) {
+          const c = $(row).children('td,th').toArray().map(n => clean($(n).text(), 140));
+          const wkt = number(c[found.indexes.fowWicket] || '');
+          const sc = clean(c[found.indexes.fowScore] || '', 16).replace(/\/\d+$/, '');
+          const ov = overs(c[found.indexes.over] || '');
+          const bat = clean(c[found.indexes.name] || '', 120);
+          if (wkt && sc) targetCard.fallOfWicketsList.push({ wicket: wkt, runs: number(sc) || sc, over: ov, batter: bat });
+        }
+      } else if (found.type === 'partnership') {
+        targetCard.partnerships ||= [];
+        for (const row of rows.slice(found.row + 1)) {
+          const c = $(row).children('td,th').toArray().map(n => clean($(n).text(), 160));
+          const r = number(c[found.indexes.runs] || '');
+          const b = number(c[found.indexes.balls] || '');
+          const pairText = clean(c[found.indexes.partBatters] || '', 160);
+          const pair = pairText.split(/\s*(?:&|,|\band\b|\+)\s*/i).map(s => clean(s, 80)).filter(Boolean);
+          if (r !== '' || pair.length) {
+            targetCard.partnerships.push({
+              wicket: clean(c[found.indexes.partWicket] || String(targetCard.partnerships.length + 1), 8),
+              runs: r, balls: b, batter1: pair[0] || '', batter2: pair[1] || ''
+            });
+          }
+        }
+      }
+      return;
+    }
     if (rows.length > 150) fail('UNSUPPORTED_LAYOUT', 'A player table exceeds the row limit.');
     if (!ctx?.team) { warnings.push('A player table could not be assigned to a named innings.'); return; }
     let card = inningsCards.find(c => sameTeam(c.team, ctx.team));
     if (!card) {
       if (inningsCards.length >= 4) fail('UNSUPPORTED_LAYOUT', 'More than four innings require a specific parser.');
       card = { id: String(inningsCards.length + 1), team: ctx.team, bowling: '', runs: ctx.runs || '', wickets: ctx.wickets || '', overs: ctx.overs || '',
-        batting: [], bowlers: [], extras: null, fallOfWickets: [], didNotBat: [], complete: false, issues: [], tables: { batting: false, bowling: false } };
+        batting: [], bowlers: [], extras: null, fallOfWickets: [], fallOfWicketsList: [], partnerships: [], didNotBat: [], complete: false, issues: [], tables: { batting: false, bowling: false } };
       inningsCards.push(card);
     }
     const field = found.type === 'batting' ? 'batting' : 'bowlers', parsed = [];
@@ -221,9 +506,31 @@ export function parseCricClubsScorecard(html, input) {
       if (cells.length < 3 || cells.every(c => Number($(c).attr('colspan') || 1) > 1)) { card.issues.push('An unrecognized short player-table row was not parsed.'); continue; }
       const p = rowPlayer($, cells, found.indexes);
       if (!p.name) continue;
-      const player = field === 'batting' ? { id: p.id, name: p.name, status: p.status, runs: number(p.at('runs')), balls: number(p.at('balls')),
-        fours: number(p.at('fours')), sixes: number(p.at('sixes')), strikeRate: rate(p.at('strikeRate')) } :
-        { id: p.id, name: p.name, overs: overs(p.at('overs')), maidens: number(p.at('maidens')), runs: number(p.at('runs')), wickets: number(p.at('wickets')), economy: rate(p.at('economy')) };
+      const dismissal = field === 'batting' ? parseDismissal(p.status) : null;
+      const dotsVal = number(p.at('dots'));
+      const minsVal = number(p.at('minutes'));
+      const widesVal = number(p.at('wides'));
+      const noBallsVal = number(p.at('noBalls'));
+      const bowlFoursVal = number(p.at('fours'));
+      const bowlSixesVal = number(p.at('sixes'));
+      const player = field === 'batting' ? {
+        id: p.id, name: p.name, status: p.status, runs: number(p.at('runs')), balls: number(p.at('balls')),
+        fours: number(p.at('fours')), sixes: number(p.at('sixes')), strikeRate: rate(p.at('strikeRate')),
+        ...(dotsVal ? { dots: dotsVal } : {}),
+        ...(minsVal ? { minutes: minsVal } : {}),
+        ...(p.isCaptain ? { isCaptain: true } : {}),
+        ...(p.isWicketKeeper ? { isWicketKeeper: true } : {}),
+        ...(dismissal?.kind ? { dismissalKind: dismissal.kind } : {}),
+        ...(dismissal?.bowler ? { bowlerName: dismissal.bowler } : {}),
+        ...(dismissal?.fielder ? { fielderName: dismissal.fielder } : {})
+      } : {
+        id: p.id, name: p.name, overs: overs(p.at('overs')), maidens: number(p.at('maidens')), runs: number(p.at('runs')), wickets: number(p.at('wickets')), economy: rate(p.at('economy')),
+        ...(dotsVal ? { dots: dotsVal } : {}),
+        ...(widesVal ? { wides: widesVal } : {}),
+        ...(noBallsVal ? { noBalls: noBallsVal } : {}),
+        ...(bowlFoursVal ? { fours: bowlFoursVal } : {}),
+        ...(bowlSixesVal ? { sixes: bowlSixesVal } : {})
+      };
       if (player.runs === '' || field === 'batting' && player.balls === '' || field === 'bowlers' && (player.overs === '' || player.wickets === '')) {
         card.issues.push('A player row contains missing or unsupported numeric fields.'); continue;
       }
@@ -248,13 +555,105 @@ export function parseCricClubsScorecard(html, input) {
     if (!battingOK) card.issues.push('Batting runs plus source extras do not reconcile with a supplied innings total.');
     if (!bowlingOK) card.issues.push('Bowler overs do not reconcile with supplied innings overs.');
     card.complete = card.tables.batting && card.tables.bowling && card.wickets !== '' && Number(card.wickets) <= 20 && battingOK && bowlingOK && card.issues.length === 0;
-    card.didNotBat = [...new Set(card.didNotBat)].slice(0, 15); card.fallOfWickets = card.fallOfWickets.slice(0, 20); card.issues = [...new Set(card.issues)];
+    card.didNotBat = [...new Set(card.didNotBat)].slice(0, 15);
+    card.fallOfWickets = card.fallOfWickets.slice(0, 20);
+    if (!card.fallOfWicketsList?.length && card.fallOfWickets.length) {
+      card.fallOfWicketsList = parseFallOfWickets(card.fallOfWickets);
+    }
+    if (!card.partnerships?.length && card.fallOfWicketsList?.length) {
+      card.partnerships = derivePartnershipsFromFow(card);
+    }
+    card.analytics = computeInningsAnalytics(card);
+    card.issues = [...new Set(card.issues)];
     delete card.tables;
   }
-  return { schema: 'mk97.cricclubs.scorecard.v1', ...ref, inningsCards, commentary: commentary.slice(-120), metadata: metadata($),
+  const ballByBall = commentary.map(c => parseDeliveryLine(c.over, c.text, c.id)).filter(Boolean);
+  const squads = extractSquadsFromDom($, inningsCards);
+  return { schema: 'mk97.cricclubs.scorecard.v1', ...ref, inningsCards, commentary: commentary.slice(-120),
+    ballByBall: ballByBall.slice(-240), squads, metadata: metadata($),
     coverage: { innings: inningsCards.length, reconciledInnings: inningsCards.filter(c => c.complete).length, commentary: commentary.length > 0,
-      commentaryRowsPresent: commentary.length, commentaryRowsReturned: Math.min(commentary.length, 120), commentaryTruncated: commentary.length > 120 },
+      commentaryRowsPresent: commentary.length, commentaryRowsReturned: Math.min(commentary.length, 120), commentaryTruncated: commentary.length > 120,
+      fallOfWickets: inningsCards.reduce((n, c) => n + (c.fallOfWicketsList?.length || 0), 0),
+      partnerships: inningsCards.reduce((n, c) => n + (c.partnerships?.length || 0), 0),
+      squadPlayers: squads.reduce((n, s) => n + (s.players?.length || 0), 0) },
     warnings: [...new Set([...warnings, ...(commentary.length > 120 ? ['Commentary is limited to the last 120 unique rows in this response.'] : []), 'Only scorecard and commentary records present in the returned HTML are included.'])] };
+}
+
+export function parseBallByBallHtml(html, input) {
+  const ref = cricclubsReference(input);
+  const bytes = Buffer.isBuffer(html) ? html : Buffer.from(String(html ?? ''));
+  if (bytes.length > 2_000_000) fail('TOO_LARGE', 'CricClubs ball-by-ball page exceeds the 2 MB limit.');
+  const raw = bytes.toString('utf8');
+  if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(raw)) {
+    fail('ACCESS_BLOCKED', 'CricClubs returned a verification page for ball-by-ball data.');
+  }
+  const $ = loadBuffer(bytes);
+  assertIdentity($, ref);
+  $('script,style,template,noscript,iframe,object,input,textarea,select,button').remove();
+  const deliveries = [];
+  const seen = new Set();
+  const push = (over, text, id = '', innings = '') => {
+    const item = parseDeliveryLine(over, text, id, innings);
+    if (!item || seen.has(item.id)) return;
+    seen.add(item.id);
+    deliveries.push(item);
+  };
+  let curInnings = '1';
+  $('h1,h2,h3,h4,.innings-header,table,.ball-by-ball-item,.commentary-item,.commentary-row,[data-commentary-id],[data-ball-id]').slice(0, 1200).each((_, e) => {
+    const el = $(e);
+    if (el.is('h1,h2,h3,h4,.innings-header')) {
+      const t = clean(el.text(), 120);
+      if (/2nd|second/i.test(t)) curInnings = '2';
+      else if (/1st|first/i.test(t)) curInnings = '1';
+      return;
+    }
+    if (e.tagName === 'table') {
+      const rows = el.find('tr').toArray().filter(r => $(r).closest('table')[0] === e);
+      let found;
+      for (let i = 0; i < Math.min(rows.length, 5); i++) { const h = header($, rows[i]); if (h.type === 'commentary') { found = { ...h, row: i }; break; } }
+      if (!found) return;
+      for (const row of rows.slice(found.row + 1)) {
+        const c = $(row).children('td,th');
+        push(c.eq(found.indexes.over).text(), c.eq(found.indexes.text).text(), $(row).attr('id') || '', curInnings);
+      }
+      return;
+    }
+    const text = el.find('.commentary-text,.description,.ball-text,p').first().text() || el.text();
+    const ov = el.find('.over,.ball,[data-over]').first().text() || el.attr('data-over') || '';
+    push(ov, text, el.attr('data-ball-id') || el.attr('data-commentary-id') || el.attr('id') || '', el.attr('data-innings') || curInnings);
+  });
+  const byInnings = {};
+  for (const d of deliveries) {
+    const inn = d.innings || '1';
+    (byInnings[inn] ||= []).push(d);
+  }
+  const overSummaries = Object.fromEntries(Object.entries(byInnings).map(([inn, list]) => [inn, buildOverSummary(list)]));
+  return {
+    schema: 'mk97.cricclubs.ballbyball.v1',
+    clubId: ref.clubId, matchId: ref.matchId, league: ref.league,
+    deliveries: deliveries.slice(-400),
+    overSummaries,
+    totalDeliveriesPresent: deliveries.length
+  };
+}
+
+export function parseMatchInfoHtml(html, input) {
+  const ref = cricclubsReference(input);
+  const bytes = Buffer.isBuffer(html) ? html : Buffer.from(String(html ?? ''));
+  if (bytes.length > 2_000_000) fail('TOO_LARGE', 'CricClubs match info page exceeds the 2 MB limit.');
+  const raw = bytes.toString('utf8');
+  if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(raw)) {
+    fail('ACCESS_BLOCKED', 'CricClubs returned a verification page for match info.');
+  }
+  const $ = loadBuffer(bytes);
+  assertIdentity($, ref);
+  $('script,style,template,noscript,iframe,object,input,textarea,select,button').remove();
+  return {
+    schema: 'mk97.cricclubs.info.v1',
+    clubId: ref.clubId, matchId: ref.matchId, league: ref.league,
+    metadata: metadata($),
+    squads: extractSquadsFromDom($, [])
+  };
 }
 
 export function enrichCricClubsScore(score, document) {
@@ -280,14 +679,22 @@ export function enrichCricClubsScore(score, document) {
     inningsCards,
     cards: active ? { batting: active.batting, bowling: active.bowlers, complete: active.complete } : score.cards,
     commentary: document.commentary.length ? document.commentary : score.commentary,
+    ...(document.ballByBall?.length ? { ballByBall: document.ballByBall } : {}),
+    ...(document.squads?.length ? { squads: document.squads } : {}),
     stats: {
       ...score.stats,
       toss: document.metadata.toss || score.stats?.toss || '',
       playerOfMatch: document.metadata.playerOfMatch || score.stats?.playerOfMatch || '',
       date: document.metadata.date || score.stats?.date || '',
+      startTime: document.metadata.startTime || score.stats?.startTime || '',
       umpires: document.metadata.umpires || score.stats?.umpires || '',
+      umpire1: document.metadata.umpire1 || score.stats?.umpire1 || '',
+      umpire2: document.metadata.umpire2 || score.stats?.umpire2 || '',
+      matchReferee: document.metadata.matchReferee || score.stats?.matchReferee || '',
       scorer: document.metadata.scorer || score.stats?.scorer || '',
-      matchType: document.metadata.matchType || score.stats?.matchType || ''
+      matchType: document.metadata.matchType || score.stats?.matchType || '',
+      ballType: document.metadata.ballType || score.stats?.ballType || '',
+      division: document.metadata.division || score.stats?.division || ''
     },
     scorecard: { state: complete ? 'complete' : 'partial', fetchedAt: document.fetchedAt, message: messages[0] || (complete ? 'Innings tables reconcile with source totals.' : 'Some innings records remain incomplete or unverified.') } };
 }

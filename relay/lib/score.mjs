@@ -1,5 +1,6 @@
 import { clean, validateIds, normalizeScore, scheduledScore } from '../../web/score-data.mjs';
-import { enrichCricClubsScore, parseCricClubsScorecard } from './cricclubs-parser.mjs';
+import { enrichCricClubsScore, parseCricClubsScorecard, parseBallByBallHtml, parseMatchInfoHtml } from './cricclubs-parser.mjs';
+import { CricClubsFullMatchScraper, buildFullMatchDocument, matchEndpoints } from './cricclubs-match-scraper.mjs';
 import { CRICCLUBS_LEAGUES, validateLeague } from '../../web/cricclubs-reference.mjs';
 export { clean, validateIds, normalizeScore, scheduledScore, scoreLines, isMatchResultPublished } from '../../web/score-data.mjs';
 export class ScoreService {
@@ -125,16 +126,100 @@ export class ScoreService {
     if (this.scorecardTask) await this.scorecardTask;
     return this.snapshot();
   }
+  async scrapeFullMatch({ force = false, includeHtml = true } = {}) {
+    if (!this.ids || !this.score) throw new Error('Load a match first before scraping full match data.');
+    const league = this.league || this.leagues.get(this.ids.clubId) || this.scorecardLeague || 'FWCWL';
+    const ref = matchEndpoints({ ...this.ids, league });
+    let scorecardDoc = !force && this.scorecardDocument ? this.scorecardDocument : null;
+    const sources = { liveOverlay: { status: 'ok', origin: 'score-service', url: ref.urls.liveOverlay } };
+    const warnings = [];
+    let ballByBallDoc = null;
+    let infoDoc = null;
+
+    if (includeHtml && this.scorecardScraper && !scorecardDoc) {
+      if (force) {
+        this.scorecardScraper.blocked = null;
+        this.scorecardScraper.nextAllowed = 0;
+        this.scorecardScraper.cache?.clear?.();
+      }
+      const fullScraper = new CricClubsFullMatchScraper({ fetchFn: this.fetchFn });
+      const scraped = await fullScraper.scrapeMatch(ref, {
+        includeHtml: true,
+        liveOverlayJson: null,
+        offline: false
+      });
+      if (scraped.sources?.scorecardHtml?.status === 'ok') {
+        const doc = {
+          schema: 'mk97.cricclubs.scorecard.v1',
+          ...ref,
+          inningsCards: scraped.inningsCards,
+          commentary: scraped.commentary,
+          ballByBall: scraped.ballByBall,
+          squads: scraped.squads,
+          metadata: scraped.match,
+          origin: 'live-html',
+          fetchedAt: scraped.scrapedAt
+        };
+        try { this.score = enrichCricClubsScore(this.score, doc); } catch {}
+        this.scorecardDocument = doc;
+        this.notify();
+      } else if (scraped.sources?.scorecardHtml?.status === 'blocked') {
+        this.score = {
+          ...this.score,
+          scorecard: { state: 'blocked', code: scraped.sources.scorecardHtml.code || 'ACCESS_BLOCKED', message: clean(scraped.sources.scorecardHtml.message, 220) }
+        };
+        this.notify();
+      }
+      return { match: scraped, ...this.snapshot() };
+    }
+
+    if (scorecardDoc) {
+      sources.scorecardHtml = { status: 'ok', origin: scorecardDoc.origin || 'cached', url: ref.urls.scorecard };
+    } else {
+      sources.scorecardHtml = { status: 'skipped', url: ref.urls.scorecard };
+    }
+    const match = buildFullMatchDocument({
+      ref,
+      liveScore: this.score,
+      scorecardDoc,
+      ballByBallDoc,
+      infoDoc,
+      sources,
+      warnings
+    });
+    return { match, ...this.snapshot() };
+  }
   importScorecard(input = {}) {
     if (!this.ids || !this.score) throw new Error('Load a match first before importing its full scorecard.');
     const league = validateLeague(input.league) || this.league || 'FWCWL';
     let document;
     if (typeof input.html === 'string' && input.html.trim()) {
       document = { ...parseCricClubsScorecard(input.html, { ...this.ids, league }), origin: 'imported-html', fetchedAt: Date.now() };
-    } else if (input.document && typeof input.document === 'object' && input.document.schema === 'mk97.cricclubs.scorecard.v1') {
-      document = { ...input.document, origin: input.document.origin || 'imported-json', fetchedAt: input.document.fetchedAt || Date.now() };
+    } else if (input.document && typeof input.document === 'object' && ['mk97.cricclubs.scorecard.v1', 'mk97.cricclubs.match.v1'].includes(input.document.schema)) {
+      const docMeta = input.document.metadata || input.document.match || {};
+      document = {
+        ...input.document,
+        schema: 'mk97.cricclubs.scorecard.v1',
+        metadata: docMeta,
+        commentary: Array.isArray(input.document.commentary) ? input.document.commentary : [],
+        inningsCards: Array.isArray(input.document.inningsCards) ? input.document.inningsCards : [],
+        origin: input.document.origin || 'imported-json',
+        fetchedAt: input.document.fetchedAt || Date.now()
+      };
     } else {
-      throw new Error('Provide scorecard HTML or a valid mk97.cricclubs.scorecard.v1 JSON document.');
+      throw new Error('Provide scorecard HTML or a valid mk97.cricclubs.match.v1 / scorecard.v1 JSON document.');
+    }
+    if (typeof input.ballByBallHtml === 'string' && input.ballByBallHtml.trim()) {
+      const bbb = parseBallByBallHtml(input.ballByBallHtml, { ...this.ids, league });
+      if (bbb.deliveries.length) document.ballByBall = bbb.deliveries;
+      for (const card of document.inningsCards || []) {
+        if (bbb.overSummaries?.[card.id]?.length) card.overSummary = bbb.overSummaries[card.id];
+      }
+    }
+    if (typeof input.infoHtml === 'string' && input.infoHtml.trim()) {
+      const info = parseMatchInfoHtml(input.infoHtml, { ...this.ids, league });
+      document.metadata = { ...info.metadata, ...document.metadata };
+      if (info.squads?.length) document.squads = info.squads;
     }
     this.score = enrichCricClubsScore(this.score, document);
     this.scorecardDocument = document;

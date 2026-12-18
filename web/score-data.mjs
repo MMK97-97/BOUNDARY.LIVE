@@ -20,21 +20,144 @@ export function sourceLogo(value) {
     return url.protocol === 'https:' && !url.username && !url.password && /(^|\.)cricclubs\.com$/.test(url.hostname) && value ? url.href : '';
   } catch { return ''; }
 }
+export function sourceYoutubeUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const normalized = raw.startsWith('//') ? 'https:' + raw : raw;
+    const url = new URL(normalized);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== 'https:' || url.username || url.password) return '';
+    if (!['www.youtube.com', 'youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) return '';
+    const embedMatch = url.pathname.match(/^\/embed\/([A-Za-z0-9_-]{6,20})$/);
+    if (embedMatch) return `https://www.youtube.com/watch?v=${embedMatch[1]}`;
+    return url.href;
+  } catch { return ''; }
+}
 function sourceBatter(p) { return normalPlayer({ id: p.playerID ?? p.id, name: p.playerName || p.name || `${p.firstName || ''} ${p.lastName || ''}`,
+  firstName: p.firstName, lastName: p.lastName, nickName: p.nickName,
+  profileImage: p.profilepic_file_path || p.profileImage,
   runs: p.runsScored ?? p.runs, balls: p.ballsFaced ?? p.balls, fours: p.fours, sixes: p.sixers ?? p.sixes,
+  dots: p.dots ?? p.dotBalls, minutes: p.minutes, isCaptain: p.isCaptain, isWicketKeeper: p.isWicketKeeper,
+  dismissalKind: p.dismissalKind, bowlerName: p.bowlerName, fielderName: p.fielderName,
   status: p.outStringNoLink || p.status, strikeRate: p.strikeRate }); }
 function sourceBowler(p) { return normalBowler({ id: p.playerID ?? p.id, name: p.playerName || p.name || `${p.firstName || ''} ${p.lastName || ''}`,
+  firstName: p.firstName, lastName: p.lastName, nickName: p.nickName,
+  profileImage: p.profilepic_file_path || p.profileImage,
   overs: p.overs ?? p.oversBowled ?? (/^\d{1,4}$/.test(String(p.balls)) ? `${Math.floor(Number(p.balls) / 6)}.${Number(p.balls) % 6}` : ''),
-  maidens: p.maidens, runs: p.runs, wickets: p.wickets, economy: p.economy }); }
-function inningsCard(p) { return { id: clean(p.id, 8), team: clean(p.team, 100), bowling: clean(p.bowling, 100),
-  runs: clean(p.runs, 6), wickets: clean(p.wickets, 3), overs: clean(p.overs, 6), runRate: clean(p.runRate, 10),
-  batting: rows(p.batting).map(normalPlayer), bowlers: rows(p.bowlers).map(normalBowler), complete: p.complete === true,
-  extras: p.extras && typeof p.extras === 'object' ? Object.fromEntries(['total', 'byes', 'legByes', 'wides', 'noBalls', 'penalty', 'text'].map(k => [k, clean(p.extras[k], k === 'text' ? 300 : 6)])) : null,
-  fallOfWickets: (Array.isArray(p.fallOfWickets) ? p.fallOfWickets : []).slice(0, 20).map(v => clean(v, 1000)),
-  didNotBat: (Array.isArray(p.didNotBat) ? p.didNotBat : []).slice(0, 15).map(v => clean(v, 120)) }; }
+  maidens: p.maidens, runs: p.runs, wickets: p.wickets, economy: p.economy,
+  dots: p.dots ?? p.dotBalls, wides: p.wides, noBalls: p.noBalls, fours: p.fours, sixes: p.sixes }); }
+function fowItem(v) {
+  if (!v || typeof v !== 'object') return null;
+  const wicket = clean(v.wicket, 4), runs = clean(v.runs, 6), over = clean(v.over, 8), batter = clean(v.batter, 120);
+  if (!wicket && !runs && !batter) return null;
+  return { wicket, runs, over, batter };
+}
+function partnershipEntry(v) {
+  if (!v || typeof v !== 'object') return null;
+  const runs = clean(v.runs, 6), balls = clean(v.balls, 6);
+  if (runs === '' && !v.batter1 && !v.batter2) return null;
+  return {
+    wicket: clean(v.wicket, 8),
+    runs,
+    balls,
+    batter1: clean(v.batter1, 80),
+    batter2: clean(v.batter2, 80),
+    ...(v.batter1Runs != null && v.batter1Runs !== '' ? { batter1Runs: clean(v.batter1Runs, 5) } : {}),
+    ...(v.batter1Balls != null && v.batter1Balls !== '' ? { batter1Balls: clean(v.batter1Balls, 5) } : {}),
+    ...(v.batter2Runs != null && v.batter2Runs !== '' ? { batter2Runs: clean(v.batter2Runs, 5) } : {}),
+    ...(v.batter2Balls != null && v.batter2Balls !== '' ? { batter2Balls: clean(v.batter2Balls, 5) } : {}),
+    ...(v.derivedFromFow ? { derivedFromFow: true } : {})
+  };
+}
+function overSummaryEntry(v) {
+  if (!v || typeof v !== 'object') return null;
+  const over = clean(v.over, 8);
+  if (!over) return null;
+  return {
+    over,
+    runs: clean(v.runs, 5),
+    wickets: clean(v.wickets, 3),
+    ...(v.cumulativeRuns != null && v.cumulativeRuns !== '' ? { cumulativeRuns: clean(v.cumulativeRuns, 6) } : {}),
+    ...(v.cumulativeWickets != null && v.cumulativeWickets !== '' ? { cumulativeWickets: clean(v.cumulativeWickets, 3) } : {}),
+    ...(v.bowler ? { bowler: clean(v.bowler, 80) } : {}),
+    ...(Array.isArray(v.balls) ? { balls: v.balls.slice(0, 16).map(b => clean(b, 10)).filter(Boolean) } : {})
+  };
+}
+function ballByBallRow(v, i) {
+  if (!v || typeof v !== 'object') return null;
+  const text = clean(v.text ?? v.commentary ?? v.comment, 1000);
+  const over = clean(v.over, 10);
+  if (!text && !over) return null;
+  return {
+    id: clean(v.id || `b-${i}`, 80),
+    ...(v.innings ? { innings: clean(v.innings, 8) } : {}),
+    over,
+    ...(v.ball != null && v.ball !== '' ? { ball: clean(v.ball, 4) } : {}),
+    ...(v.bowler ? { bowler: clean(v.bowler, 80) } : {}),
+    ...(v.batter ? { batter: clean(v.batter, 80) } : {}),
+    ...(v.runs != null && v.runs !== '' ? { runs: clean(v.runs, 4) } : {}),
+    ...(v.isFour ? { isFour: true } : {}),
+    ...(v.isSix ? { isSix: true } : {}),
+    ...(v.isWicket ? { isWicket: true } : {}),
+    ...(v.extraType ? { extraType: clean(v.extraType, 16) } : {}),
+    ...(v.extraRuns != null && v.extraRuns !== '' ? { extraRuns: clean(v.extraRuns, 4) } : {}),
+    text
+  };
+}
+function squadEntry(s) {
+  if (!s || typeof s !== 'object') return null;
+  const team = clean(s.team, 100);
+  if (!team) return null;
+  const players = (Array.isArray(s.players) ? s.players : []).slice(0, 25).filter(p => p && typeof p === 'object').map(p => ({
+    id: clean(p.id, 30),
+    name: clean(p.name, 120),
+    ...(p.role ? { role: clean(p.role, 40) } : {}),
+    ...(p.isCaptain ? { isCaptain: true } : {}),
+    ...(p.isWicketKeeper ? { isWicketKeeper: true } : {}),
+    ...(p.played === false ? { played: false } : p.played === true ? { played: true } : {})
+  })).filter(p => p.name);
+  return { team, ...(s.teamId ? { teamId: clean(s.teamId, 20) } : {}), players };
+}
+function inningsCard(p) {
+  const fowList = (Array.isArray(p.fallOfWicketsList) ? p.fallOfWicketsList : []).slice(0, 20).map(fowItem).filter(Boolean);
+  const partnerships = (Array.isArray(p.partnerships) ? p.partnerships : []).slice(0, 20).map(partnershipEntry).filter(Boolean);
+  const overSummary = (Array.isArray(p.overSummary) ? p.overSummary : []).slice(0, 120).map(overSummaryEntry).filter(Boolean);
+  return { id: clean(p.id, 8), team: clean(p.team, 100), bowling: clean(p.bowling, 100),
+    runs: clean(p.runs, 6), wickets: clean(p.wickets, 3), overs: clean(p.overs, 6), runRate: clean(p.runRate, 10),
+    batting: rows(p.batting).map(normalPlayer), bowlers: rows(p.bowlers).map(normalBowler), complete: p.complete === true,
+    extras: p.extras && typeof p.extras === 'object' ? Object.fromEntries(['total', 'byes', 'legByes', 'wides', 'noBalls', 'penalty', 'text'].map(k => [k, clean(p.extras[k], k === 'text' ? 300 : 6)])) : null,
+    fallOfWickets: (Array.isArray(p.fallOfWickets) ? p.fallOfWickets : []).slice(0, 20).map(v => clean(v, 1000)),
+    didNotBat: (Array.isArray(p.didNotBat) ? p.didNotBat : []).slice(0, 15).map(v => clean(v, 120)),
+    ...(fowList.length ? { fallOfWicketsList: fowList } : {}),
+    ...(partnerships.length ? { partnerships } : {}),
+    ...(overSummary.length ? { overSummary } : {}),
+    ...(p.analytics && typeof p.analytics === 'object' ? { analytics: {
+      totalFours: Number(p.analytics.totalFours) || 0,
+      totalSixes: Number(p.analytics.totalSixes) || 0,
+      boundaryRuns: Number(p.analytics.boundaryRuns) || 0,
+      boundaryPct: Number(p.analytics.boundaryPct) || 0,
+      extrasRuns: Number(p.analytics.extrasRuns) || 0,
+      ...(p.analytics.topBatter ? { topBatter: clean(p.analytics.topBatter, 120) } : {}),
+      ...(p.analytics.topBowler ? { topBowler: clean(p.analytics.topBowler, 120) } : {})
+    } } : {}) };
+}
 function partnership(raw) {
   if (!raw || typeof raw !== 'object' || raw.runs == null || raw.balls == null) return null;
-  return { runs: clean(raw.runs, 6), balls: clean(raw.balls, 6), batters: (Array.isArray(raw.batters) ? raw.batters : []).slice(0, 2).map(p => ({ name: clean(p?.name, 40), runs: clean(p?.runs, 5), balls: clean(p?.balls, 5) })) };
+  return {
+    runs: clean(raw.runs, 6),
+    balls: clean(raw.balls, 6),
+    ...(raw.teamId ? { teamId: clean(raw.teamId, 20) } : {}),
+    batters: (Array.isArray(raw.batters) ? raw.batters : []).slice(0, 2).map(p => ({
+      ...(p?.id ? { id: clean(p.id, 30) } : {}),
+      name: clean(p?.name, 80),
+      runs: clean(p?.runs, 5),
+      balls: clean(p?.balls, 5),
+      ...(p?.totalRuns != null && p?.totalRuns !== '' ? { totalRuns: clean(p.totalRuns, 5) } : {}),
+      ...(p?.totalBalls != null && p?.totalBalls !== '' ? { totalBalls: clean(p.totalBalls, 5) } : {}),
+      ...(sourceLogo(p?.profileImage) ? { profileImage: sourceLogo(p.profileImage) } : {})
+    }))
+  };
 }
 export function validateIds(clubId, matchId) {
   if (!/^[1-9]\d{0,11}$/.test(String(clubId)) || !/^[1-9]\d{0,11}$/.test(String(matchId))) {
@@ -87,7 +210,7 @@ export function normalizeScore(raw, ids, now = Date.now()) {
       detail: clean(raw.detail, 110), source: 'Approved score feed',
       batters: (Array.isArray(raw.batters) ? raw.batters : []).slice(0, 2).map(normalPlayer), bowler: raw.bowler ? normalBowler(raw.bowler) : null,
       series: clean(raw.series, 120), ground: clean(raw.ground, 100),
-      teams: rows(raw.teams).slice(0, 2).map(t => ({ name: clean(t.name, 100), code: clean(t.code || t.name, 12), logo: sourceLogo(t.logo), runs: clean(t.runs, 6), wickets: clean(t.wickets, 3), overs: clean(t.overs, 6), runRate: clean(t.runRate, 10) })),
+      teams: rows(raw.teams).slice(0, 2).map(t => ({ ...(t.id ? { id: clean(t.id, 20) } : {}), name: clean(t.name, 100), code: clean(t.code || t.name, 12), logo: sourceLogo(t.logo), runs: clean(t.runs, 6), wickets: clean(t.wickets, 3), overs: clean(t.overs, 6), runRate: clean(t.runRate, 10) })),
       innings: clean(raw.innings || raw.batting, 40), requiredRate: clean(raw.requiredRate, 10), totalOvers: clean(raw.totalOvers, 6), superOver: truth(raw.superOver),
       cards: { batting: (Array.isArray(raw.cards?.batting) ? raw.cards.batting : []).slice(0, 15).map(normalPlayer), bowling: (Array.isArray(raw.cards?.bowling) ? raw.cards.bowling : []).slice(0, 15).map(normalBowler), complete: raw.cards?.complete === true && Array.isArray(raw.cards?.batting) && Array.isArray(raw.cards?.bowling) },
       deliveries: (Array.isArray(raw.deliveries) ? raw.deliveries : []).slice(-12).filter(d => d && typeof d === 'object').map(d => ({ id: clean(d.id, 80), batRuns: Number(d.batRuns), occurredAt: Date.parse(d.occurredAt), batterName: clean(d.batterName, 32) })).filter(d => d.id && Number.isFinite(d.occurredAt))
@@ -100,8 +223,16 @@ export function normalizeScore(raw, ids, now = Date.now()) {
       playerOfMatch: clean(raw.stats?.playerOfMatch, 60),
       date: clean(raw.stats?.date, 60),
       umpires: clean(raw.stats?.umpires, 120),
+      umpire1: clean(raw.stats?.umpire1, 60),
+      umpire2: clean(raw.stats?.umpire2, 60),
+      matchReferee: clean(raw.stats?.matchReferee, 60),
       scorer: clean(raw.stats?.scorer, 80),
       matchType: clean(raw.stats?.matchType, 40),
+      ballType: clean(raw.stats?.ballType, 40),
+      division: clean(raw.stats?.division, 80),
+      startTime: clean(raw.stats?.startTime, 40),
+      liveYouTubeLink: sourceYoutubeUrl(raw.stats?.liveYouTubeLink),
+      momImage: sourceLogo(raw.stats?.momImage),
       dots: clean(raw.stats?.dots, 6),
       fow: clean(raw.stats?.fow, 500),
       parScore: clean(raw.stats?.parScore, 8),
@@ -114,6 +245,12 @@ export function normalizeScore(raw, ids, now = Date.now()) {
       partnership: partnership(raw.stats?.partnership)
     };
     s.inningsCards = rows(raw.inningsCards).slice(0, 4).map(inningsCard);
+    if (Array.isArray(raw.ballByBall) && raw.ballByBall.length) {
+      s.ballByBall = raw.ballByBall.slice(-400).map(ballByBallRow).filter(Boolean);
+    }
+    if (Array.isArray(raw.squads) && raw.squads.length) {
+      s.squads = raw.squads.slice(0, 4).map(squadEntry).filter(Boolean);
+    }
   } else {
     const v = raw?.values;
     if (!v || typeof v !== 'object') throw new Error('CricClubs did not return a supported score feed. Check feed access with your league.');
@@ -123,12 +260,18 @@ export function normalizeScore(raw, ids, now = Date.now()) {
     const second = superOver ? truth(raw.isSuperOverSecondInningsStarted) : truth(raw.isSecondInningsStarted ?? v.isSecondInningsStarted);
     const bat = second ? 't2' : 't1', bowl = second ? 't1' : 't2';
     const batters = [1, 2].filter(n => v[`batsman${n}Name`]).map(n => normalPlayer({
-      id: v[`batsman${n}ID`], name: v[`batsman${n}Name`], runs: v[`batsman${n}Runs`], balls: v[`batsman${n}Balls`],
+      id: v[`batsman${n}ID`], name: v[`batsman${n}Name`],
+      firstName: v[`batsman${n}FirstName`], lastName: v[`batsman${n}LastName`], nickName: v[`batsman${n}NickName`],
+      profileImage: v[`batsman${n}ProfileImange`] ?? v[`batsman${n}ProfileImage`],
+      runs: v[`batsman${n}Runs`], balls: v[`batsman${n}Balls`],
       fours: v[`batsman${n}Fours`], sixes: v[`batsman${n}Sixers`],
       status: clean(v[`batsman${n}OutString`], 200) || (truth(v[`batsman${n}IsOut`]) ? 'out' : 'not out'),
       strikeRate: v[`batsman${n}StrikeRate`] ?? v[`batsman${n}SR`]
     }));
-    const bowler = v.bowlerName ? normalBowler({ id: v.bowlerID, name: v.bowlerName, overs: v.bowlerOvers,
+    const bowler = v.bowlerName ? normalBowler({ id: v.bowlerID, name: v.bowlerName,
+      firstName: v.bowlerFirstName, lastName: v.bowlerLastName, nickName: v.bowlerNickName,
+      profileImage: v.bowlerProfileImange ?? v.bowlerProfileImage,
+      overs: v.bowlerOvers,
       maidens: v.bowlerMaidens, runs: v.bowlerRuns, wickets: v.bowlerWickets, economy: v.bowlerEconomy ?? v.bowlerEcon }) : null;
     const runsVal = decimal(v[`${bat}Total`], 'batting total'), wicketsVal = decimal(v[`${bat}Wickets`], 'wickets'), oversVal = decimal(v[`${bat}Overs`], 'overs');
     const preMatch = !truth(v.isMatchEnded) && !second && !superOver && runsVal === '0' && wicketsVal === '0' && /^0(?:\.0)?$/.test(oversVal) && !batters.length && !bowler && !v.toss && !(Array.isArray(raw.balls) && raw.balls.length);
@@ -152,23 +295,35 @@ export function normalizeScore(raw, ids, now = Date.now()) {
         complete: false
       },
       teams: ['t1', 't2'].filter(t => v[`${t}Name`] && /^\d+$/.test(String(v[`${t}Total`]))).map(t => ({
+        ...(v[`${t}ID`] ? { id: clean(v[`${t}ID`], 20) } : {}),
         name: clean(v[`${t}Name`], 100), code: clean(v[`${t}Code`] || v[`${t}Name`], 12), logo: sourceLogo(t === 't1' ? v.firstLogo : v.secondLogo),
         runs: clean(v[`${t}Total`], 6), wickets: clean(v[`${t}Wickets`], 3), overs: clean(v[`${t}Overs`], 6), runRate: clean(v[`${t}RR`], 10)
       })),
       partialView: ![1, 42, 45, 54].includes(Number(raw.view))
     };
     const p = v.currentPartnershipMap;
-    s.lastOut = v.lastOutName ? normalPlayer({ id: v.lastOutID, name: v.lastOutName, runs: v.lastOutRuns, balls: v.lastOutBalls,
+    s.lastOut = v.lastOutName ? normalPlayer({ id: v.lastOutID, name: v.lastOutName,
+      firstName: v.lastOutFirstName, lastName: v.lastOutLastName,
+      profileImage: v.lastOutProfileImange ?? v.lastOutProfileImage,
+      runs: v.lastOutRuns, balls: v.lastOutBalls,
       fours: v.lastOutFours, sixes: v.lastOutSixers ?? v.lastOUtSixers, status: v.lastOutString }) : null;
     s.commentary = commentaryRows(raw.comments);
     s.stats = {
       toss: clean(v.toss, 120),
       tossWon: clean(v.tossWon, 40),
       playerOfMatch: clean(v.manOfTheMatch, 60),
+      momImage: sourceLogo(v.momImagePath),
       date: clean(v.matchDate || v.date || v.matchDateTime || v.gameDate || v.dateStr, 60),
       umpires: clean(v.umpires || v.umpire, 120),
+      umpire1: clean(v.umpire1, 60),
+      umpire2: clean(v.umpire2, 60),
+      matchReferee: clean(v.matchReferee, 60),
       scorer: clean(v.scorer, 80),
       matchType: clean(v.matchType || v.seriesType, 40),
+      ballType: clean(v.ballType, 40),
+      division: clean(v.divisionName || v.division, 80),
+      startTime: clean(v.startTime, 40),
+      liveYouTubeLink: sourceYoutubeUrl(v.liveYouTubeLink),
       dots: clean(v.dots, 6),
       fow: clean(v.fow, 500),
       parScore: clean(v.parScore, 8),
@@ -178,8 +333,18 @@ export function normalizeScore(raw, ids, now = Date.now()) {
       revisedOvers: clean(v.revisedOvers, 8),
       oppositeTeamSummary: clean(v.showScoreMsgForOpositTeam, 120),
       scoreNeededText: clean(v.showMsgForScoreNeeded, 120),
-      partnership: p ? partnership({ runs: p.partnershipTotalRuns, balls: p.partnershipTotalBalls,
-        batters: [1, 2].map(n => ({ name: p[`partnershipBatsman${n}Name`], runs: p[`partnershipBatsman${n}ContributionRuns`], balls: p[`partnershipBatsman${n}ContributionBalls`] })) }) : null
+      partnership: p ? partnership({
+        runs: p.partnershipTotalRuns, balls: p.partnershipTotalBalls, teamId: p.partnershipTeamID,
+        batters: [1, 2].map(n => ({
+          id: p[`partnershipBatsman${n}ID`],
+          name: p[`partnershipBatsman${n}Name`],
+          runs: p[`partnershipBatsman${n}ContributionRuns`],
+          balls: p[`partnershipBatsman${n}ContributionBalls`],
+          totalRuns: p[`partnershipBatsman${n}TotalRuns`],
+          totalBalls: p[`partnershipBatsman${n}Balls`],
+          profileImage: p[`partnershipBatsman${n}ProfilePic`]
+        }))
+      }) : null
     };
     s.inningsCards = ['t1', 't2'].filter(t => v[`${t}Name`] && /^\d+$/.test(String(v[`${t}Total`]))).map((t, i) => {
       const other = t === 't1' ? 't2' : 't1';
@@ -193,8 +358,42 @@ export function normalizeScore(raw, ids, now = Date.now()) {
   if (!/^\d{1,2}$/.test(s.wickets) || Number(s.wickets) > 20) throw new Error('Unsupported wicket value.');
   return { ...s, ...ids, fetchedAt: now, stale: false, error: null };
 }
-function normalPlayer(p) { p ||= {}; return { id: clean(p.id, 30), name: clean(p.name, 120), runs: clean(p.runs, 5), balls: clean(p.balls, 5), fours: clean(p.fours, 4), sixes: clean(p.sixes, 4), status: clean(p.status, 200), strikeRate: clean(p.strikeRate, 8) }; }
-function normalBowler(p) { p ||= {}; return { id: clean(p.id, 30), name: clean(p.name, 120), overs: clean(p.overs, 6), maidens: clean(p.maidens, 4), runs: clean(p.runs, 5), wickets: clean(p.wickets, 3), economy: clean(p.economy, 8) }; }
+function normalPlayer(p) {
+  p ||= {};
+  const fullName = clean([p.firstName, p.lastName].filter(Boolean).join(' '), 120);
+  const profileImage = sourceLogo(p.profileImage);
+  return {
+    id: clean(p.id, 30), name: clean(p.name, 120), runs: clean(p.runs, 5), balls: clean(p.balls, 5),
+    fours: clean(p.fours, 4), sixes: clean(p.sixes, 4), status: clean(p.status, 200), strikeRate: clean(p.strikeRate, 8),
+    ...(fullName && fullName !== clean(p.name, 120) ? { fullName } : {}),
+    ...(p.nickName ? { nickName: clean(p.nickName, 60) } : {}),
+    ...(profileImage ? { profileImage } : {}),
+    ...(p.dots != null && p.dots !== '' ? { dots: clean(p.dots, 4) } : {}),
+    ...(p.minutes != null && p.minutes !== '' ? { minutes: clean(p.minutes, 4) } : {}),
+    ...(p.isCaptain ? { isCaptain: true } : {}),
+    ...(p.isWicketKeeper ? { isWicketKeeper: true } : {}),
+    ...(p.dismissalKind ? { dismissalKind: clean(p.dismissalKind, 24) } : {}),
+    ...(p.bowlerName ? { bowlerName: clean(p.bowlerName, 80) } : {}),
+    ...(p.fielderName ? { fielderName: clean(p.fielderName, 80) } : {})
+  };
+}
+function normalBowler(p) {
+  p ||= {};
+  const fullName = clean([p.firstName, p.lastName].filter(Boolean).join(' '), 120);
+  const profileImage = sourceLogo(p.profileImage);
+  return {
+    id: clean(p.id, 30), name: clean(p.name, 120), overs: clean(p.overs, 6), maidens: clean(p.maidens, 4),
+    runs: clean(p.runs, 5), wickets: clean(p.wickets, 3), economy: clean(p.economy, 8),
+    ...(fullName && fullName !== clean(p.name, 120) ? { fullName } : {}),
+    ...(p.nickName ? { nickName: clean(p.nickName, 60) } : {}),
+    ...(profileImage ? { profileImage } : {}),
+    ...(p.dots != null && p.dots !== '' ? { dots: clean(p.dots, 4) } : {}),
+    ...(p.wides != null && p.wides !== '' ? { wides: clean(p.wides, 4) } : {}),
+    ...(p.noBalls != null && p.noBalls !== '' ? { noBalls: clean(p.noBalls, 4) } : {}),
+    ...(p.fours != null && p.fours !== '' ? { fours: clean(p.fours, 4) } : {}),
+    ...(p.sixes != null && p.sixes !== '' ? { sixes: clean(p.sixes, 4) } : {})
+  };
+}
 export function isMatchResultPublished(score) {
   if (!score || score.stale || score.status !== 'complete') return false;
   const result = clean(score.result, 100);

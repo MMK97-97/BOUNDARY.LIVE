@@ -24,6 +24,7 @@ import { LocalClipRecorder, RECORDING_PROFILES, normalizeRecordingQuality } from
 import { ThermalGuardian, THERMAL_STATES, recommendedThermalActions } from './thermal-guardian.mjs';
 import { createNotificationStore, formatRelativeTime, buildLiveMatchAlerts } from './notifications.mjs';
 import { createOneClickOrchestrator } from './one-click-stream.mjs';
+import { parseBrowserScorecard, enrichBrowserScore, exportScoreAsMatchJson } from './scorecard-import.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -2431,6 +2432,77 @@ cricbuzzUI = installCricbuzzHub({
   },
   refreshSchedule: opts => refreshLeagueSchedule({ clubId: state.scheduleClubId || $('clubInput').value || '300', ...opts }),
   scrapeSchedule: () => refreshLeagueSchedule({ clubId: state.scheduleClubId || $('clubInput').value || '300', force: true, scrape: true }),
+  scrapeFullMatch: async scoreObj => {
+    const s = scoreObj || state.score;
+    if (!s) { notice('Load a match first.', 'error'); return { blocked: false }; }
+    if (!state.session) {
+      notice('Cloud studio offline — open CricClubs ↗ and paste/import HTML, or sign in to scrape from the relay.', 'info');
+      return { blocked: true };
+    }
+    try {
+      const res = await api('/api/score/full-match', { method: 'POST', body: JSON.stringify({ force: true, includeHtml: true }) });
+      if (res?.score) {
+        renderScore({ score: res.score, transport: 'relay' });
+      }
+      const htmlStatus = res?.match?.sources?.scorecardHtml?.status;
+      if (res?.match?.coverage?.complete) {
+        notice(`Full match scraped (${res.match.coverage.innings} innings · ${res.match.coverage.battingRows} batters · ${res.match.coverage.bowlingRows} bowlers).`, 'success');
+        return { blocked: false, match: res.match };
+      }
+      if (htmlStatus === 'blocked') {
+        notice('Live overlay data updated, but CricClubs returned HTTP 403 for HTML pages. Paste/import the browser HTML below for complete innings tables.', 'warning');
+        return { blocked: true, match: res.match };
+      }
+      notice('Match data refreshed from CricClubs.', 'info');
+      return { blocked: false, match: res?.match };
+    } catch (err) {
+      notice(err?.message || 'Could not scrape full match from cloud studio.', 'error');
+      return { blocked: true };
+    }
+  },
+  importMatchData: async (rawText, scoreObj) => {
+    const s = scoreObj || state.score;
+    if (!s) { notice('Load a match first before importing scorecard data.', 'error'); return false; }
+    try {
+      const league = knownLeague(s.clubId)?.league || saved('league.' + s.clubId) || 'FWCWL';
+      const doc = parseBrowserScorecard(rawText, { clubId: s.clubId, matchId: s.matchId, league });
+      let nextScore = enrichBrowserScore(s, doc);
+      if (state.session) {
+        try {
+          const res = await api('/api/score/scorecard', { method: 'POST', body: JSON.stringify({ document: doc, league }) });
+          if (res?.score) nextScore = res.score;
+        } catch {}
+      }
+      renderScore({ score: nextScore, transport: state.session ? 'relay' : 'direct' });
+      const batters = (doc.inningsCards || []).reduce((n, c) => n + (c.batting?.length || 0), 0);
+      const bowlers = (doc.inningsCards || []).reduce((n, c) => n + (c.bowlers?.length || 0), 0);
+      notice(`Full match data loaded (${doc.inningsCards.length} innings · ${batters} batters · ${bowlers} bowlers).`, 'success');
+      return true;
+    } catch (err) {
+      notice(err?.message || 'Could not parse match HTML/JSON.', 'error');
+      return false;
+    }
+  },
+  exportMatchJson: (scoreObj, league) => {
+    const s = scoreObj || state.score;
+    if (!s) { notice('Load a match first before exporting JSON.', 'error'); return; }
+    try {
+      const doc = exportScoreAsMatchJson(s, league || knownLeague(s.clubId)?.league || 'FWCWL');
+      const blob = new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MK97-Match-${s.clubId}-${s.matchId}.json`;
+      a.rel = 'noopener';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 10000);
+      notice(`Downloaded MK97-Match-${s.clubId}-${s.matchId}.json`, 'success');
+    } catch (err) {
+      notice(err?.message || 'Could not export match JSON.', 'error');
+    }
+  },
   openPasteSchedule: () => {
     ui?.panel('match');
     if ($('homeSchedulePasteBox')) {

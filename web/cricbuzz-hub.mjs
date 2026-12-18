@@ -231,6 +231,9 @@ export function installCricbuzzHub({
   selectLeague,
   refreshSchedule,
   scrapeSchedule,
+  scrapeFullMatch,
+  importMatchData,
+  exportMatchJson,
   openPasteSchedule,
   notice
 }) {
@@ -240,6 +243,8 @@ export function installCricbuzzHub({
   let matchReturnPage = 'home';
   let statusFilter = 'all';
   let matchesQuery = '';
+  let inlineImportOpen = false;
+  let scrapingFullMatch = false;
   let lastClubRendered = '';
   let lastLoadedKey = '';
   let lastCarouselSig = '';
@@ -1036,9 +1041,12 @@ export function installCricbuzzHub({
     const elig = matchStreamEligibility(s);
     const sig = JSON.stringify([
       activeTab,
+      inlineImportOpen,
+      scrapingFullMatch,
       s.clubId, s.matchId, s.status, s.stale, s.runs, s.wickets, s.overs, s.result,
       s.batters, s.bowler, s.balls, s.cards?.batting?.length, s.cards?.bowling?.length,
-      s.inningsCards?.length, s.commentary?.length, elig.allowed, elig.reason
+      s.inningsCards?.length, s.commentary?.length, s.ballByBall?.length, s.squads?.length,
+      s.scorecard?.state, elig.allowed, elig.reason
     ]);
     if (sig === lastCenterSig) return;
     lastCenterSig = sig;
@@ -1208,6 +1216,82 @@ export function installCricbuzzHub({
         );
         frag.append(finalBanner);
       }
+      const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
+      const ccScoreUrl = `https://cricclubs.com/${encodeURIComponent(leaguePath)}/viewScorecard.do?matchId=${encodeURIComponent(s.matchId)}&clubId=${encodeURIComponent(s.clubId)}`;
+
+      // Full Match Data Scrape / Paste / Export Toolbar
+      const toolsBar = el('div', null, 'cb-match-tools');
+      const scrapeBtn = el('button', scrapingFullMatch ? 'Scraping…' : '⚡ Scrape Full Match', 'cb-tool-btn primary-tool');
+      scrapeBtn.type = 'button';
+      scrapeBtn.disabled = scrapingFullMatch;
+      scrapeBtn.addEventListener('click', async () => {
+        if (typeof scrapeFullMatch !== 'function') { ui?.panel('score'); return; }
+        scrapingFullMatch = true; lastCenterSig = ''; renderMatchCenter();
+        try {
+          const res = await scrapeFullMatch(s);
+          if (res?.blocked) inlineImportOpen = true;
+        } finally {
+          scrapingFullMatch = false; lastCenterSig = ''; renderMatchCenter();
+        }
+      });
+      const importToggleBtn = el('button', inlineImportOpen ? 'Hide Import' : '📋 Paste / Import HTML', 'cb-tool-btn');
+      importToggleBtn.type = 'button';
+      importToggleBtn.addEventListener('click', () => {
+        inlineImportOpen = !inlineImportOpen; lastCenterSig = ''; renderMatchCenter();
+      });
+      const exportBtn = el('button', '⬇ Match JSON', 'cb-tool-btn');
+      exportBtn.type = 'button';
+      exportBtn.addEventListener('click', () => exportMatchJson?.(s, leaguePath));
+      const openLink = el('a', 'CricClubs ↗', 'cb-tool-btn');
+      openLink.href = ccScoreUrl; openLink.target = '_blank'; openLink.rel = 'noopener noreferrer';
+      toolsBar.append(scrapeBtn, importToggleBtn, exportBtn, openLink);
+      frag.append(toolsBar);
+
+      if (s.scorecard?.state === 'blocked' && !inlineImportOpen) {
+        const blockedNote = el('div', null, 'cb-blocked-note');
+        blockedNote.append(
+          el('strong', 'CricClubs bot check (HTTP 403) on cloud HTML'),
+          el('p', 'Tap "CricClubs ↗" to view the full scorecard in your browser, copy the page or save HTML, then tap "📋 Paste / Import HTML" to load every batter, bowler, FOW, partnership & squad.')
+        );
+        frag.append(blockedNote);
+      }
+
+      if (inlineImportOpen) {
+        const importBox = el('div', null, 'cb-import-inline');
+        importBox.append(
+          el('strong', 'Import Full CricClubs Match Data (HTML, Text, or JSON)'),
+          el('p', 'Upload saved viewScorecard.do / ballByBall.do / info.do HTML, paste scorecard text, or load an mk97.cricclubs.match.v1 JSON file.')
+        );
+        const fileIn = el('input'); fileIn.type = 'file'; fileIn.accept = '.html,.htm,.json,.txt,text/html,application/json,text/plain';
+        fileIn.addEventListener('change', async () => {
+          const f = fileIn.files?.[0]; if (!f) return;
+          const text = await f.text();
+          const ok = await importMatchData?.(text, s);
+          if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+        });
+        const area = el('textarea'); area.rows = 4; area.placeholder = 'Paste copied CricClubs scorecard text, full HTML source, or mk97.cricclubs.match.v1 JSON…';
+        const actionsRow = el('div', null, 'cb-import-actions');
+        const clipBtn = el('button', 'Paste Clipboard', 'secondary'); clipBtn.type = 'button';
+        clipBtn.addEventListener('click', async () => {
+          try {
+            const clip = await navigator.clipboard?.readText?.();
+            if (clip?.trim()) {
+              area.value = clip.trim();
+              const ok = await importMatchData?.(clip.trim(), s);
+              if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+            }
+          } catch { notice('Paste directly into the text box below and tap Load Full Match.', 'info'); }
+        });
+        const loadBtn = el('button', 'Load Full Match', 'primary'); loadBtn.type = 'button';
+        loadBtn.addEventListener('click', async () => {
+          const ok = await importMatchData?.(area.value, s);
+          if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+        });
+        actionsRow.append(clipBtn, loadBtn);
+        importBox.append(fileIn, area, actionsRow);
+        frag.append(importBox);
+      }
+
       const innings = Array.isArray(s.inningsCards) && s.inningsCards.length
         ? s.inningsCards
         : [{
@@ -1236,33 +1320,103 @@ export function installCricbuzzHub({
             [['Batter', 'text'], ['R', 'num'], ['B', 'num'], ['4s', 'num'], ['6s', 'num'], ['SR', 'num']],
             inn.batting.map(p => {
               const rNum = Number(p.runs);
+              const roles = [p.isCaptain ? '(c)' : '', p.isWicketKeeper ? '(wk)' : ''].filter(Boolean).join(' ');
+              const displayName = roles ? `${p.name || '—'} ${roles}` : (p.name || '—');
               const badge = rNum >= 100 ? '★ 100' : rNum >= 50 ? '★ 50' : '';
               return {
                 highlight: rNum >= 50,
                 badge,
                 sub: p.status || '',
-                cells: [p.name || '—', p.runs ?? '—', p.balls ?? '—', p.fours ?? '—', p.sixes ?? '—', p.strikeRate || formatStrikeRate(p.runs, p.balls)]
+                cells: [displayName, p.runs ?? '—', p.balls ?? '—', p.fours ?? '—', p.sixes ?? '—', p.strikeRate || formatStrikeRate(p.runs, p.balls)]
               };
             })
           ));
         } else {
-          det.append(el('p', 'Full batting rows load when CricClubs supplies full scorecard data.', 'helper'));
+          det.append(el('p', 'Full batting rows load when CricClubs supplies full scorecard data (or import HTML above).', 'helper'));
         }
+
+        if (inn.extras && (inn.extras.total || inn.extras.text)) {
+          const exRow = el('div', null, 'cb-extras-row');
+          const parts = [
+            inn.extras.byes ? `b ${inn.extras.byes}` : '',
+            inn.extras.legByes ? `lb ${inn.extras.legByes}` : '',
+            inn.extras.wides ? `w ${inn.extras.wides}` : '',
+            inn.extras.noBalls ? `nb ${inn.extras.noBalls}` : '',
+            inn.extras.penalty ? `p ${inn.extras.penalty}` : ''
+          ].filter(Boolean);
+          exRow.append(
+            el('span', 'Extras'),
+            el('strong', `${inn.extras.total || '0'}${parts.length ? ` (${parts.join(', ')})` : ''}`)
+          );
+          det.append(exRow);
+        }
+
+        if (inn.didNotBat?.length) {
+          det.append(el('p', `Did not bat: ${inn.didNotBat.join(', ')}`, 'cb-fow-line'));
+        }
+
+        const total4s = inn.analytics?.totalFours ?? (inn.batting || []).reduce((n, b) => n + (Number(b.fours) || 0), 0);
+        const total6s = inn.analytics?.totalSixes ?? (inn.batting || []).reduce((n, b) => n + (Number(b.sixes) || 0), 0);
+        if (total4s > 0 || total6s > 0 || Number(inn.extras?.total) > 0) {
+          const bRuns = total4s * 4 + total6s * 6;
+          const tRuns = Number(inn.runs) || 0;
+          const bPct = tRuns > 0 ? ((bRuns / tRuns) * 100).toFixed(0) : '0';
+          const aStrip = el('div', null, 'cb-analytics-strip');
+          aStrip.append(
+            el('span', `4s: ${total4s}`),
+            el('span', `6s: ${total6s}`),
+            el('span', `Boundaries: ${bRuns} runs (${bPct}%)`),
+            ...(inn.runRate ? [el('span', `RR: ${inn.runRate}`)] : [])
+          );
+          det.append(aStrip);
+        }
+
         if (inn.bowlers?.length) {
+          const hasExtraBowl = inn.bowlers.some(b => b.wides || b.noBalls || b.dots);
           det.append(makeTable(
-            [['Bowler', 'text'], ['O', 'num'], ['M', 'num'], ['R', 'num'], ['W', 'num'], ['ECO', 'num']],
+            hasExtraBowl
+              ? [['Bowler', 'text'], ['O', 'num'], ['M', 'num'], ['R', 'num'], ['W', 'num'], ['ECO', 'num'], ['WD/NB', 'num']]
+              : [['Bowler', 'text'], ['O', 'num'], ['M', 'num'], ['R', 'num'], ['W', 'num'], ['ECO', 'num']],
             inn.bowlers.map(b => {
               const wNum = Number(b.wickets);
+              const baseCells = [b.name || '—', b.overs ?? '—', b.maidens ?? '0', b.runs ?? '—', b.wickets ?? '—', b.economy || formatEconomy(b.runs, b.overs)];
+              if (hasExtraBowl) baseCells.push(`${b.wides || 0}/${b.noBalls || 0}`);
               return {
                 highlight: wNum >= 3,
                 badge: wNum >= 3 ? `★ ${wNum}W` : '',
-                cells: [b.name || '—', b.overs ?? '—', b.maidens ?? '0', b.runs ?? '—', b.wickets ?? '—', b.economy || formatEconomy(b.runs, b.overs)]
+                cells: baseCells
               };
             })
           ));
         }
-        if (inn.fallOfWickets?.length) {
+
+        if (inn.fallOfWicketsList?.length) {
+          const fowWrap = el('div', null, 'cb-fow-section');
+          fowWrap.append(el('span', 'FALL OF WICKETS', 'cb-sub-kicker'));
+          const chips = el('div', null, 'cb-fow-chips');
+          for (const f of inn.fallOfWicketsList) {
+            chips.append(el('span', `${f.runs}-${f.wicket} · ${f.batter}${f.over ? ` (${f.over})` : ''}`, 'cb-fow-chip'));
+          }
+          fowWrap.append(chips);
+          det.append(fowWrap);
+        } else if (inn.fallOfWickets?.length) {
           det.append(el('p', `Fall of Wickets: ${inn.fallOfWickets.join(' · ')}`, 'cb-fow-line'));
+        }
+
+        if (inn.partnerships?.length) {
+          const pWrap = el('div', null, 'cb-fow-section');
+          pWrap.append(el('span', 'PARTNERSHIPS', 'cb-sub-kicker'));
+          pWrap.append(makeTable(
+            [['Wkt', 'text'], ['Stand', 'num'], ['Batters', 'text']],
+            inn.partnerships.map(p => ({
+              cells: [
+                p.wicket || '—',
+                `${p.runs || 0}${p.balls ? ` (${p.balls}b)` : ''}`,
+                [p.batter1, p.batter2].filter(Boolean).join(' & ') || '—'
+              ]
+            }))
+          ));
+          det.append(pWrap);
         }
         frag.append(det);
       }
@@ -1284,17 +1438,36 @@ export function installCricbuzzHub({
       scActions.append(copyCardBtn, fullBtn);
       frag.append(scActions);
     } else if (activeTab === 'commentary') {
-      const items = Array.isArray(s.commentary) ? s.commentary : [];
+      const overList = (s.inningsCards || []).flatMap(c => (c.overSummary || []).map(o => ({ ...o, team: c.team })));
+      if (overList.length) {
+        const ovBox = el('div', null, 'cb-over-strip-box');
+        ovBox.append(el('span', 'OVER-BY-OVER SUMMARY', 'cb-sub-kicker'));
+        const strip = el('div', null, 'cb-over-strip');
+        for (const ov of overList.slice(-24)) {
+          const pill = el('div', null, 'cb-over-pill' + (Number(ov.wickets) > 0 ? ' has-wkt' : Number(ov.runs) >= 12 ? ' big-over' : ''));
+          pill.append(
+            el('small', `Ov ${ov.over}`),
+            el('strong', `${ov.runs}r${Number(ov.wickets) > 0 ? `/${ov.wickets}w` : ''}`),
+            ...(ov.cumulativeRuns ? [el('span', `${ov.cumulativeRuns}/${ov.cumulativeWickets || 0}`)] : [])
+          );
+          strip.append(pill);
+        }
+        ovBox.append(strip);
+        frag.append(ovBox);
+      }
+      const items = Array.isArray(s.ballByBall) && s.ballByBall.length
+        ? s.ballByBall
+        : (Array.isArray(s.commentary) ? s.commentary : []);
       if (items.length) {
         const feed = el('div', null, 'cb-comm-list');
-        for (const item of items.slice(0, 30)) {
+        for (const item of items.slice(-60).reverse()) {
           const row = el('div', null, 'cb-comm-row');
           const ov = el('span', item.over || '•', 'cb-comm-over');
           const txt = el('p', item.text || '', 'cb-comm-text');
           const low = String(item.text || '');
-          if (/\bSIX\b|maximum/i.test(low)) ov.classList.add('six');
-          else if (/\bFOUR\b|boundary/i.test(low)) ov.classList.add('four');
-          else if (/\bOUT\b|\bWICKET\b|\bbowled\b|\bcaught\b/i.test(low)) ov.classList.add('wicket');
+          if (item.isSix || /\bSIX\b|maximum/i.test(low)) ov.classList.add('six');
+          else if (item.isFour || /\bFOUR\b|boundary/i.test(low)) ov.classList.add('four');
+          else if (item.isWicket || /\bOUT\b|\bWICKET\b|\bbowled\b|\bcaught\b/i.test(low)) ov.classList.add('wicket');
           row.append(ov, txt);
           feed.append(row);
         }
@@ -1303,7 +1476,7 @@ export function installCricbuzzHub({
         const empty = el('div', null, 'cb-comm-empty');
         empty.append(
           el('strong', 'Live Ball-by-Ball Feed'),
-          el('p', 'CricClubs live summary feed shows recent balls above; full text commentary appears automatically whenever the league scorecard provides it.')
+          el('p', 'CricClubs live summary feed shows recent balls below; full delivery commentary & over-by-over breakdown appear automatically when scraped or imported from CricClubs.')
         );
         if (Array.isArray(s.balls) && s.balls.length) {
           const ballsRow = el('div', null, 'cb-recent-balls');
@@ -1315,18 +1488,25 @@ export function installCricbuzzHub({
         frag.append(empty);
       }
     } else if (activeTab === 'info') {
+      const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
       const dl = el('dl', null, 'cb-info-list');
       const streamPolicy = elig.allowed
         ? (s.status === 'live' ? 'Available now (Live match)' : 'Available today (Match day)')
         : (s.status === 'complete' ? 'Disabled (Completed match · Scorecard only)' : elig.message);
       const rows = [
         ['Match', `${s.batting || 'Team A'} vs ${s.bowling || 'Team B'}`],
-        ['Series', s.series || 'CricClubs League'],
-        ['Match ID', `#${s.matchId} · Club ${s.clubId}`],
+        ['Series', [s.series || 'CricClubs League', s.stats?.division].filter(Boolean).join(' · ')],
+        ['Match ID', `#${s.matchId} · Club ${s.clubId} (${leaguePath})`],
+        ['Format', [s.stats?.matchType, s.totalOvers ? `${s.totalOvers} Overs` : '', s.stats?.ballType].filter(Boolean).join(' · ') || '—'],
         ['Venue', s.ground || '—'],
-        ['Date', s.stats?.date || '—'],
+        ['Date & Time', [s.stats?.date, s.stats?.startTime].filter(Boolean).join(' · ') || '—'],
         ['Toss', s.stats?.toss || '—'],
         ['Status', s.result || (s.status === 'complete' ? 'Completed' : s.status === 'scheduled' ? 'Scheduled' : 'Live')],
+        ...(s.stats?.playerOfMatch ? [['Player of Match', s.stats.playerOfMatch]] : []),
+        ...(s.stats?.umpires ? [['Umpires', s.stats.umpires]] : []),
+        ...(s.stats?.scorer ? [['Scorer', s.stats.scorer]] : []),
+        ...(s.stats?.matchReferee ? [['Match Referee', s.stats.matchReferee]] : []),
+        ...(s.stats?.isDls || Number(s.stats?.parScore) > 0 ? [['DLS Par Score', s.stats.parScore || 'Active']] : []),
         ['Broadcast', streamPolicy],
         ['Data Source', `${s.source || 'CricClubs'} · Updated ${new Date(s.fetchedAt).toLocaleTimeString()}`]
       ];
@@ -1335,11 +1515,49 @@ export function installCricbuzzHub({
         row.append(el('dt', k), el('dd', v));
         dl.append(row);
       }
+      if (s.stats?.liveYouTubeLink) {
+        const ytRow = el('div');
+        ytRow.append(el('dt', 'YouTube Link'));
+        const dd = el('dd');
+        const link = el('a', 'Watch on YouTube ↗', 'cb-text-link');
+        link.href = s.stats.liveYouTubeLink; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        dd.append(link);
+        ytRow.append(dd);
+        dl.append(ytRow);
+      }
       frag.append(dl);
-      const statsBtn = el('button', 'Open Match Analytics & Momentum ↗', 'secondary full');
+
+      if (Array.isArray(s.squads) && s.squads.length) {
+        const sqWrap = el('div', null, 'cb-squads-box');
+        sqWrap.append(el('span', 'PLAYING XI & SQUADS', 'cb-sub-kicker'));
+        const grid = el('div', null, 'cb-squads-grid');
+        for (const sq of s.squads) {
+          const card = el('div', null, 'cb-squad-card');
+          card.append(el('strong', `${sq.team} (${sq.players?.length || 0})`));
+          const ul = el('ul');
+          for (const p of sq.players || []) {
+            const li = el('li');
+            li.textContent = p.name;
+            if (p.isCaptain) li.append(el('span', 'C', 'cb-role-tag'));
+            if (p.isWicketKeeper) li.append(el('span', 'WK', 'cb-role-tag wk'));
+            ul.append(li);
+          }
+          card.append(ul);
+          grid.append(card);
+        }
+        sqWrap.append(grid);
+        frag.append(sqWrap);
+      }
+
+      const infoActions = el('div', null, 'cb-live-actions');
+      const dlBtn = el('button', '⬇ Download Match JSON', 'primary');
+      dlBtn.type = 'button';
+      dlBtn.addEventListener('click', () => exportMatchJson?.(s, leaguePath));
+      const statsBtn = el('button', 'Analytics & Momentum ↗', 'secondary');
       statsBtn.type = 'button';
       statsBtn.addEventListener('click', () => ui?.panel('stats'));
-      frag.append(statsBtn);
+      infoActions.append(dlBtn, statsBtn);
+      frag.append(infoActions);
     }
 
     bodyBox.replaceChildren(frag);
