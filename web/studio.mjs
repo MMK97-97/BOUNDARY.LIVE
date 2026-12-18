@@ -262,7 +262,14 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     $('drawerTitle').textContent = label[name]; $('drawer').hidden = false; $('drawerScrim').hidden = false; $('studio').inert = true;
     $('closeDrawer').focus(); $('drawer').scrollTop = 0;
     if (name === 'stats' || name === 'score') { tables(); if (name === 'stats') graphics(state.graphics, true); }
-    if (target && !['destinationPanel', 'cameraSettingsPanel'].includes(target) && !$(target)?.hidden) $(target)?.scrollIntoView({ block: 'start' });
+    if (target && $(target)) {
+      let ancestor = $(target).parentElement;
+      while (ancestor && ancestor !== $('drawer')) {
+        if (ancestor.tagName === 'DETAILS') ancestor.open = true;
+        ancestor = ancestor.parentElement;
+      }
+      if (!['destinationPanel', 'cameraSettingsPanel'].includes(target) && !$(target).hidden) $(target).scrollIntoView({ block: 'start' });
+    }
   }
   for (const b of document.querySelectorAll('[data-panel]')) b.addEventListener('click', () => panel(b.dataset.panel, b.dataset.panelTarget));
   $('settingsButton').addEventListener('click', () => panel('streamSettings'));

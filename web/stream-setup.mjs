@@ -22,7 +22,17 @@ export function installStreamSetup({ state, api, ui, updateControls, refreshInfo
     const statusIds = ['setupConnectionState', 'setupDestinationState', 'setupMatchState', 'setupCameraState'];
     statusIds.forEach((id, i) => { $(id).textContent = captions[i]; $(id).closest('button').classList.toggle('ready', ready[i]); });
     const count = ready.filter(Boolean).length; $('setupProgress').value = count;
-    $('setupSummary').textContent = count === 4 ? 'Ready to send camera video · return to studio and press START' : `${count} of 4 ready`;
+    $('setupSummary').textContent = count === 4 ? '4 of 4 · Ready to go live' : `${count} of 4 ready`;
+    $('setupSummary').classList.toggle('all-ready', count === 4);
+    const configuredCount = state.info?.destinations?.filter(d => Object.hasOwn(defaults, d.id) && d.configured).length || 0;
+    if ($('setupPlatformsBadge')) {
+      $('setupPlatformsBadge').textContent = configuredCount ? `${configuredCount} connected` : 'Set up';
+      $('setupPlatformsBadge').classList.toggle('is-ready', configuredCount > 0);
+    }
+    if ($('setupCloudBadge')) {
+      $('setupCloudBadge').textContent = state.session ? (state.info?.encoder?.ready ? 'Connected' : 'Check encoder') : 'Offline';
+      $('setupCloudBadge').classList.toggle('is-ready', Boolean(state.session && state.info?.encoder?.ready));
+    }
     for (const id of ['destinationPlatform', 'destinationServer', 'destinationKey', 'saveDestination', 'clearDestination']) $(id).disabled = !state.session || locked();
     $('saveDestination').textContent = state.destinationBusy ? 'Saving…' : 'Save securely';
     $('setupCameraStep').disabled = locked() || state.cameraBusy;
@@ -42,12 +52,14 @@ export function installStreamSetup({ state, api, ui, updateControls, refreshInfo
   }
   $('setupConnectionStep').addEventListener('click', () => {
     if (state.session) { ui.panel('graphics'); return; }
+    if ($('setupCloudAccordion')) $('setupCloudAccordion').open = true;
     $('cloudConnectionPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
     const field = !$('accountPanel').hidden ? (!$('accountLoginForm').hidden ? $('accountEmail') : !$('accountCreateForm').hidden ? $('accountCreateEmail') : null) : null;
     if (field) field.focus({ preventScroll: true });
     else { $('legacyConnectionDetails').open = true; $('relayToken').focus({ preventScroll: true }); }
   });
   $('setupDestinationStep').addEventListener('click', () => {
+    if ($('setupPlatformsAccordion')) $('setupPlatformsAccordion').open = true;
     if ($('streamSetupPlatforms')) $('streamSetupPlatforms').scrollIntoView({ block: 'start', behavior: 'smooth' });
     else ui.panel('quality', 'destinationPanel');
   });

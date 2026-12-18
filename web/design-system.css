@@ -3518,3 +3518,316 @@ body.design-v19{
 @media(max-width:720px) and (max-height:560px) and (orientation:landscape){
   .design-v19 .stage-header .resolution-options{display:none}
 }
+
+/* ==========================================================================
+   v60: MK97 8.0 — Flagship Nested Stream Setup & Stream Settings Experience
+   (Strict MK97 Obsidian Deep-Blue & Champagne-Gold; zero Cricbuzz green)
+   ========================================================================== */
+
+/* Elevated Drawer Chrome & Recessed Liquid-Glass Stepper */
+.design-v19 .drawer{
+  background:
+    radial-gradient(ellipse 100% 24% at 50% 0%,rgba(16,124,255,.14),transparent 65%),
+    linear-gradient(180deg,#081426 0%,#040a16 100%);
+  border-left:1px solid rgba(186,220,248,.16)
+}
+.design-v19 .drawer-heading{
+  border-bottom:1px solid rgba(180,214,244,.12);padding-bottom:12px;margin-bottom:14px
+}
+.design-v19 .drawer-heading .eyebrow{color:#efd07a;letter-spacing:.22em}
+.design-v19 .drawer-heading .icon-button{
+  border-radius:11px;background:rgba(255,255,255,.05);
+  border:1px solid rgba(186,220,248,.15);color:#dceefc
+}
+.design-v19 .drawer-heading .icon-button:hover{
+  background:rgba(66,197,255,.15);border-color:rgba(110,206,255,.42);color:#fff
+}
+.design-v19 #drawerSteps .screen-steps{
+  max-width:none;padding:4px;gap:4px;margin:0 0 14px;border-radius:14px;
+  background:rgba(3,9,18,.90);border:1px solid rgba(180,214,244,.14);
+  box-shadow:inset 0 2px 7px rgba(0,0,0,.55)
+}
+.design-v19 #drawerSteps .screen-steps>i{display:none}
+.design-v19 #drawerSteps .screen-steps>button{
+  min-height:34px;border-radius:10px;border:1px solid transparent;
+  background:none;color:#8baac4;font-size:11.5px;font-weight:750;padding:3px 8px
+}
+.design-v19 #drawerSteps .screen-steps>button>b{
+  width:19px;height:19px;font-size:10px;border-color:rgba(148,200,236,.32);background:rgba(255,255,255,.05)
+}
+.design-v19 #drawerSteps .screen-steps>button.active{
+  background:linear-gradient(180deg,rgba(32,62,102,.98),rgba(16,36,64,.98));
+  border-color:rgba(148,208,255,.42);color:#fff;
+  box-shadow:0 4px 12px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.18)
+}
+.design-v19 #drawerSteps .screen-steps>button.active>b{
+  background:rgba(66,197,255,.26);border-color:#7ad4ff;color:#fff
+}
+.design-v19 #drawerSteps .screen-steps>button.complete:not(.active){
+  background:rgba(56,189,248,.10);border-color:rgba(66,197,255,.30);color:#c2eaff
+}
+.design-v19 #drawerSteps .screen-steps>button.complete:not(.active)>b{
+  background:rgba(56,189,248,.22);border-color:#42c5ff;color:#dff5ff
+}
+
+/* Stream Setup Hero Pre-Flight Card with 2x2 Bento Checklist */
+.design-v19 .setup-hero-card{
+  position:relative;overflow:hidden;
+  padding:15px 15px 14px;margin:0 0 12px;border-radius:20px;
+  background:linear-gradient(165deg,rgba(14,29,52,.92) 0%,rgba(6,13,26,.97) 100%);
+  border:1px solid rgba(186,220,248,.16);
+  box-shadow:0 16px 38px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.10)
+}
+.design-v19 .setup-hero-card::before{
+  content:'';position:absolute;left:18%;right:18%;top:0;height:1.5px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(66,197,255,.52) 34%,rgba(242,201,93,.60) 50%,rgba(66,197,255,.52) 66%,transparent)
+}
+.design-v19 .setup-hero-top{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px
+}
+.design-v19 .setup-hero-card .cloud-label{
+  display:block;font-size:9.5px;font-weight:850;letter-spacing:.18em;color:#efd07a
+}
+.design-v19 .setup-hero-card h3{
+  font-size:20px;font-weight:800;letter-spacing:-.025em;color:#fff;margin:3px 0 0;line-height:1.15
+}
+.design-v19 .setup-summary-pill{
+  flex-shrink:0;display:inline-flex;align-items:center;
+  padding:4px 10px;border-radius:999px;font-size:10.5px!important;font-weight:800!important;
+  letter-spacing:.02em;color:#ffea9e!important;white-space:nowrap;
+  background:rgba(242,201,93,.14);border:1px solid rgba(242,201,93,.38)
+}
+.design-v19 .setup-summary-pill.all-ready{
+  color:#dff7ff!important;background:rgba(56,189,248,.20);border-color:rgba(110,206,255,.58);
+  box-shadow:0 0 14px rgba(56,189,248,.28)
+}
+.design-v19 .setup-hero-sub{
+  margin:0 0 11px;font-size:11.5px!important;line-height:1.45;color:#98b8d2!important
+}
+.design-v19 .setup-hero-card progress{
+  width:100%;height:6px;margin:0 0 12px;border:0;border-radius:999px;overflow:hidden;
+  background:rgba(3,9,18,.88);appearance:none;-webkit-appearance:none
+}
+.design-v19 .setup-hero-card progress::-webkit-progress-bar{
+  background:rgba(3,9,18,.88);border-radius:999px;border:1px solid rgba(180,214,244,.12)
+}
+.design-v19 .setup-hero-card progress::-webkit-progress-value{
+  background:linear-gradient(90deg,#1ea3ff 0%,#42c5ff 55%,#f2c95d 100%);border-radius:999px
+}
+.design-v19 .setup-hero-card progress::-moz-progress-bar{
+  background:linear-gradient(90deg,#1ea3ff 0%,#42c5ff 55%,#f2c95d 100%);border-radius:999px
+}
+
+/* Compact 2x2 Bento Step Grid */
+.design-v19 .setup-hero-card .setup-checklist{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0
+}
+.design-v19 .setup-hero-card .setup-checklist button{
+  position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
+  gap:6px;min-height:74px;padding:10px 11px;border-radius:14px;text-align:left;
+  background:rgba(7,16,30,.86);border:1px solid rgba(180,214,244,.13);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  transition:transform .14s var(--ease),border-color .14s var(--ease),background .14s var(--ease)
+}
+.design-v19 .setup-hero-card .setup-checklist button:hover:not(:disabled){
+  transform:translateY(-1px);border-color:rgba(110,206,255,.42);background:rgba(14,32,56,.94)
+}
+.design-v19 .setup-hero-card .setup-checklist b{
+  width:22px;height:22px;font-size:10.5px;font-weight:850;
+  background:rgba(66,197,255,.14);border:1px solid rgba(110,206,255,.40);color:#d8f2ff
+}
+.design-v19 .setup-hero-card .setup-checklist span{
+  width:100%;font-size:12px;font-weight:750;color:#f2f8fd;line-height:1.2
+}
+.design-v19 .setup-hero-card .setup-checklist small{
+  margin-top:3px;font-size:10px;font-weight:600;color:#8bb0cc;line-height:1.25;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .setup-hero-card .setup-checklist i{
+  position:absolute;top:9px;right:10px;font-size:11px;color:#7ca8c9;opacity:.75
+}
+.design-v19 .setup-hero-card .setup-checklist button.ready{
+  background:linear-gradient(155deg,rgba(14,44,74,.86),rgba(7,22,42,.95));
+  border-color:rgba(66,197,255,.48)
+}
+.design-v19 .setup-hero-card .setup-checklist button.ready b{
+  font-size:0;background:linear-gradient(135deg,#259dff,#0a68eb);border-color:#9bdcff;color:#fff
+}
+.design-v19 .setup-hero-card .setup-checklist button.ready b::after{content:'✓';font-size:11px}
+.design-v19 .setup-hero-card .setup-checklist button.ready small{color:#9ce0ff}
+
+/* Hero Launch Dock */
+.design-v19 .setup-launch-card{
+  padding:12px 13px;margin:0 0 14px;border-radius:18px;
+  background:linear-gradient(145deg,rgba(12,26,48,.88),rgba(6,13,25,.95));
+  border:1px solid rgba(242,201,93,.28);
+  box-shadow:0 12px 28px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,244,200,.14)
+}
+.design-v19 .setup-launch-copy{margin-bottom:10px}
+.design-v19 .setup-launch-copy #broadcastLabel{
+  margin:0 0 3px;font-size:9.5px;font-weight:850;letter-spacing:.16em;color:#efd07a
+}
+.design-v19 .setup-launch-copy #startHint{
+  margin:0;font-size:11.5px;line-height:1.4;color:#bdd6e9
+}
+.design-v19 .setup-launch-card #returnToStudio{
+  min-height:45px;border-radius:13px;font-size:13.5px;font-weight:800;margin:0;
+  background:linear-gradient(135deg,#259dff 0%,#0a68eb 56%,#0648b8 100%);
+  border:1px solid rgba(154,220,255,.48);
+  box-shadow:0 8px 24px rgba(10,104,235,.38),inset 0 1px 0 rgba(255,255,255,.28)
+}
+
+/* Nested Collapsible Accordion Groups (Zero Double-Boxing) */
+.design-v19 .setup-nested-group{
+  margin:0 0 10px;padding:0;border-radius:18px;overflow:hidden;
+  background:linear-gradient(165deg,rgba(13,26,46,.88),rgba(6,13,25,.96));
+  border:1px solid rgba(186,220,248,.14);
+  box-shadow:0 10px 26px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.08);
+  transition:border-color .16s var(--ease)
+}
+.design-v19 .setup-nested-group[open]{
+  border-color:rgba(120,204,255,.30)
+}
+.design-v19 .setup-group-summary{
+  position:relative;display:flex;align-items:center;gap:11px;
+  padding:12px 34px 12px 13px;list-style:none;cursor:pointer;user-select:none;
+  min-height:58px
+}
+.design-v19 .setup-group-summary::-webkit-details-marker{display:none}
+.design-v19 .setup-group-summary:hover{background:rgba(255,255,255,.03)}
+.design-v19 .setup-group-summary::after{
+  content:'▸';position:absolute;right:13px;top:50%;transform:translateY(-50%);
+  font-size:13px;color:#8bb0cc;transition:transform .18s var(--ease),color .18s var(--ease)
+}
+.design-v19 .setup-nested-group[open]>.setup-group-summary::after{
+  transform:translateY(-50%) rotate(90deg);color:#fae08a
+}
+.design-v19 .setup-group-icon{
+  width:36px;height:36px;border-radius:11px;flex-shrink:0;
+  display:grid;place-items:center;
+  background:rgba(66,197,255,.12);border:1px solid rgba(110,196,255,.26);color:#7cd4ff;
+  box-shadow:0 4px 12px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.12)
+}
+.design-v19 .setup-group-icon svg{width:18px;height:18px;display:block}
+.design-v19 .setup-group-icon.tone-crimson{
+  background:rgba(255,52,92,.14);border-color:rgba(255,112,142,.34);color:#ff8ea6
+}
+.design-v19 .setup-group-icon.tone-gold{
+  background:rgba(242,201,93,.14);border-color:rgba(242,201,93,.34);color:#fae08a
+}
+.design-v19 .setup-group-icon.tone-indigo{
+  background:rgba(99,102,241,.16);border-color:rgba(129,140,248,.34);color:#a5b4fc
+}
+.design-v19 .setup-group-copy{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:2px
+}
+.design-v19 .setup-group-copy strong{
+  font-size:13.5px;font-weight:750;color:#fff;line-height:1.2
+}
+.design-v19 .setup-group-copy small{
+  font-size:10.5px;color:#8eadc7;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .setup-group-pill{
+  flex-shrink:0;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:800;
+  background:rgba(255,255,255,.06);border:1px solid rgba(180,214,244,.16);color:#c3ddf2;
+  white-space:nowrap
+}
+.design-v19 .setup-group-pill.is-ready{
+  background:rgba(56,189,248,.18);border-color:rgba(110,206,255,.52);color:#e0f6ff
+}
+.design-v19 .setup-group-body{
+  padding:12px 13px 13px;
+  border-top:1px solid rgba(180,214,244,.10);
+  background:rgba(3,9,18,.44)
+}
+
+/* Flatten Nested Inner Panels Inside Accordions (Zero Box-in-Box Clutter) */
+.design-v19 .setup-group-body .panel{
+  margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none
+}
+.design-v19 .setup-group-body #cloudSettingsMount{margin-top:0}
+.design-v19 .setup-group-body #streamSetupPlatforms>.panel-title,
+.design-v19 .setup-group-body #streamSetupPlatforms>.helper{display:none}
+.design-v19 .setup-group-body .platform-cards-list{margin:0 0 10px;gap:8px}
+.design-v19 .setup-group-body .platform-card-row{
+  padding:10px 11px;border-radius:13px;
+  background:rgba(10,22,40,.84);border:1px solid rgba(180,214,244,.12)
+}
+.design-v19 .setup-group-body .platform-card-row:hover{
+  border-color:rgba(110,206,255,.36);background:rgba(14,32,56,.92)
+}
+.design-v19 .setup-group-body .platform-badge{width:36px;height:36px;border-radius:10px;font-size:16px}
+.design-v19 .setup-group-body .gold-connect-btn{
+  border-radius:999px;min-height:33px;min-width:84px;padding:0 13px;font-size:11.5px;
+  background:linear-gradient(135deg,#fae08d,#d69f2c);border-color:#ffefc0;color:#07111e
+}
+.design-v19 .setup-group-body .gold-connect-btn.connected{
+  background:linear-gradient(135deg,#259dff,#0a68eb);border-color:rgba(154,220,255,.55);color:#fff
+}
+.design-v19 .setup-sub-links{gap:8px;margin-top:2px}
+.design-v19 .setup-sub-links button{
+  flex:1;min-height:36px;font-size:11.5px;border-radius:11px;
+  background:rgba(255,255,255,.045);border:1px solid rgba(180,214,244,.15)
+}
+.design-v19 .setup-group-body #privacyPanel{margin-bottom:10px}
+.design-v19 .setup-group-body #guideToggle{margin-top:0;border-radius:12px;min-height:40px;font-size:12px}
+.design-v19 .setup-group-body #guide{
+  margin-top:10px;padding:12px;border-radius:13px;
+  background:rgba(8,19,35,.86);border:1px solid rgba(180,214,244,.14)
+}
+
+/* Nested 2x2 Quick Broadcast Controls Grid */
+.design-v19 .setup-quick-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px
+}
+.design-v19 .setup-quick-tile{
+  display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;
+  padding:11px;border-radius:13px;min-height:76px;
+  background:rgba(10,22,40,.84);border:1px solid rgba(180,214,244,.13);color:#eef6fd
+}
+.design-v19 .setup-quick-tile svg{
+  width:28px;height:28px;padding:5px;border-radius:8px;margin-bottom:2px;
+  background:rgba(66,197,255,.12);border:1px solid rgba(110,196,255,.24);color:#7cd4ff
+}
+.design-v19 .setup-quick-tile:nth-child(1) svg{background:rgba(242,201,93,.14);border-color:rgba(242,201,93,.32);color:#fae08a}
+.design-v19 .setup-quick-tile:nth-child(3) svg{background:rgba(99,102,241,.16);border-color:rgba(129,140,248,.32);color:#a5b4fc}
+.design-v19 .setup-quick-tile:nth-child(4) svg{background:rgba(255,52,92,.14);border-color:rgba(255,112,142,.32);color:#ff8ea6}
+.design-v19 .setup-quick-tile strong{font-size:12.5px;font-weight:750;line-height:1.2}
+.design-v19 .setup-quick-tile small{font-size:10px;color:#8bb0cc;line-height:1.25}
+.design-v19 .setup-quick-tile:hover{
+  border-color:rgba(110,206,255,.42);background:rgba(16,36,64,.94);transform:translateY(-1px)
+}
+
+/* Stream Settings Drawer: Color-Coded Primary Route Cards + Nested More Tools */
+.design-v19 .setup-drawer-kicker{
+  display:block;margin:0 2px 9px;
+  font-size:10px;font-weight:850;letter-spacing:.16em;color:#efd07a
+}
+.design-v19 [data-drawer="streamSettings"] .settings-routes{gap:9px;margin-bottom:14px}
+.design-v19 [data-drawer="streamSettings"] .settings-routes .route-card{
+  min-height:64px;padding:11px 13px;border-radius:16px
+}
+.design-v19 [data-drawer="streamSettings"] .settings-routes .route-card:nth-child(1)>svg{
+  background:rgba(242,201,93,.14);border-color:rgba(242,201,93,.34);color:#fae08a
+}
+.design-v19 [data-drawer="streamSettings"] .settings-routes .route-card:nth-child(2)>svg{
+  background:rgba(66,197,255,.14);border-color:rgba(110,206,255,.34);color:#7cd4ff
+}
+.design-v19 [data-drawer="streamSettings"] .settings-routes .route-card:nth-child(3)>svg{
+  background:rgba(14,165,233,.16);border-color:rgba(56,189,248,.34);color:#67d5ff
+}
+.design-v19 [data-drawer="streamSettings"] .settings-routes .route-card:nth-child(4)>svg{
+  background:rgba(255,52,92,.14);border-color:rgba(255,112,142,.34);color:#ff8ea6
+}
+.design-v19 [data-drawer="streamSettings"] .settings-routes .route-card:nth-child(5)>svg{
+  background:rgba(99,102,241,.16);border-color:rgba(129,140,248,.34);color:#a5b4fc
+}
+.design-v19 #moreStudioToolsAccordion .additional-tools .tool-links{display:grid;gap:4px}
+.design-v19 #moreStudioToolsAccordion .additional-tools .route-card{
+  border-radius:11px;padding:8px 10px;min-height:42px
+}
+
+@media(max-width:380px){
+  .design-v19 .setup-hero-card .setup-checklist{grid-template-columns:1fr}
+  .design-v19 .setup-quick-grid{grid-template-columns:1fr}
+}
