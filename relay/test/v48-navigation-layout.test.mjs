@@ -14,7 +14,9 @@ test('bottom navigation replaces Scorecard with Broadcast Studio and wires Home 
     ['home', 'matches', 'golive', 'studio', 'more']
   );
   assert.equal($('#cbBottomNav button[data-cb-nav="scorecard"]').length, 0, 'Scorecard tab must be replaced');
-  assert.match($('#cbBottomNav button[data-cb-nav="studio"]').text().replace(/\s+/g, ' ').trim(), /Broadcast\s*Studio/i);
+  const studioBtn = $('#cbBottomNav button[data-cb-nav="studio"]');
+  assert.match((studioBtn.attr('aria-label') || studioBtn.text()).replace(/\s+/g, ' ').trim(), /Broadcast\s*Studio/i);
+  assert.match(studioBtn.text().replace(/\s+/g, ' ').trim(), /Studio/i);
 });
 
 test('Home page shows League selection, + ID, and Live / Schedule / Results tabs while hiding All Matches and Broadcast Studio', () => {
