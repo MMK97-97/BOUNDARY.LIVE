@@ -385,15 +385,28 @@ $('notifClear')?.addEventListener('click', () => {
   renderNotifications();
 });
 
+function shouldShowNoticeBanner(type = 'info') {
+  return type === 'error' || type === 'warning';
+}
 function notice(message, type = 'info') {
   clearTimeout(noticeTimer); noticeTimer = null;
-  $('notice').textContent = message; $('notice').className = `notice ${type}`; $('notice').hidden = !message; $('dismissNotice').hidden = !message;
-  if (message) {
-    notifications.push({ message, tone: type });
-    renderNotifications();
+  const text = String(message || '').trim();
+  // Quiet-luxury UX: routine completed actions update the UI inline without popping up distracting banners.
+  if (!text || !shouldShowNoticeBanner(type)) {
+    $('notice').textContent = '';
+    $('notice').className = 'notice';
+    $('notice').hidden = true;
+    $('dismissNotice').hidden = true;
+    return;
   }
-  if (message && !['error', 'warning'].includes(type)) {
-    noticeTimer = setTimeout(() => { $('notice').hidden = true; $('dismissNotice').hidden = true; }, 5500);
+  $('notice').textContent = text;
+  $('notice').className = `notice ${type}`;
+  $('notice').hidden = false;
+  $('dismissNotice').hidden = false;
+  notifications.push({ message: text, tone: type });
+  renderNotifications();
+  if (type === 'warning') {
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; $('dismissNotice').hidden = true; }, 5000);
   }
 }
 function updateTelemetryHud() {
@@ -995,7 +1008,7 @@ async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '
       if (state.scheduleScrape?.state === 'ok') {
         notice(`Scraped ${state.scheduleScrape.count} fixtures from ${resolvedLeague} on CricClubs.`, 'success');
       } else if (state.scheduleScrape?.state === 'blocked') {
-        notice(`CricClubs blocked automated HTML scraping (HTTP 403). Open ${resolvedLeague} on CricClubs and import/paste the schedule instead.`, 'warning');
+        notice(`CricClubs blocked automated HTML scraping (HTTP 403). Open ${resolvedLeague} on CricClubs and import/paste the schedule instead.`, 'info');
       } else if (!state.session) {
         notice(`Connect your cloud studio to scrape ${resolvedLeague} HTML, or tap "Open on CricClubs ↗" and import the schedule directly.`, 'info');
       }
@@ -2531,7 +2544,7 @@ cricbuzzUI = installCricbuzzHub({
         return { blocked: false, match: res.match };
       }
       if (htmlStatus === 'blocked') {
-        notice('CricClubs blocked automated cloud HTML scraping (Cloudflare HTTP 403). Open CricClubs ↗, copy the scorecard, and tap "📋 Paste Full Card" — it saves permanently for everyone!', 'warning');
+        notice('CricClubs blocked automated cloud HTML scraping (Cloudflare HTTP 403). Open CricClubs ↗, copy the scorecard, and tap "📋 Paste Full Card" — it saves permanently for everyone!', 'info');
         return { blocked: true, match: res.match };
       }
       notice('Match data refreshed from CricClubs.', 'info');

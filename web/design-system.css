@@ -669,10 +669,15 @@ body.design-v19{
   flex:0 0 auto;margin:0;min-width:34px;min-height:34px;border:1px solid var(--border-strong);
   border-radius:9px;background:rgba(12,28,46,.95);color:#d6ecfa;display:grid;place-items:center;font-size:18px;line-height:1
 }
-.design-v19 .notice{border-radius:12px;background:#0c2036f5;border-color:var(--border-strong)}
-.design-v19 .notice.good,.design-v19 .notice.success{background:#092c21f7;border-color:rgba(16,217,140,.55);color:#d5ffed}
-.design-v19 .notice.warning{background:#382809f7;border-color:rgba(245,197,66,.6);color:#fff1c4}
-.design-v19 .notice.error{background:#3a1220f7;border-color:rgba(255,95,125,.55);color:#ffdbe2}
+.design-v19 .notice{
+  border-radius:14px;background:rgba(10,20,36,.92);border:1px solid rgba(142,204,246,.28);
+  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);
+  box-shadow:0 18px 42px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.08);
+  font-size:12.5px;font-weight:600;letter-spacing:-.005em;line-height:1.45
+}
+.design-v19 .notice.good,.design-v19 .notice.success{background:rgba(10,26,48,.94);border-color:rgba(110,206,255,.45);color:#e4f4ff}
+.design-v19 .notice.warning{background:rgba(42,30,10,.94);border-color:rgba(242,201,93,.52);color:#fff2cc}
+.design-v19 .notice.error{background:rgba(48,14,24,.94);border-color:rgba(255,95,125,.52);color:#ffe0e6}
 .design-v19 .auto-end-banner[hidden]{display:none}
 .design-v19 .auto-end-banner{
   position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);z-index:95;
@@ -4882,3 +4887,213 @@ html,body{max-width:100%;overflow-x:clip}
 }
 .design-v19 .cb-import-quick{margin:4px 0 0}
 .design-v19 .cb-inn-load-btn{margin-top:6px;flex:0 0 auto;justify-self:start}
+
+/* ==========================================================================
+   v70: Quiet-Luxury Flagship Obsidian Glass Polish & Micro-Confirmations
+   (Strict MK97 Obsidian Deep-Blue, Sapphire Glass & Champagne Gold; zero green)
+   ========================================================================== */
+:root{
+  --page-background:
+    radial-gradient(ellipse 92% 48% at 50% -14%,rgba(14,165,233,.16),transparent 62%),
+    radial-gradient(ellipse 56% 34% at 88% 92%,rgba(242,201,93,.075),transparent 64%),
+    radial-gradient(ellipse 46% 30% at 10% 62%,rgba(37,99,235,.07),transparent 66%),
+    linear-gradient(180deg,#02060d 0%,#050d1a 52%,#020710 100%)
+}
+
+/* 1. Silent Inline Confirmation State on Buttons (Replaces Noisy Action Toasts) */
+.design-v19 button.is-confirmed,.design-v19 .is-confirmed{
+  border-color:rgba(242,201,93,.68)!important;
+  color:#ffefba!important;
+  box-shadow:0 0 0 1px rgba(242,201,93,.22),0 6px 18px rgba(242,201,93,.16)!important
+}
+
+/* 2. Precision Tabular Figures Across Every Score, Table, Standings & Telemetry Value */
+.design-v19 .cb-hero-score-main,
+.design-v19 .cb-hero-score-ov,
+.design-v19 .cb-team-score,
+.design-v19 .cb-team-overs,
+.design-v19 .cb-live-runs,
+.design-v19 .cb-live-overs,
+.design-v19 .cb-live-rates,
+.design-v19 .cb-match-hero-val,
+.design-v19 .cb-innings-total,
+.design-v19 .cb-table td.num,
+.design-v19 .cb-table th.num,
+.design-v19 .cb-standings-table td.num,
+.design-v19 .cb-perf-pod span,
+.design-v19 .cb-cmp-head b,
+.design-v19 .cb-over-pill strong,
+.design-v19 .cb-over-pill span{
+  font-variant-numeric:tabular-nums
+}
+
+/* 3. Sculpted Translucent Obsidian Header & Refined Action Pills */
+.design-v19 .cb-header{
+  background:rgba(4,9,18,.84)!important;
+  backdrop-filter:blur(22px) saturate(165%);
+  -webkit-backdrop-filter:blur(22px) saturate(165%);
+  border-bottom:1px solid rgba(142,204,246,.14)!important;
+  box-shadow:0 8px 28px rgba(0,0,0,.42),inset 0 -1px 0 rgba(255,255,255,.03)
+}
+.design-v19 .cb-header .icon-button{
+  background:rgba(13,25,44,.72);
+  border:1px solid rgba(142,204,246,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  transition:background-color .18s var(--ease),border-color .18s var(--ease),transform .14s var(--ease)
+}
+.design-v19 .cb-header .icon-button:hover{
+  background:rgba(22,40,68,.9);
+  border-color:rgba(110,206,255,.42)
+}
+.design-v19 .cb-header-pill{
+  letter-spacing:.08em;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 12px rgba(0,0,0,.32)
+}
+
+/* 4. Elevated Floating Glass Bottom Navigation Dock */
+.design-v19 .cb-bottom-nav{
+  background:rgba(5,11,22,.88)!important;
+  backdrop-filter:blur(24px) saturate(175%);
+  -webkit-backdrop-filter:blur(24px) saturate(175%);
+  border-top:1px solid rgba(142,204,246,.16)!important;
+  box-shadow:0 -12px 34px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.06)
+}
+.design-v19 .cb-bottom-nav>button{
+  position:relative;
+  transition:color .18s var(--ease),transform .14s var(--ease)
+}
+.design-v19 .cb-bottom-nav>button.active::before{
+  content:'';position:absolute;top:0;left:24%;right:24%;height:2px;border-radius:0 0 4px 4px;
+  background:linear-gradient(90deg,transparent,#60d0ff,#f2c95d,transparent);
+  box-shadow:0 2px 10px rgba(66,197,255,.55)
+}
+.design-v19 .cb-bottom-nav>button.cb-nav-live{
+  box-shadow:0 8px 22px rgba(10,124,255,.38),inset 0 1px 0 rgba(255,255,255,.32)
+}
+
+/* 5. Ultra-Luxury Layered Cards, Hero Spotlight & Editorial Match Center */
+.design-v19 .cb-card,
+.design-v19 .cb-feed-row,
+.design-v19 .cb-match-hero,
+.design-v19 .cb-insights-card,
+.design-v19 .cb-innings-card,
+.design-v19 .cb-standings-card,
+.design-v19 .studio-deck-hero{
+  background:linear-gradient(168deg,rgba(13,26,48,.92) 0%,rgba(6,13,26,.97) 100%);
+  border:1px solid rgba(148,204,248,.16);
+  box-shadow:0 16px 38px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.075)
+}
+.design-v19 .cb-card:hover,
+.design-v19 .cb-feed-row:hover{
+  border-color:rgba(110,206,255,.36);
+  box-shadow:0 20px 44px rgba(0,0,0,.52),0 0 0 1px rgba(66,197,255,.10),inset 0 1px 0 rgba(255,255,255,.11)
+}
+.design-v19 .cb-hero-card{
+  position:relative;overflow:hidden;
+  background:
+    radial-gradient(ellipse 80% 55% at 50% -10%,rgba(66,197,255,.16),transparent 66%),
+    radial-gradient(ellipse 55% 42% at 92% 108%,rgba(242,201,93,.11),transparent 65%),
+    linear-gradient(168deg,rgba(15,31,58,.95) 0%,rgba(6,14,28,.98) 100%)!important;
+  border:1px solid rgba(142,206,252,.26)!important;
+  box-shadow:0 22px 50px rgba(0,0,0,.54),inset 0 1px 0 rgba(255,255,255,.12)!important
+}
+.design-v19 .cb-hero-card::before,
+.design-v19 .cb-match-hero::before,
+.design-v19 .studio-deck-hero::before{
+  content:'';position:absolute;top:0;left:12%;right:12%;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(142,216,255,.55),rgba(242,201,93,.48),transparent)
+}
+.design-v19 .cb-match-hero,.design-v19 .studio-deck-hero{position:relative;overflow:hidden}
+.design-v19 .cb-hero-score-main{letter-spacing:-.03em}
+.design-v19 .cb-hero-vs{
+  background:rgba(5,12,24,.92);border:1px solid rgba(142,204,246,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 4px 12px rgba(0,0,0,.35)
+}
+.design-v19 .cb-flag{
+  box-shadow:0 4px 12px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.22)
+}
+
+/* 6. Silky Segmented Controls, League Bar & Quiet Luxury Pills */
+.design-v19 .cb-home-tabs,
+.design-v19 .cb-tabs{
+  background:rgba(4,10,20,.88);
+  border:1px solid rgba(142,204,246,.16);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.42),0 8px 20px rgba(0,0,0,.24)
+}
+.design-v19 .cb-home-tabs>button.active,
+.design-v19 .cb-tabs>button.active{
+  background:linear-gradient(180deg,rgba(26,144,255,.32),rgba(10,74,160,.62));
+  border-color:rgba(110,206,255,.54);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 6px 16px rgba(10,116,255,.24);
+  color:#fff
+}
+.design-v19 .cb-league-pills>button{
+  background:rgba(9,19,36,.84);
+  border:1px solid rgba(142,204,246,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05)
+}
+.design-v19 .cb-league-pills>button.active{
+  background:linear-gradient(135deg,#f8df8f 0%,#d7a12e 100%);
+  border-color:#fff0bd;
+  color:#07111e;
+  box-shadow:0 8px 20px rgba(242,201,93,.28),inset 0 1px 0 rgba(255,255,255,.5)
+}
+
+/* 7. Editorial Scorecard Tables & Understated Coverage Bar */
+.design-v19 .cb-innings-head{
+  padding:13px 15px;
+  background:linear-gradient(180deg,rgba(16,32,58,.58),rgba(8,18,34,.22));
+  border-bottom:1px solid rgba(142,204,246,.10)
+}
+.design-v19 .cb-table thead th{
+  font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#7ea0be;
+  background:rgba(4,11,22,.65);border-bottom:1px solid rgba(142,204,246,.12)
+}
+.design-v19 .cb-table tbody tr{
+  border-bottom:1px solid rgba(142,204,246,.07);
+  transition:background-color .14s var(--ease)
+}
+.design-v19 .cb-table tbody tr:hover{background:rgba(66,197,255,.05)}
+.design-v19 .cb-table tbody tr.cb-row-active{
+  background:linear-gradient(90deg,rgba(242,201,93,.11),rgba(242,201,93,.03))
+}
+.design-v19 .cb-coverage-card{
+  padding:11px 13px;
+  background:linear-gradient(165deg,rgba(10,22,42,.82),rgba(5,12,24,.92));
+  border:1px solid rgba(142,204,246,.16);
+  box-shadow:0 10px 26px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.05)
+}
+
+/* 8. Flagship Broadcast Studio Deck, Modals & Sign-In Polish */
+.design-v19 .studio-deck-hero .studio-launch-btn{
+  background:linear-gradient(180deg,#28adff 0%,#0a7cff 54%,#005cd6 100%);
+  border-color:rgba(140,222,255,.68);
+  box-shadow:0 12px 28px rgba(10,124,255,.36),inset 0 1px 0 rgba(255,255,255,.36)
+}
+.design-v19 .studio-deck-hero .studio-preview-stage{
+  box-shadow:inset 0 0 0 1px rgba(142,204,246,.18),0 10px 26px rgba(0,0,0,.52)
+}
+.design-v19 .home-tiles .home-tile{
+  background:linear-gradient(165deg,rgba(13,26,48,.90),rgba(6,13,25,.96));
+  border:1px solid rgba(142,204,246,.15);
+  box-shadow:0 12px 28px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.065)
+}
+.design-v19 .home-tiles .home-tile:hover{
+  border-color:rgba(110,206,255,.42);
+  transform:translateY(-2px);
+  box-shadow:0 16px 34px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.11)
+}
+.design-v19 .cb-qsearch-panel,
+.design-v19 .home-menu,
+.design-v19 .notif-panel,
+.design-v19 .drawer{
+  backdrop-filter:blur(26px) saturate(165%);
+  -webkit-backdrop-filter:blur(26px) saturate(165%);
+  border-color:rgba(142,204,246,.22);
+  box-shadow:0 28px 68px rgba(0,0,0,.76),inset 0 1px 0 rgba(255,255,255,.09)
+}
+.design-v19 .auth-card{
+  background:linear-gradient(168deg,rgba(12,25,46,.92),rgba(5,12,24,.97));
+  border:1px solid rgba(142,204,246,.20);
+  box-shadow:0 28px 70px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,255,255,.09)
+}

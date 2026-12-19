@@ -659,18 +659,23 @@ export function installCricbuzzHub({
     }
   });
 
+  const flashButtonLabel = (btn, doneText = '✓ Done', ms = 1600) => {
+    if (!btn) return;
+    const orig = btn.dataset.origLabel || btn.textContent;
+    btn.dataset.origLabel = orig;
+    btn.textContent = doneText;
+    btn.classList.add('is-confirmed');
+    clearTimeout(btn._confirmTimer);
+    btn._confirmTimer = setTimeout(() => {
+      btn.textContent = orig;
+      btn.classList.remove('is-confirmed');
+    }, ms);
+  };
+
   $('cbMatchVoiceBtn')?.addEventListener('click', () => {
     hapticTap();
-    const next = announcer.cycleMode();
+    announcer.cycleMode();
     refreshVoicePill();
-    notice(
-      next === 'voice'
-        ? 'Live Voice + Chimes enabled for 4s, 6s, wickets & milestones.'
-        : next === 'chimes'
-          ? 'Live stadium chimes enabled for 4s, 6s, wickets & milestones.'
-          : 'Live match audio alerts muted.',
-      'info'
-    );
   });
 
   $('cbMatchShareCardBtn')?.addEventListener('click', () => {
@@ -684,14 +689,16 @@ export function installCricbuzzHub({
   $('cbShareSquareBtn')?.addEventListener('click', () => shareBroadcastCard(state.score, 'square'));
   $('cbShareStoryBtn')?.addEventListener('click', () => shareBroadcastCard(state.score, 'story'));
   $('cbShareWhatsAppBtn')?.addEventListener('click', async () => {
-    closeShareSheet();
     const s = state.score;
     if (!s) return;
     const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
     try {
       await navigator.clipboard.writeText(formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText }));
-      notice('WhatsApp match report copied — ready to paste!', 'success');
+      const titleEl = $('cbShareWhatsAppBtn')?.querySelector?.('strong');
+      if (titleEl) flashButtonLabel(titleEl, '✓ Report Copied', 1300);
+      setTimeout(() => closeShareSheet(), 650);
     } catch {
+      closeShareSheet();
       notice('Clipboard unavailable in this browser.', 'error');
     }
   });
@@ -1649,12 +1656,12 @@ export function installCricbuzzHub({
         frag.append(strip);
       }
 
-      const copySummaryNow = async () => {
+      const copySummaryNow = async btn => {
         const text = formatMatchSummaryText(s);
         if (!text) return;
         try {
           await navigator.clipboard.writeText(text);
-          notice('Match score summary copied — ready to paste in WhatsApp or chat!', 'success');
+          flashButtonLabel(btn, '✓ Copied');
         } catch {
           notice('Clipboard unavailable in this browser.', 'error');
         }
@@ -1669,7 +1676,7 @@ export function installCricbuzzHub({
         goBtn.addEventListener('click', () => streamCardMatch({ clubId: s.clubId, matchId: s.matchId, batting: s.batting, bowling: s.bowling, team1: s.batting, team2: s.bowling, status: s.status, date: s.stats?.date || '', active: true, raw: s }));
         const copyBtn = el('button', 'Copy Score', 'secondary');
         copyBtn.type = 'button';
-        copyBtn.addEventListener('click', copySummaryNow);
+        copyBtn.addEventListener('click', () => copySummaryNow(copyBtn));
         const gfxBtn = el('button', 'Graphics', 'secondary');
         gfxBtn.type = 'button';
         gfxBtn.addEventListener('click', () => ui?.panel('graphics'));
@@ -1678,7 +1685,7 @@ export function installCricbuzzHub({
         const note = el('span', s.status === 'complete' ? 'Completed match · Scorecard only' : `🔒 ${elig.message}`, 'cb-lock-banner');
         const copyBtn = el('button', 'Copy Score', 'secondary');
         copyBtn.type = 'button';
-        copyBtn.addEventListener('click', copySummaryNow);
+        copyBtn.addEventListener('click', () => copySummaryNow(copyBtn));
         const scBtn = el('button', 'Scorecard', 'secondary');
         scBtn.type = 'button';
         scBtn.addEventListener('click', () => setTab('scorecard'));
@@ -1721,12 +1728,11 @@ export function installCricbuzzHub({
           star.addEventListener('click', ev => {
             ev.stopPropagation();
             hapticTap();
-            const nowFav = favorites.toggleTeam(teamLabel);
+            favorites.toggleTeam(teamLabel);
             favRevision++;
             refreshFollowingChip();
             lastCenterSig = ''; lastCarouselSig = ''; lastFeedSig = '';
             renderMatchCenter(); renderCarousel(); renderLeagueFeed();
-            notice(nowFav ? `Following ${teamLabel} — filter anytime with ★ My Teams.` : `Unfollowed ${teamLabel}.`, 'info');
           });
           left.append(star);
         }
@@ -2117,7 +2123,7 @@ export function installCricbuzzHub({
       copyCardBtn.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(formatMatchSummaryText(s));
-          notice('Scorecard summary copied — ready to share!', 'success');
+          flashButtonLabel(copyCardBtn, '✓ Copied');
         } catch {
           notice('Clipboard unavailable in this browser.', 'error');
         }

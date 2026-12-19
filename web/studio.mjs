@@ -406,8 +406,17 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   });
   $('volumeButton').addEventListener('click', () => { if (!$('micToggle').disabled) $('micToggle').click(); });
   async function watch() { const url = safeWatch($('watchUrl').value.trim()); try { localStorage.setItem('boundary.watch', url); } catch {} return url; }
-  $('copyWatch').addEventListener('click', async () => { try { const url = await watch(); await navigator.clipboard.writeText(url); notice('Public broadcast link copied.', 'success'); } catch (e) { $('watchUrl').focus(); $('watchUrl').select(); notice(e.message || 'Copy the selected public link manually.', 'error'); } });
-  $('shareWatch').addEventListener('click', async () => { try { const url = await watch(); if (navigator.share) await navigator.share({ title: state.score?.series || 'Live cricket', url }); else { await navigator.clipboard.writeText(url); notice('Public broadcast link copied.', 'success'); } } catch (e) { if (e.name !== 'AbortError') notice(e.message, 'error'); } });
+  const flashCopyBtn = btn => {
+    if (!btn) return;
+    const orig = btn.dataset.origLabel || btn.textContent;
+    btn.dataset.origLabel = orig;
+    btn.textContent = '✓ Copied';
+    btn.classList.add('is-confirmed');
+    clearTimeout(btn._confirmTimer);
+    btn._confirmTimer = setTimeout(() => { btn.textContent = orig; btn.classList.remove('is-confirmed'); }, 1500);
+  };
+  $('copyWatch').addEventListener('click', async () => { try { const url = await watch(); await navigator.clipboard.writeText(url); flashCopyBtn($('copyWatch')); } catch (e) { $('watchUrl').focus(); $('watchUrl').select(); notice(e.message || 'Copy the selected public link manually.', 'error'); } });
+  $('shareWatch').addEventListener('click', async () => { try { const url = await watch(); if (navigator.share) await navigator.share({ title: state.score?.series || 'Live cricket', url }); else { await navigator.clipboard.writeText(url); flashCopyBtn($('shareWatch')); } } catch (e) { if (e.name !== 'AbortError') notice(e.message, 'error'); } });
   $('copyScoreSummary')?.addEventListener('click', async () => {
     const s = state.score;
     if (!s) return notice('Load a match first to copy its live score summary.', 'error');
@@ -419,7 +428,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     const text = [headline, tail, s.series || '', watchUrl ? `Watch Live: ${watchUrl}` : ''].filter(Boolean).join('\n');
     try {
       await navigator.clipboard.writeText(text);
-      notice('Live score summary copied to clipboard.', 'success');
+      flashCopyBtn($('copyScoreSummary'));
     } catch { notice('Could not access clipboard.', 'error'); }
   });
   $('castButton').addEventListener('click', async () => {
