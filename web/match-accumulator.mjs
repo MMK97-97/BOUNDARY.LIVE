@@ -68,12 +68,12 @@ export function createMatchAccumulator({ storage = null } = {}) {
         const raw = store.getItem(STORAGE_PREFIX + matchKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && parsed.matchKey === matchKey) data = parsed;
+          if (parsed && typeof parsed === 'object' && parsed.matchKey === matchKey && parsed.v === 2) data = parsed;
         }
       } catch {}
     }
     if (!data) {
-      data = { matchKey, updatedAt: 0, innings: {}, squads: {}, ballByBall: [], serverAccumulator: null };
+      data = { v: 2, matchKey, updatedAt: 0, innings: {}, squads: {}, ballByBall: [], serverAccumulator: null };
     }
     if (!Array.isArray(data.ballByBall)) data.ballByBall = [];
     memory.set(matchKey, data);
@@ -200,6 +200,12 @@ export function createMatchAccumulator({ storage = null } = {}) {
 
     // 2. Record active innings batters, lastOut, bowler, partnership, and over balls
     const activeInn = ensureInnings(log, activeId, batTeamName, bowlTeamName);
+    if (Number(score.wickets) === 0) {
+      for (const [pk, b] of Object.entries(activeInn.batters)) {
+        if (b?.status && !/^not\s+out$/i.test(b.status)) delete activeInn.batters[pk];
+      }
+      activeInn.fow = [];
+    }
     for (const b of score.batters || []) {
       const pk = playerKey(b);
       if (!pk) continue;

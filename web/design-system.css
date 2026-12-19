@@ -4357,14 +4357,20 @@ html,body{max-width:100%;overflow-x:clip}
 }
 
 /* 4. Sign-In Executive Polish: Seamless Brand Blend, Symmetrical Footer & Crisp Contrast */
+.design-v19 .auth-wordmark,
+.design-v19 .cb-header .brand-wordmark{
+  background:none;border:0;overflow:visible
+}
 .design-v19 .auth-wordmark{
-  background:none;border:0;border-radius:0;overflow:visible;
+  border-radius:0;
   filter:drop-shadow(0 10px 26px rgba(14,140,255,.26))
 }
-.design-v19 .auth-wordmark>img{
-  mix-blend-mode:lighten;border-radius:14px;
-  -webkit-mask-image:radial-gradient(ellipse 88% 82% at 50% 50%,#000 68%,transparent 100%);
-  mask-image:radial-gradient(ellipse 88% 82% at 50% 50%,#000 68%,transparent 100%)
+.design-v19 .auth-wordmark>img,
+.design-v19 .cb-header .brand-wordmark>img{
+  mix-blend-mode:screen;border-radius:0;
+  filter:contrast(1.16) brightness(1.06);
+  -webkit-mask-image:radial-gradient(ellipse 68% 66% at 50% 50%,#000 50%,transparent 94%);
+  mask-image:radial-gradient(ellipse 68% 66% at 50% 50%,#000 50%,transparent 94%)
 }
 .design-v19 .auth-footer-links .preview-entry svg{width:14px;height:14px;color:#7cd4ff;flex-shrink:0}
 .design-v19 .auth-footnote{color:#8faec9;font-weight:600}

@@ -62,17 +62,20 @@ export function formatEconomy(runs, overs) {
 const CRICKET_ACRONYMS = new Set(['CC', 'XI', 'FWCWL', 'TPL', 'TCL', 'RPC', 'FPC', 'FPCC', 'ICAT', 'RBCC', 'DLS', 'USA', 'UK', 'SC', 'FC', 'CA', 'FL', 'TX', 'NY', 'NJ', 'II', 'III']);
 const LOWER_WORDS = new Set(['won', 'the', 'toss', 'and', 'elected', 'chose', 'decided', 'opted', 'opt', 'to', 'bat', 'bowl', 'field', 'first', 'of', 'in', 'at', 'by', 'for', 'vs']);
 export function formatTossText(raw) {
-  const s = String(raw || '').trim();
+  let s = String(raw || '').trim();
   if (!s) return '';
-  if (s.length <= 6 || s !== s.toUpperCase() || !/[A-Z]{3}/.test(s)) return s;
-  return s.split(/(\s+)/).map((tok, idx) => {
-    if (!tok.trim()) return tok;
-    const cleanWord = tok.replace(/[^A-Za-z0-9]/g, '');
-    if (CRICKET_ACRONYMS.has(cleanWord)) return tok;
-    const low = tok.toLowerCase();
-    if (idx > 0 && LOWER_WORDS.has(low.replace(/[^a-z]/g, ''))) return low;
-    return low.charAt(0).toUpperCase() + low.slice(1);
-  }).join('');
+  const allCaps = s.length > 6 && s === s.toUpperCase() && /[A-Z]{3}/.test(s);
+  if (allCaps) {
+    return s.split(/(\s+)/).map((tok, idx) => {
+      if (!tok.trim()) return tok;
+      const cleanWord = tok.replace(/[^A-Za-z0-9]/g, '');
+      if (CRICKET_ACRONYMS.has(cleanWord)) return tok;
+      const low = tok.toLowerCase();
+      if (idx > 0 && LOWER_WORDS.has(low.replace(/[^a-z]/g, ''))) return low;
+      return low.charAt(0).toUpperCase() + low.slice(1);
+    }).join('');
+  }
+  return s.replace(/\b(WON\s+THE\s+TOSS\s+AND\s+(?:ELECTED|CHOSE|DECIDED|OPTED|OPT)\s+TO\s+(?:BAT|BOWL|FIELD)(?:\s+FIRST)?)\b/g, m => m.toLowerCase());
 }
 
 export function ballTone(raw) {

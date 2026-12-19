@@ -50,8 +50,14 @@ test('v66 zero-wicket innings ignores stale 1st-innings lastOut, reconciles unit
   };
   const score = normalizeScore(raw, { clubId: '300', matchId: '1013' });
 
-  // Client accumulator
-  const clientAcc = createMatchAccumulator({ storage: memoryStorage() });
+  // Client accumulator — also verify stale pre-v66 cached log with bogus dismissed batter is purged
+  const storage = memoryStorage();
+  storage.setItem('mk97.matchlog.300:1013', JSON.stringify({
+    matchKey: '300:1013',
+    innings: { '2': { id: '2', batters: { 'id:99': { id: '99', name: 'Ameya P', status: 'lbw b Nagaraju P' } }, bowlers: {}, fow: [{ wicket: '1', runs: '0', batter: 'Ameya P' }], partnerships: [], overs: {} } },
+    squads: {}
+  }));
+  const clientAcc = createMatchAccumulator({ storage });
   const enriched = clientAcc.record(score);
   const inn2 = enriched.inningsCards[1];
   assert.equal(inn2.batting.length, 2, '0-wicket chase must not include stale 1st-innings lastOut');
@@ -76,6 +82,10 @@ test('v66 formatTossText normalizes ALL CAPS toss strings while preserving crick
   assert.equal(
     formatTossText('ROYAL PHOENIX CC WON THE TOSS AND OPTED TO BAT FIRST'),
     'Royal Phoenix CC won the toss and opted to bat first'
+  );
+  assert.equal(
+    formatTossText('Royal Phoenix CC WON THE TOSS AND ELECTED TO BAT'),
+    'Royal Phoenix CC won the toss and elected to bat'
   );
   assert.equal(
     formatTossText('ICAT won the toss and elected to bat'),
