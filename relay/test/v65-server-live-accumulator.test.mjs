@@ -417,7 +417,6 @@ test('v65 build stamps, Render env vars, endpoints, and Match Center Auto-Record
   assert.match(renderYaml, /LIVE_ACCUMULATOR_ENABLED/);
   assert.match(renderYaml, /LIVE_ACCUMULATOR_CLUBS/);
   assert.match(hub, /Auto-Recorded/);
-  assert.match(hub, /Cloud Recorder/);
   assert.match(app, /fetchServerAccumulated/);
   assert.match(app, /mergeServerRecord/);
 });

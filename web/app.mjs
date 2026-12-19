@@ -2733,7 +2733,7 @@ function syncInstallButtons() {
   $('installAppMenuLabel').textContent = label;
   $('installAppStudio').textContent = label;
   $('installAppAuth').hidden = false;
-  $('installAppHome').hidden = false;
+  $('installAppHome').hidden = true;
 }
 window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();

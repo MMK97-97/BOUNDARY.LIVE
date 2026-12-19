@@ -101,7 +101,6 @@ test('v71 responsive layout overhaul, nav clearance, Info mobile grid, single-li
   assert.match(css, /\.cb-standings-table\{width:100%;table-layout:fixed/);
   assert.match(css, /\.cb-cmp-split/);
   assert.match(css, /\.cb-partnerships-table/);
-  assert.match(hub, /cb-cmp-split/);
   assert.match(hub, /cb-upload-btn/);
   assert.match(hub, /Show all \$\{cards\.length\} matches/);
   assert.match(server, /url\.searchParams\.get\('watch'\) === '1'/);

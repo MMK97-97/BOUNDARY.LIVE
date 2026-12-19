@@ -17,7 +17,7 @@ test('v59 enhances Matches page command toolbar, sculpted cards, winner cues, an
 
   assert.ok(hub.includes('cb-group-count'), 'Matches groups render structured pill count badges');
   assert.ok(hub.includes('cb-feed-badges'), 'Matches cards render structured badge cluster including match-time pills');
-  assert.ok(hub.includes('cb-feed-links'), 'Matches cards render frosted footer action links');
+  assert.ok(hub.includes('cb-feed-actions'), 'Matches cards render frosted footer action bar for active/upcoming matches');
   assert.ok(hub.includes("btn.classList.toggle('has-live'"), 'Matches status pills highlight live count dynamically');
 
   assert.ok(css.includes('.design-v19 .cb-matches-toolbar'), 'Matches frosted toolbar styled');
