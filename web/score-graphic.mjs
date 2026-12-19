@@ -166,21 +166,21 @@ function renderGoldTheme(score, status, width, height, scale) {
   g += text(eq.isScheduled ? 'MATCH SCHEDULED' : eq.isChasing ? 'CHASING' : 'BATTING 1ST', 150, 864, 15, '#c7a346', 'font-weight="700" letter-spacing="1"');
   g += text(team1, 150, 905, 36, '#ffffff', 'font-weight="800"');
   // Batter 1
-  g += text('▶', 370, 874, 16, '#f5d061');
-  g += text(a ? short(a.name, 14).toUpperCase() : (eq.isScheduled ? 'WAITING TOSS' : 'BATTER 1'), 395, 874, 25, '#ffffff', 'font-weight="700"');
-  g += text(a ? a.runs : '—', 595, 874, 27, '#fbf5b7', 'font-weight="800" text-anchor="end"');
-  g += text(a ? a.balls : '—', 645, 874, 20, '#a5b3c2', 'text-anchor="end"');
+  g += text('▶', 338, 874, 15, '#f5d061');
+  g += text(a ? short(a.name, 12).toUpperCase() : (eq.isScheduled ? 'WAITING TOSS' : 'BATTER 1'), 360, 874, 21, '#ffffff', 'font-weight="700"');
+  g += text(a ? a.runs : '—', 612, 874, 26, '#fbf5b7', 'font-weight="800" text-anchor="end"');
+  g += text(a ? a.balls : '—', 666, 874, 19, '#a5b3c2', 'text-anchor="end"');
   // Batter 2
-  g += text(b ? short(b.name, 14).toUpperCase() : (eq.isScheduled ? 'AUTO LIVE' : 'BATTER 2'), 395, 918, 25, '#d4dee9', 'font-weight="600"');
-  g += text(b ? b.runs : '—', 595, 918, 27, '#fbf5b7', 'font-weight="800" text-anchor="end"');
-  g += text(b ? b.balls : '—', 645, 918, 20, '#a5b3c2', 'text-anchor="end"');
+  g += text(b ? short(b.name, 12).toUpperCase() : (eq.isScheduled ? 'AUTO LIVE' : 'BATTER 2'), 360, 918, 21, '#d4dee9', 'font-weight="600"');
+  g += text(b ? b.runs : '—', 612, 918, 26, '#fbf5b7', 'font-weight="800" text-anchor="end"');
+  g += text(b ? b.balls : '—', 666, 918, 19, '#a5b3c2', 'text-anchor="end"');
 
   // Right wing (Bowler & Team 2)
   g += `<polygon points="1185,830 1800,830 1730,945 1215,945" fill="url(#darkPod)" stroke="url(#goldBeam)" stroke-width="2.5"/>`;
   // Bowler details
-  g += text(bowler ? short(bowler.name, 14).toUpperCase() : (eq.isScheduled ? 'LIVE SYNC READY' : 'BOWLER'), 1235, 874, 25, '#ffffff', 'font-weight="700"');
-  g += text(bowler ? `${bowler.wickets}-${bowler.runs}` : '—', 1470, 874, 27, '#fbf5b7', 'font-weight="800" text-anchor="end"');
-  g += text(bowler ? bowler.overs : '—', 1525, 874, 20, '#a5b3c2', 'text-anchor="end"');
+  g += text(bowler ? short(bowler.name, 12).toUpperCase() : (eq.isScheduled ? 'LIVE SYNC READY' : 'BOWLER'), 1226, 874, 21, '#ffffff', 'font-weight="700"');
+  g += text(bowler ? `${bowler.wickets}-${bowler.runs}` : '—', 1488, 874, 26, '#fbf5b7', 'font-weight="800" text-anchor="end"');
+  g += text(bowler ? bowler.overs : '—', 1544, 874, 19, '#a5b3c2', 'text-anchor="end"');
   // Over balls
   const ballStart = 1235;
   for (let i = 0; i < 6; i++) {
@@ -264,10 +264,10 @@ function renderShieldTheme(score, status, width, height, scale) {
   g += text(team1, 110, 915, 16, '#ffffff', 'text-anchor="middle" font-weight="900"');
   g += text(`${team1} · ${eq.isScheduled ? 'SCHEDULED' : eq.isChasing ? 'CHASING' : '1ST INN'}`, 230, 860, 22, '#96c8ff', 'font-weight="800"');
   // Batters
-  g += text((a ? '▶ ' + short(a.name, 14) : eq.isScheduled ? 'WAITING FOR TOSS' : '▶ PLAYER 1'), 230, 895, 23, '#ffffff', 'font-weight="700"');
-  g += text(a ? `${a.runs} ${a.balls}` : '—', 560, 895, 24, '#f7df8b', 'font-weight="800" text-anchor="end"');
-  g += text(b ? short(b.name, 14) : (eq.isScheduled ? 'AUTO LIVE SYNC' : 'PLAYER 2'), 250, 930, 23, '#cbd7e6', 'font-weight="600"');
-  g += text(b ? `${b.runs} ${b.balls}` : '—', 560, 930, 24, '#f7df8b', 'font-weight="800" text-anchor="end"');
+  g += text((a ? '▶ ' + short(a.name, 12) : eq.isScheduled ? 'WAITING FOR TOSS' : '▶ PLAYER 1'), 224, 895, 21, '#ffffff', 'font-weight="700"');
+  g += text(a ? `${a.runs} (${a.balls})` : '—', 620, 895, 22, '#f7df8b', 'font-weight="800" text-anchor="end"');
+  g += text(b ? short(b.name, 12) : (eq.isScheduled ? 'AUTO LIVE SYNC' : 'PLAYER 2'), 246, 930, 21, '#cbd7e6', 'font-weight="600"');
+  g += text(b ? `${b.runs} (${b.balls})` : '—', 620, 930, 22, '#f7df8b', 'font-weight="800" text-anchor="end"');
 
   // Right Crimson Heraldic Shield & Wing
   g += `<path d="M1190,830 L1800,830 L1750,945 L1220,945 Z" fill="url(#redWing)" stroke="url(#shieldGold)" stroke-width="2.5"/>`;
@@ -277,8 +277,8 @@ function renderShieldTheme(score, status, width, height, scale) {
   const oppLabel = eq.isScheduled ? `${team2} · VERSUS` : eq.isChasing && eq.oppHasBatted ? `${team2} (${eq.oppTeam.runs}/${eq.oppTeam.wickets})` : `${team2} · BOWLING`;
   g += text(oppLabel, 1670, 860, 22, '#ff96a6', 'text-anchor="end" font-weight="800"');
   // Bowler & This Over
-  g += text(bowler ? short(bowler.name, 14).toUpperCase() : (eq.isScheduled ? 'CRICCLUBS FEED' : 'BOWLER'), 1240, 895, 21, '#d8b0b7', 'font-weight="600"');
-  g += text(bowler ? `${bowler.wickets}-${bowler.runs} (${bowler.overs})` : '—', 1550, 895, 23, '#f7df8b', 'font-weight="800" text-anchor="end"');
+  g += text(bowler ? short(bowler.name, 12).toUpperCase() : (eq.isScheduled ? 'CRICCLUBS FEED' : 'BOWLER'), 1236, 895, 20, '#d8b0b7', 'font-weight="600"');
+  g += text(bowler ? `${bowler.wickets}-${bowler.runs} (${bowler.overs})` : '—', 1590, 895, 22, '#f7df8b', 'font-weight="800" text-anchor="end"');
   g += text('THIS OVER', 1240, 930, 19, '#d8b0b7');
   for (let i = 0; i < 6; i++) {
     const val = balls[i] ?? '·';

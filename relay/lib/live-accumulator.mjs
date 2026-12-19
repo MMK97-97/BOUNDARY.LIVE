@@ -343,7 +343,7 @@ export class ServerLiveAccumulator {
     if (!tk) return;
     if (!rec.squads[tk]) rec.squads[tk] = { team: tName, teamId: clean(teamId, 20), players: {} };
     if (teamId && !rec.squads[tk].teamId) rec.squads[tk].teamId = clean(teamId, 20);
-    const pk = playerKey({ id: player?.id, name: pName });
+    const pk = resolvePlayerKey(rec.squads[tk].players, { id: player?.id, name: pName });
     if (!pk) return;
     const prev = rec.squads[tk].players[pk] || {};
     rec.squads[tk].players[pk] = {

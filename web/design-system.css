@@ -5097,3 +5097,243 @@ html,body{max-width:100%;overflow-x:clip}
   border:1px solid rgba(142,204,246,.20);
   box-shadow:0 28px 70px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,255,255,.09)
 }
+
+/* ==========================================================================
+   v71: Responsive Layout Overhaul — Zero Nav Occlusion, Aligned Desktop Header,
+   Clean Mobile Info Grid, Overflow-Free Form Table, Proportional Insights Bar,
+   Symmetrical Action Grids, Unified Match Cards & Styled File Upload
+   ========================================================================== */
+.sr-only{
+  position:absolute!important;width:1px!important;height:1px!important;
+  padding:0!important;margin:-1px!important;overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important
+}
+
+/* 1. Bottom Nav Safe Clearance, Single-Line Labels & Desktop Header Alignment */
+.design-v19 .cb-app .home-body,
+.design-v19 .cb-shell{
+  padding-bottom:calc(124px + env(safe-area-inset-bottom))!important
+}
+.design-v19 .cb-bottom-nav>button>span{
+  white-space:nowrap;line-height:1.1;font-size:10.5px;letter-spacing:.01em
+}
+@media(min-width:960px){
+  .design-v19 .cb-header{
+    padding-inline:max(20px,calc((100% - 1020px)/2))!important
+  }
+  .design-v19 .cb-bottom-nav{
+    width:min(520px,calc(100% - 32px))!important;
+    left:50%!important;right:auto!important;transform:translateX(-50%)!important;
+    bottom:14px!important;border-radius:20px!important;
+    border:1px solid rgba(142,204,246,.20)!important
+  }
+}
+
+/* 2. Constrain Footer App-Install CTA & Calm Spacing */
+.design-v19 #installAppHome{
+  max-width:340px;margin:18px auto 0;display:flex;align-items:center;justify-content:center
+}
+.design-v19 .home-footnote{
+  margin:14px auto 8px;text-align:center
+}
+
+/* 3. Expanded Form Table: Zero Horizontal Overflow on 390px Mobile */
+.design-v19 .cb-standings-card .cb-table-wrap{overflow-x:hidden}
+.design-v19 .cb-standings-table{width:100%;table-layout:fixed;border-collapse:collapse}
+.design-v19 .cb-standings-table th,
+.design-v19 .cb-standings-table td{padding:8px 5px;font-size:12px;vertical-align:middle}
+.design-v19 .cb-standings-table th:nth-child(1),
+.design-v19 .cb-standings-table td:nth-child(1){width:24px;text-align:center;color:#7d9cb8}
+.design-v19 .cb-standings-table th:nth-child(2),
+.design-v19 .cb-standings-table td:nth-child(2){
+  width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.design-v19 .cb-standings-table th:nth-child(3),
+.design-v19 .cb-standings-table td:nth-child(3),
+.design-v19 .cb-standings-table th:nth-child(4),
+.design-v19 .cb-standings-table td:nth-child(4),
+.design-v19 .cb-standings-table th:nth-child(5),
+.design-v19 .cb-standings-table td:nth-child(5){width:26px;text-align:right}
+.design-v19 .cb-standings-table th:nth-child(6),
+.design-v19 .cb-standings-table td:nth-child(6){width:40px;text-align:right}
+.design-v19 .cb-standings-table th:nth-child(7),
+.design-v19 .cb-standings-table td:nth-child(7){width:84px;text-align:right}
+.design-v19 .cb-standings-table .cb-form-dots{justify-content:flex-end;gap:2.5px}
+.design-v19 .cb-standings-table .cb-fdot{width:15px;height:15px;font-size:9px;border-radius:4px}
+@media(min-width:680px){
+  .design-v19 .cb-standings-table th,
+  .design-v19 .cb-standings-table td{padding:9px 10px;font-size:12.5px}
+  .design-v19 .cb-standings-table th:nth-child(3),
+  .design-v19 .cb-standings-table td:nth-child(3),
+  .design-v19 .cb-standings-table th:nth-child(4),
+  .design-v19 .cb-standings-table td:nth-child(4),
+  .design-v19 .cb-standings-table th:nth-child(5),
+  .design-v19 .cb-standings-table td:nth-child(5){width:46px}
+  .design-v19 .cb-standings-table th:nth-child(6),
+  .design-v19 .cb-standings-table td:nth-child(6){width:64px}
+  .design-v19 .cb-standings-table th:nth-child(7),
+  .design-v19 .cb-standings-table td:nth-child(7){width:128px}
+  .design-v19 .cb-standings-table .cb-fdot{width:19px;height:19px;font-size:10px}
+}
+
+/* 4. Matches Screen: Single-Row Status Pills, Unified Cards & Calm Borders */
+.design-v19 .cb-status-pills{
+  display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;
+  gap:6px;padding:4px;border-radius:13px
+}
+.design-v19 .cb-status-pills::-webkit-scrollbar{display:none}
+.design-v19 .cb-status-pills>button{
+  flex:1 0 auto;min-height:34px;padding:6px 10px;white-space:nowrap;font-size:12px
+}
+.design-v19 .cb-league-feed-head{display:none!important}
+.design-v19 .cb-card .cb-link-btn,
+.design-v19 .cb-feed-row .cb-link-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:32px;padding:5px 12px;border-radius:9px;font-size:12px;font-weight:700;
+  background:rgba(16,32,54,.84);border:1px solid rgba(142,204,246,.22);color:#d7ecff;
+  text-decoration:none
+}
+.design-v19 .cb-card .cb-link-btn:hover,
+.design-v19 .cb-feed-row .cb-link-btn:hover{
+  background:rgba(24,48,78,.94);border-color:rgba(110,206,255,.52);color:#fff
+}
+.design-v19 .cb-card .cb-link-btn.cb-link-primary,
+.design-v19 .cb-feed-row .cb-link-btn.cb-link-primary{
+  background:rgba(14,132,255,.18);border-color:rgba(92,190,255,.46);color:#eaf6ff
+}
+.design-v19 .cb-feed-row{border-left:1px solid rgba(148,204,248,.16)!important}
+.design-v19 .cb-feed-row.status-live{border-left:3px solid #38bdf8!important}
+.design-v19 .cb-feed-row.is-followed{border-left:3px solid #f2c95d!important}
+.design-v19 .cb-card-summary,
+.design-v19 .cb-feed-summary{
+  background:transparent!important;border:0!important;padding:4px 2px 0!important;margin:6px 0 0!important
+}
+.design-v19 .cb-card-summary.is-result,
+.design-v19 .cb-feed-summary.is-result{color:#f5d57a}
+
+/* 5. Match Center: Hero Alignment, Split Comparison Bar, Partnerships & Action Grids */
+.design-v19 .cb-match-hero-team{gap:10px}
+.design-v19 .cb-match-hero-team .cb-team-left{min-width:0;flex:1 1 auto;gap:7px}
+.design-v19 .cb-match-hero-team .cb-team-left strong{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px
+}
+.design-v19 .cb-match-hero-val{
+  flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right
+}
+.design-v19 .cb-match-hero-val small{white-space:nowrap;font-size:11px;color:#8cb0cf}
+.design-v19 .cb-innings-total{white-space:nowrap;flex-shrink:0;font-size:13px}
+.design-v19 .cb-innings-title-wrap{min-width:0;gap:6px}
+.design-v19 .cb-innings-title-wrap strong{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .cb-cell-head{display:inline-flex;align-items:center;gap:5px;flex-wrap:nowrap;max-width:100%}
+.design-v19 .cb-cell-head strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.design-v19 .cb-milestone-badge{flex-shrink:0;white-space:nowrap}
+
+/* Proportional Split Comparison Bar */
+.design-v19 .cb-cmp-head b.is-t1{color:#7cd4ff}
+.design-v19 .cb-cmp-head b.is-t2{color:#f5d57a}
+.design-v19 .cb-cmp-split{
+  display:flex;align-items:stretch;gap:2px;height:9px;border-radius:999px;overflow:hidden;
+  background:rgba(4,10,20,.9);border:1px solid rgba(142,204,246,.14)
+}
+.design-v19 .cb-cmp-split i{display:block;height:100%;transition:width .35s var(--ease)}
+.design-v19 .cb-cmp-split i.is-t1{
+  background:linear-gradient(90deg,#0a7cff,#49cbff);border-radius:999px 2px 2px 999px
+}
+.design-v19 .cb-cmp-split i.is-t2{
+  background:linear-gradient(90deg,#d89f28,#fae08d);border-radius:2px 999px 999px 2px
+}
+
+/* Fix 0px Padding Bug on Partnerships & Lock Clean Column Proportions */
+.design-v19 .cb-fow-section{
+  padding:12px 14px!important;margin:0!important;
+  border-top:1px solid rgba(142,204,246,.08)
+}
+.design-v19 .cb-fow-section>.cb-sub-kicker{display:block;margin-bottom:8px}
+.design-v19 .cb-partnerships-table table{width:100%;table-layout:fixed}
+.design-v19 .cb-partnerships-table th:nth-child(1),
+.design-v19 .cb-partnerships-table td:nth-child(1){width:54px;text-align:left}
+.design-v19 .cb-partnerships-table th:nth-child(2),
+.design-v19 .cb-partnerships-table td:nth-child(2){width:92px;text-align:left;font-weight:700;color:#eaf4ff}
+.design-v19 .cb-partnerships-table th:nth-child(3),
+.design-v19 .cb-partnerships-table td:nth-child(3){width:auto;text-align:left}
+
+/* Balanced Action Grids & Styled File Upload */
+.design-v19 .cb-live-actions{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;margin-top:14px
+}
+.design-v19 .cb-live-actions>button{width:100%;min-height:42px;margin:0!important}
+.design-v19 .cb-live-actions>.cb-lock-banner{grid-column:1/-1;text-align:center}
+@media(min-width:680px){
+  .design-v19 .cb-live-actions{
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important
+  }
+}
+.design-v19 .cb-upload-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:38px;padding:6px 13px;border-radius:10px;cursor:pointer;
+  font-size:12px;font-weight:700;color:#dbeeff;margin:0!important;
+  background:rgba(16,32,54,.92);border:1px solid rgba(142,204,246,.28)
+}
+.design-v19 .cb-upload-btn:hover{border-color:rgba(110,206,255,.65);color:#fff}
+
+/* 6. Info Tab Mobile Grid Fix: Zero Mid-Word Breaks */
+.design-v19 .cb-info-list{
+  display:grid!important;grid-template-columns:1fr!important;gap:0!important;
+  padding:4px 0!important;border-radius:14px;overflow:hidden;
+  background:linear-gradient(168deg,rgba(13,26,48,.90),rgba(6,13,26,.96));
+  border:1px solid rgba(148,204,248,.16)
+}
+.design-v19 .cb-info-list>div{
+  display:flex!important;align-items:baseline;justify-content:space-between;gap:14px;
+  padding:11px 14px!important;margin:0!important;border:0!important;border-radius:0!important;
+  background:transparent!important;border-bottom:1px solid rgba(142,204,246,.08)!important
+}
+.design-v19 .cb-info-list>div:last-child{border-bottom:0!important}
+.design-v19 .cb-info-list dt{
+  flex:0 0 auto;min-width:96px;font-size:11.5px;font-weight:700;
+  letter-spacing:.03em;color:#82a2be;margin:0!important
+}
+.design-v19 .cb-info-list dd{
+  flex:1 1 auto;min-width:0;margin:0!important;text-align:right;
+  font-size:13px;font-weight:600;color:#eef6ff;
+  word-break:normal!important;overflow-wrap:break-word!important
+}
+@media(min-width:740px){
+  .design-v19 .cb-info-list{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .design-v19 .cb-info-list>div:nth-child(odd){border-right:1px solid rgba(142,204,246,.08)!important}
+}
+
+/* 7. Broadcast Studio Deck: Balanced Actions, Cohesive Modules & Compact Telemetry */
+.design-v19 .studio-deck-hero-actions{
+  display:grid!important;grid-template-columns:1fr!important;gap:8px!important
+}
+.design-v19 .studio-deck-hero-actions>button{width:100%!important;margin:0!important}
+@media(min-width:560px){
+  .design-v19 .studio-deck-hero-actions{
+    grid-template-columns:1.45fr 1fr!important
+  }
+}
+.design-v19 .cb-broadcast-deck .home-tiles{
+  align-items:stretch
+}
+.design-v19 .cb-broadcast-deck .home-tile{
+  min-height:112px
+}
+.design-v19 .cb-broadcast-deck .cb-tile-golive{
+  border-top-color:rgba(142,204,246,.15)!important;
+  box-shadow:0 12px 28px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.065)!important
+}
+.design-v19 .cb-broadcast-deck .cb-status-strip{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important
+}
+.design-v19 .cb-broadcast-deck .studio-telem-pod{
+  padding:10px 10px!important;gap:3px!important;min-width:0
+}
+.design-v19 .cb-broadcast-deck .studio-telem-pod .telem-label{font-size:9.5px;letter-spacing:.06em}
+.design-v19 .cb-broadcast-deck .studio-telem-pod p,
+.design-v19 .cb-broadcast-deck .studio-telem-pod small{
+  font-size:11.5px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}

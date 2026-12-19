@@ -158,7 +158,7 @@ export function createMatchAccumulator({ storage = null } = {}) {
     if (!tk) return;
     if (!log.squads[tk]) log.squads[tk] = { team: tName, teamId: clean(player?.teamId, 20), players: {} };
     if (player?.teamId && !log.squads[tk].teamId) log.squads[tk].teamId = clean(player.teamId, 20);
-    const pk = playerKey({ id: player?.id, name: pName });
+    const pk = resolvePlayerKey(log.squads[tk].players, { id: player?.id, name: pName });
     if (!pk) return;
     const prev = log.squads[tk].players[pk] || {};
     log.squads[tk].players[pk] = {

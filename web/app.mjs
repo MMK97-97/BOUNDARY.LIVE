@@ -1125,14 +1125,14 @@ function accumulatorOrigin() {
   return DEFAULT_CLOUD_RELAY;
 }
 let accumulatedAbort = null;
-async function fetchServerAccumulated(clubId, matchId) {
+async function fetchServerAccumulated(clubId, matchId, { watch = false } = {}) {
   try {
     accumulatedAbort?.abort?.();
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     accumulatedAbort = ctrl;
     const base = accumulatorOrigin();
     if (!base) return null;
-    const url = `${base}/api/score/accumulated?clubId=${encodeURIComponent(clubId)}&matchId=${encodeURIComponent(matchId)}`;
+    const url = `${base}/api/score/accumulated?clubId=${encodeURIComponent(clubId)}&matchId=${encodeURIComponent(matchId)}${watch ? '&watch=1' : ''}`;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
     try {
       const res = await fetch(url, { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) });
@@ -1185,7 +1185,7 @@ async function loadSelectedMatch(input, club, opts = {}) {
     if (!result?.score) throw new Error(result?.error || 'No score data was returned.');
     // Pull any server-side Render accumulated scorecard automatically (works even without studio sign-in!)
     if (!result.score.serverAccumulator && !result.score.cards?.complete) {
-      fetchServerAccumulated(ids.clubId, ids.matchId).then(serverRec => {
+      fetchServerAccumulated(ids.clubId, ids.matchId, { watch: result.score.status !== 'complete' }).then(serverRec => {
         if (serverRec && state.score?.matchId === ids.matchId && state.score?.clubId === ids.clubId) {
           const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
           if (merged) renderScore({ ...result, score: merged, transport: state.scoreTransport || result.transport });

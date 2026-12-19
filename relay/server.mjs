@@ -220,7 +220,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v70', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v70' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v71', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v71' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -236,6 +236,10 @@ const server = http.createServer(async (req, res) => {
     try {
       const ids = validateIds(url.searchParams.get('clubId'), url.searchParams.get('matchId'));
       if (!liveAccumulator) return json(res, 200, { ok: true, enabled: false, found: false, record: null });
+      if (url.searchParams.get('watch') === '1' && liveAccumulator.clubs.includes(ids.clubId)) {
+        liveAccumulator.watchMatch({ clubId: ids.clubId, matchId: ids.matchId });
+        liveAccumulator.pollWatchedOnce().catch(() => {});
+      }
       const record = await liveAccumulator.getAccumulatedViewAsync(ids.clubId, ids.matchId);
       return json(res, 200, { ok: true, enabled: true, found: Boolean(record), record });
     } catch (e) { return json(res, 400, { error: e.message.slice(0, 200) }); }
