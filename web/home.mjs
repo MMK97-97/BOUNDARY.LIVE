@@ -111,7 +111,7 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     }
     if ($('studioDeckSub')) {
       $('studioDeckSub').textContent = s
-        ? ([s.series || `Club ${s.clubId}`, `Match #${s.matchId}`, s.status === 'live' ? 'Live scoring synced' : s.status === 'complete' ? 'Completed · Scorecard only (select a live match to stream)' : (s.stats?.date || 'Scheduled match')].filter(Boolean).join(' · '))
+        ? ([s.series || `Club ${s.clubId}`, `Match #${s.matchId}`, s.status === 'live' ? 'Live scoring synced' : s.status === 'complete' ? 'Completed (select a live match to stream)' : (s.stats?.date || 'Scheduled match')].filter(Boolean).join(' · '))
         : 'Connect cloud, pick a match & stream in 1080p HD with automatic live cricket graphics.';
     }
     if ($('studioDeckLaunch')) {

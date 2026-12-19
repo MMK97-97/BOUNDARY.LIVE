@@ -992,7 +992,7 @@ export function installCricbuzzHub({
       const followed = favorites.isCardFollowed(card);
       const article = el('article', null, 'cb-card' + (featured ? ' cb-hero-card' : '') + (card.active ? ' active' : '') + (followed ? ' is-followed' : '') + ` status-${card.status}`);
       const top = el('div', null, 'cb-card-top');
-      const prefix = (followed ? '★ ' : '') + (featured ? (card.status === 'live' ? 'LIVE SPOTLIGHT · ' : card.status === 'scheduled' ? 'NEXT FIXTURE · ' : 'FEATURED RESULT · ') : '');
+      const prefix = (followed ? '★ ' : '') + (featured ? (card.status === 'live' ? 'LIVE · ' : card.status === 'scheduled' ? 'NEXT · ' : 'FEATURED · ') : '');
       const series = el('span', prefix + (card.fixtureOnly ? `${card.series}${card.ground ? ` · ${card.ground}` : ''}` : `${card.series} · #${card.matchId}`), 'cb-card-series');
       const badge = el(
         'span',
