@@ -4699,3 +4699,149 @@ html,body{max-width:100%;overflow-x:clip}
 .design-v19 #studioDeckPreviewImg{
   display:block;width:100%;max-height:92px;object-fit:contain;border-radius:8px
 }
+
+/* ==========================================================================
+   v68: MK97 12.0 Ultimate Edition — League Form Table & Pulse Strip,
+   Broadcast Share Studio Sheet (1:1 + 9:16 + WhatsApp), Live Audio Alerts,
+   Head-to-Head Form Cards, Studio Live Theme Switcher & Crafted Auth Crest
+   (Strict MK97 Obsidian Deep-Blue, Electric Sky & Champagne Gold; zero green)
+   ========================================================================== */
+
+/* 1. Crafted Intentional Sign-In Brand Emblem Capsule (Zero Accidental Box Seam) */
+.design-v19 .auth-wordmark{
+  width:214px;height:78px;padding:7px 14px;border-radius:18px;margin:0 auto 10px;
+  background:linear-gradient(165deg,#061122 0%,#030914 100%);
+  border:1px solid rgba(186,220,248,.18);
+  box-shadow:0 14px 36px rgba(0,0,0,.62),0 0 26px rgba(10,132,255,.16),inset 0 1px 0 rgba(255,255,255,.14);
+  filter:none;overflow:hidden
+}
+.design-v19 .auth-wordmark>img{
+  mix-blend-mode:normal;filter:contrast(1.06) brightness(1.04);
+  -webkit-mask-image:none;mask-image:none;border-radius:10px
+}
+
+/* 2. Home League Pulse Strip & Expandable Form Table */
+.design-v19 .cb-league-pulse[hidden],
+.design-v19 .cb-standings-panel[hidden]{display:none!important}
+.design-v19 .cb-league-pulse{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 12px;margin-bottom:11px;border-radius:14px;
+  background:linear-gradient(155deg,rgba(13,27,49,.90),rgba(6,13,26,.96));
+  border:1px solid rgba(180,214,248,.15);
+  box-shadow:0 8px 22px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07)
+}
+.design-v19 .cb-pulse-meta{
+  flex:1;min-width:0;font-size:11.5px;font-weight:700;color:#c3ddf2;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.design-v19 .cb-pulse-btn{
+  flex-shrink:0;min-height:30px;padding:4px 11px;border-radius:999px;
+  font-size:11px;font-weight:800;letter-spacing:.02em;
+  background:linear-gradient(135deg,rgba(242,201,93,.18),rgba(14,32,58,.92));
+  border:1px solid rgba(242,201,93,.44);color:#ffea9e
+}
+.design-v19 .cb-pulse-btn:hover,.design-v19 .cb-pulse-btn.active{
+  background:linear-gradient(135deg,#fae08d,#d49d2a);border-color:#ffefc0;color:#07111e
+}
+.design-v19 .cb-standings-panel{
+  margin-bottom:13px;padding:13px;border-radius:18px;
+  background:linear-gradient(165deg,rgba(12,26,48,.94),rgba(5,12,24,.98));
+  border:1px solid rgba(110,196,255,.22);
+  box-shadow:0 16px 38px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.09);
+  animation:mk97-card-rise .18s var(--ease) both
+}
+.design-v19 .cb-standings-head{display:grid;gap:2px;margin-bottom:10px}
+.design-v19 .cb-standings-head strong{font-size:13.5px;font-weight:800;color:#fff}
+.design-v19 .cb-standings-head small{font-size:11px;color:#8aaac5}
+.design-v19 .cb-standings-team-btn{
+  min-height:28px;padding:2px 0;text-align:left;font-size:12.5px;font-weight:750;color:#eef6fd
+}
+.design-v19 .cb-standings-team-btn:hover{color:#7cd4ff;text-decoration:underline}
+
+/* Circular Recent Form Badges (Sapphire W, Muted Crimson L, Slate T — Zero Green) */
+.design-v19 .cb-form-dots{display:inline-flex;align-items:center;gap:4px}
+.design-v19 .cb-fdot{
+  display:inline-grid;place-items:center;width:19px;height:19px;border-radius:6px;
+  font-style:normal;font-size:9.5px;font-weight:900;letter-spacing:0
+}
+.design-v19 .cb-fdot.f-w{
+  background:linear-gradient(135deg,#1ea3ff,#0a68eb);border:1px solid rgba(145,222,255,.55);color:#fff
+}
+.design-v19 .cb-fdot.f-l{
+  background:rgba(220,38,76,.22);border:1px solid rgba(255,104,136,.40);color:#ffb3c3
+}
+.design-v19 .cb-fdot.f-t{
+  background:rgba(148,176,204,.16);border:1px solid rgba(148,176,204,.32);color:#cbd5e1
+}
+
+/* 3. Broadcast Share Studio Sheet */
+.design-v19 .cb-share-sheet{max-width:440px;padding:15px}
+.design-v19 .cb-share-sheet-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:13px
+}
+.design-v19 .cb-share-sheet-head strong{display:block;margin-top:3px;font-size:15px;font-weight:800;color:#fff}
+.design-v19 .cb-share-sheet-grid{display:grid;gap:9px}
+.design-v19 .cb-share-option{
+  width:100%;display:flex;align-items:center;gap:12px;text-align:left;
+  padding:12px 13px;border-radius:15px;min-height:60px;
+  background:rgba(10,22,40,.88);border:1px solid rgba(180,214,244,.16);color:#fff
+}
+.design-v19 .cb-share-option:hover{
+  background:rgba(18,40,70,.96);border-color:rgba(110,206,255,.48);transform:translateY(-1px)
+}
+.design-v19 .cb-share-option.is-gold{
+  background:linear-gradient(135deg,rgba(242,201,93,.16),rgba(12,26,48,.94));
+  border-color:rgba(242,201,93,.44)
+}
+.design-v19 .cb-share-option.is-gold:hover{border-color:#ffefc0}
+.design-v19 .cb-share-icon{
+  width:38px;height:38px;border-radius:11px;flex-shrink:0;display:grid;place-items:center;
+  font-size:18px;font-weight:700;
+  background:rgba(66,197,255,.14);border:1px solid rgba(110,196,255,.30);color:#7cd4ff
+}
+.design-v19 .cb-share-option.is-gold .cb-share-icon{
+  background:rgba(242,201,93,.18);border-color:rgba(242,201,93,.46);color:#fae08a
+}
+.design-v19 .cb-share-option>span:last-child{display:grid;gap:2px;min-width:0}
+.design-v19 .cb-share-option strong{font-size:13.5px;font-weight:800;color:#fff}
+.design-v19 .cb-share-option small{font-size:11px;color:#93b3ce}
+
+/* 4. Live Audio Alerts Active Pill */
+.design-v19 .cb-bar-pill.is-active{
+  background:linear-gradient(135deg,rgba(14,165,233,.28),rgba(10,64,138,.92));
+  border-color:rgba(110,214,255,.65);color:#fff;
+  box-shadow:0 0 14px rgba(56,189,248,.32)
+}
+
+/* 5. Match Center Recent Form & Head-to-Head Card */
+.design-v19 .cb-h2h-card{margin-top:12px}
+.design-v19 .cb-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px}
+.design-v19 .cb-form-team-box{
+  display:grid;gap:5px;padding:10px 12px;border-radius:12px;
+  background:rgba(5,13,26,.78);border:1px solid rgba(180,214,248,.12)
+}
+.design-v19 .cb-form-team-box strong{font-size:13px;font-weight:800;color:#f4faff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .cb-form-team-box small{font-size:11px;font-weight:650;color:#93b3ce}
+.design-v19 .cb-h2h-strip{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:9px 12px;border-radius:11px;
+  background:rgba(242,201,93,.10);border:1px solid rgba(242,201,93,.30)
+}
+.design-v19 .cb-h2h-label{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#efd07a}
+.design-v19 .cb-h2h-strip strong{font-size:12.5px;font-weight:800;color:#fff}
+
+/* 6. Broadcast Studio Live 1-Tap Scorebar Theme Switcher */
+.design-v19 .studio-theme-dots{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
+  margin-top:9px;padding:3px;border-radius:11px;
+  background:rgba(2,7,15,.88);border:1px solid rgba(180,214,244,.12)
+}
+.design-v19 .studio-theme-dots button{
+  min-height:28px;padding:3px 4px;border-radius:8px;border:1px solid transparent;
+  font-size:10.5px;font-weight:800;color:#8aaac5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.design-v19 .studio-theme-dots button:hover:not(.active){color:#e2f2ff;background:rgba(255,255,255,.05)}
+.design-v19 .studio-theme-dots button.active{
+  background:linear-gradient(135deg,#fae08d,#d49d2a);border-color:#ffefc0;color:#07111e;
+  box-shadow:0 3px 10px rgba(242,201,93,.28)
+}

@@ -6,8 +6,10 @@ import { calculateEquation, parseOversToBalls } from './score-graphic.mjs';
 import { matchStreamEligibility } from './score-data.mjs';
 import { knownLeague } from './cricclubs-reference.mjs';
 import { leagueFixturesUrl, filterScheduleMatches } from './cricclubs-schedule.mjs';
-import { buildScoringBreakdown, computeTopPerformers, computeWinProbability, manhattanSvgUri, renderMatchShareCardPng } from './match-visuals.mjs';
+import { buildScoringBreakdown, computeTopPerformers, computeWinProbability, manhattanSvgUri, renderMatchShareCardPng, formatWhatsAppReport } from './match-visuals.mjs';
 import { createFavoritesStore } from './favorites.mjs';
+import { computeLeagueStandings, computeHeadToHead, computeTeamForm } from './league-analytics.mjs';
+import { createMatchAnnouncer } from './match-voice.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -274,9 +276,121 @@ export function installCricbuzzHub({
   let lastCenterSig = '';
   let openingCard = null;
   let onlyFollowing = false;
+  let standingsOpen = false;
+  let lastStandingsSig = '';
   let favRevision = 0;
   let sharingCard = false;
   const favorites = createFavoritesStore();
+  const announcer = createMatchAnnouncer();
+
+  function refreshVoicePill() {
+    const btn = $('cbMatchVoiceBtn');
+    if (!btn) return;
+    const mode = announcer.getMode();
+    btn.textContent = mode === 'voice' ? '🔊 Voice' : mode === 'chimes' ? '🔔 Chimes' : '🔇 Alerts';
+    btn.classList.toggle('is-active', mode !== 'off');
+    btn.title = mode === 'voice'
+      ? 'Live voice callouts + chimes active (tap to mute)'
+      : mode === 'chimes'
+        ? 'Stadium boundary/wicket chimes active (tap for Voice)'
+        : 'Enable live boundary & wicket audio alerts';
+  }
+
+  function closeShareSheet() {
+    if ($('cbShareSheetOverlay')) $('cbShareSheetOverlay').hidden = true;
+  }
+
+  function openShareSheet(scoreObj) {
+    const s = scoreObj || state.score;
+    if (!s) { notice('Load a match first to share.', 'info'); return; }
+    if ($('cbShareSheetTitle')) $('cbShareSheetTitle').textContent = `${s.batting || 'Team A'} vs ${s.bowling || 'Team B'} · #${s.matchId}`;
+    if ($('cbShareSheetOverlay')) $('cbShareSheetOverlay').hidden = false;
+  }
+
+  function renderLeagueStandings() {
+    const pulse = $('cbLeaguePulse');
+    const pulseMeta = $('cbLeaguePulseMeta');
+    const toggleBtn = $('cbStandingsToggle');
+    const panel = $('cbStandingsPanel');
+    if (!pulse || !panel) return;
+    const activeClub = String(state.scheduleClubId || $('clubInput')?.value || '300');
+    const label = leagueShortName(activeClub, state.scheduleLeague);
+    const data = computeLeagueStandings(state.scheduleMatches, { clubId: activeClub });
+    const sig = JSON.stringify([activeClub, standingsOpen, data.totalCompleted, data.leader?.team, data.leader?.won, data.highestTotal?.display, data.table.length]);
+    if (sig === lastStandingsSig) return;
+    lastStandingsSig = sig;
+
+    const hasTable = data.table.length >= 2;
+    pulse.hidden = !hasTable;
+    if (!hasTable) {
+      panel.hidden = true;
+      return;
+    }
+    if (pulseMeta) {
+      const bits = [];
+      if (data.leader) bits.push(`Top Form: ${data.leader.team} (${data.leader.won}W-${data.leader.lost}L)`);
+      if (data.highestTotal) bits.push(`High: ${data.highestTotal.code} ${data.highestTotal.display}`);
+      pulseMeta.textContent = bits.join(' · ') || `${label} · ${data.totalCompleted} recent results`;
+    }
+    if (toggleBtn) {
+      toggleBtn.textContent = standingsOpen ? '✕ Hide Table' : '🏆 Form Table';
+      toggleBtn.setAttribute('aria-expanded', String(standingsOpen));
+      toggleBtn.classList.toggle('active', standingsOpen);
+    }
+    panel.hidden = !standingsOpen;
+    if (!standingsOpen) return;
+
+    const frag = document.createDocumentFragment();
+    const head = el('div', null, 'cb-standings-head');
+    head.append(
+      el('strong', `${label} Recent Form Table`),
+      el('small', `Based on ${data.totalCompleted} recent results · Tap any team to view matches`)
+    );
+    frag.append(head);
+
+    const wrap = el('div', null, 'cb-table-wrap');
+    const tbl = el('table', null, 'cb-table cb-standings-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    for (const [lbl, cls] of [['#', 'num'], ['Team', ''], ['P', 'num'], ['W', 'num'], ['L', 'num'], ['Win%', 'num'], ['Form', 'num']]) {
+      hr.append(el('th', lbl, cls));
+    }
+    thead.append(hr);
+    const tbody = el('tbody');
+    data.table.slice(0, 12).forEach((row, idx) => {
+      const tr = el('tr', null, idx === 0 ? 'cb-row-active cb-standings-row' : 'cb-standings-row');
+      tr.append(el('td', String(idx + 1), 'num'));
+      const teamTd = el('td');
+      const teamBtn = el('button', `${favorites.hasTeam(row.team) ? '★ ' : ''}${row.team}`, 'cb-standings-team-btn');
+      teamBtn.type = 'button';
+      teamBtn.addEventListener('click', () => {
+        hapticTap();
+        matchesQuery = row.team;
+        if ($('cbMatchesSearch')) $('cbMatchesSearch').value = row.team;
+        if ($('cbMatchesSearchClear')) $('cbMatchesSearchClear').hidden = false;
+        setStatusFilter('all');
+        setPage('matches');
+      });
+      teamTd.append(teamBtn);
+      tr.append(teamTd);
+      tr.append(
+        el('td', String(row.played), 'num'),
+        el('td', String(row.won), 'num'),
+        el('td', String(row.lost), 'num'),
+        el('td', `${row.winPct}%`, 'num')
+      );
+      const formTd = el('td', null, 'num');
+      const formWrap = el('span', null, 'cb-form-dots');
+      for (const f of row.form) formWrap.append(el('i', f, `cb-fdot f-${f.toLowerCase()}`));
+      formTd.append(formWrap);
+      tr.append(formTd);
+      tbody.append(tr);
+    });
+    tbl.append(thead, tbody);
+    wrap.append(tbl);
+    frag.append(wrap);
+    panel.replaceChildren(frag);
+  }
 
   function refreshFollowingChip() {
     const btn = $('cbFollowingFilterBtn');
@@ -287,25 +401,28 @@ export function installCricbuzzHub({
     btn.textContent = count > 0 ? `★ My Teams (${count})` : '★ My Teams';
   }
 
-  async function shareBroadcastCard(scoreObj) {
+  async function shareBroadcastCard(scoreObj, format = 'square') {
     const s = scoreObj || state.score;
     if (!s || sharingCard) return;
     sharingCard = true;
+    closeShareSheet();
     const btn = $('cbMatchShareCardBtn');
-    const prevTxt = btn?.textContent || '✦ Share Card';
+    const prevTxt = btn?.textContent || '✦ Share';
     if (btn) { btn.disabled = true; btn.textContent = 'Rendering…'; }
     try {
       const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
-      const blob = await renderMatchShareCardPng(s, { league: leaguePath, formatToss: formatTossText });
-      const filename = `MK97-Match-${s.clubId}-${s.matchId}.png`;
+      const blob = await renderMatchShareCardPng(s, { league: leaguePath, formatToss: formatTossText, format });
+      const suffix = format === 'story' ? '-Story' : '';
+      const filename = `MK97-Match-${s.clubId}-${s.matchId}${suffix}.png`;
+      const dimLabel = format === 'story' ? '1080×1920 Story' : '1080×1080';
       const file = typeof File !== 'undefined' ? new File([blob], filename, { type: 'image/png' }) : null;
       if (file && typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
           title: `${s.batting} vs ${s.bowling} · MK97`,
-          text: formatMatchSummaryText(s)
+          text: formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText })
         });
-        notice('Broadcast match card shared!', 'success');
+        notice(`${dimLabel} broadcast card shared!`, 'success');
       } else {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -316,7 +433,7 @@ export function installCricbuzzHub({
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
-        notice(`Saved 1080×1080 broadcast card (${filename}) — ready for WhatsApp or Instagram!`, 'success');
+        notice(`Saved ${dimLabel} broadcast card (${filename}) — ready for WhatsApp or Instagram!`, 'success');
       }
     } catch (err) {
       if (err?.name !== 'AbortError') notice(err?.message || 'Could not generate broadcast match card.', 'error');
@@ -542,9 +659,47 @@ export function installCricbuzzHub({
     }
   });
 
+  $('cbMatchVoiceBtn')?.addEventListener('click', () => {
+    hapticTap();
+    const next = announcer.cycleMode();
+    refreshVoicePill();
+    notice(
+      next === 'voice'
+        ? 'Live Voice + Chimes enabled for 4s, 6s, wickets & milestones.'
+        : next === 'chimes'
+          ? 'Live stadium chimes enabled for 4s, 6s, wickets & milestones.'
+          : 'Live match audio alerts muted.',
+      'info'
+    );
+  });
+
   $('cbMatchShareCardBtn')?.addEventListener('click', () => {
     hapticTap();
-    shareBroadcastCard(state.score);
+    openShareSheet(state.score);
+  });
+  $('cbShareSheetClose')?.addEventListener('click', closeShareSheet);
+  $('cbShareSheetOverlay')?.addEventListener('click', e => {
+    if (e.target === $('cbShareSheetOverlay')) closeShareSheet();
+  });
+  $('cbShareSquareBtn')?.addEventListener('click', () => shareBroadcastCard(state.score, 'square'));
+  $('cbShareStoryBtn')?.addEventListener('click', () => shareBroadcastCard(state.score, 'story'));
+  $('cbShareWhatsAppBtn')?.addEventListener('click', async () => {
+    closeShareSheet();
+    const s = state.score;
+    if (!s) return;
+    const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
+    try {
+      await navigator.clipboard.writeText(formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText }));
+      notice('WhatsApp match report copied — ready to paste!', 'success');
+    } catch {
+      notice('Clipboard unavailable in this browser.', 'error');
+    }
+  });
+  $('cbStandingsToggle')?.addEventListener('click', () => {
+    hapticTap();
+    standingsOpen = !standingsOpen;
+    lastStandingsSig = '';
+    renderLeagueStandings();
   });
 
   $('cbFollowingFilterBtn')?.addEventListener('click', () => {
@@ -578,6 +733,8 @@ export function installCricbuzzHub({
           e.preventDefault();
           openQuickSearch();
         }
+      } else if (e.key === 'Escape' && $('cbShareSheetOverlay') && !$('cbShareSheetOverlay').hidden) {
+        closeShareSheet();
       } else if (e.key === 'Escape' && $('cbQuickSearchOverlay') && !$('cbQuickSearchOverlay').hidden) {
         closeQuickSearch();
         $('cbQuickSearchBtn')?.focus();
@@ -1858,9 +2015,9 @@ export function installCricbuzzHub({
           notice('Clipboard unavailable in this browser.', 'error');
         }
       });
-      const shareCardBtn = el('button', '✦ Share Graphic', 'secondary');
+      const shareCardBtn = el('button', '✦ Share Studio', 'secondary');
       shareCardBtn.type = 'button';
-      shareCardBtn.addEventListener('click', () => shareBroadcastCard(s));
+      shareCardBtn.addEventListener('click', () => openShareSheet(s));
       const exportBtn = el('button', '⬇ Match JSON', 'secondary');
       exportBtn.type = 'button';
       exportBtn.addEventListener('click', () => exportMatchJson?.(s, leaguePath));
@@ -2035,6 +2192,38 @@ export function installCricbuzzHub({
       }
       frag.append(dl);
 
+      // Head-to-Head & Recent Team Form (derived strictly from real discovered league matches)
+      const tA = s.teams?.[0]?.name || s.batting || '';
+      const tB = s.teams?.[1]?.name || s.bowling || '';
+      const formA = computeTeamForm(state.scheduleMatches, tA);
+      const formB = computeTeamForm(state.scheduleMatches, tB);
+      const h2h = computeHeadToHead(state.scheduleMatches, tA, tB, { excludeMatchId: s.matchId });
+      if (formA || formB || (h2h && h2h.played > 0)) {
+        const fhCard = el('section', null, 'cb-insights-card cb-h2h-card');
+        fhCard.append(el('span', 'RECENT FORM & HEAD-TO-HEAD', 'cb-sub-kicker'));
+        if (formA || formB) {
+          const fGrid = el('div', null, 'cb-form-grid');
+          for (const f of [formA, formB].filter(Boolean)) {
+            const box = el('div', null, 'cb-form-team-box');
+            box.append(el('strong', f.team), el('small', `${f.won}W-${f.lost}L${f.avgRuns ? ` · Avg ${f.avgRuns}` : ''}`));
+            const dots = el('div', null, 'cb-form-dots');
+            for (const ch of f.form) dots.append(el('i', ch, `cb-fdot f-${ch.toLowerCase()}`));
+            box.append(dots);
+            fGrid.append(box);
+          }
+          fhCard.append(fGrid);
+        }
+        if (h2h && h2h.played > 0) {
+          const hBox = el('div', null, 'cb-h2h-strip');
+          hBox.append(
+            el('span', `Prior Meetings (${h2h.played})`, 'cb-h2h-label'),
+            el('strong', `${h2h.teamA} ${h2h.teamAWins} – ${h2h.teamBWins} ${h2h.teamB}${h2h.ties ? ` (${h2h.ties} tie)` : ''}`)
+          );
+          fhCard.append(hBox);
+        }
+        frag.append(fhCard);
+      }
+
       if (Array.isArray(s.squads) && s.squads.length) {
         const hasFullSquad = s.squads.some(sq => (sq.players?.length || 0) >= 6);
         const sqWrap = el('div', null, 'cb-squads-box');
@@ -2074,11 +2263,14 @@ export function installCricbuzzHub({
 
   function update() {
     refreshFollowingChip();
+    refreshVoicePill();
     renderLeaguePills();
     renderStatusPills();
+    renderLeagueStandings();
     renderCarousel();
     renderMatchCenter();
     renderLeagueFeed();
+    announcer.handleScore(state.score);
     const pill = $('cbHeaderLivePill');
     if (pill) {
       const readyCloud = Boolean(state.session && state.info?.encoder?.ready);

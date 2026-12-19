@@ -16,6 +16,18 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
   $('enterStudio').addEventListener('click', () => openStudio());
   $('studioDeckLaunch')?.addEventListener('click', () => openStudio());
   $('homeHeroGoStudio')?.addEventListener('click', () => openStudio());
+  $('studioDeckThemeDots')?.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-deck-theme]');
+    if (!btn) return;
+    const nextTheme = btn.dataset.deckTheme;
+    state.overlayStyle = nextTheme;
+    if ($('overlayStyleSelect')) {
+      $('overlayStyleSelect').value = nextTheme;
+      $('overlayStyleSelect').dispatchEvent(new Event('change'));
+    }
+    deckPreviewKey = '';
+    update();
+  });
   $('backButton').addEventListener('click', home);
   for (const button of document.querySelectorAll('[data-home-panel]')) button.addEventListener('click', () => {
     openStudio(button.dataset.homePanel);
@@ -124,6 +136,9 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
       if (showPreview) {
         const theme = state.overlayStyle || 'gold';
         const ticker = state.overlayTicker || '';
+        for (const btn of document.querySelectorAll('#studioDeckThemeDots [data-deck-theme]')) {
+          btn.classList.toggle('active', btn.dataset.deckTheme === theme);
+        }
         const key = `${s.clubId}:${s.matchId}:${s.runs}:${s.wickets}:${s.overs}:${s.status}:${theme}:${ticker}`;
         if (key !== deckPreviewKey) {
           deckPreviewKey = key;

@@ -253,12 +253,52 @@ function teamInitials(name) {
 }
 
 /**
- * Render a broadcast-grade 1080x1080 PNG match card for WhatsApp / Instagram sharing.
+ * Build a crisp, ready-to-paste WhatsApp / Group Chat match report from real match data.
+ */
+export function formatWhatsAppReport(score, { league = 'FWCWL', formatToss = s => s } = {}) {
+  if (!score) return '';
+  const eq = calculateEquation(score);
+  const { topBatter, topBowler } = computeTopPerformers(score);
+  const header = score.status === 'live'
+    ? `🔴 *LIVE · ${score.series || league}*`
+    : score.status === 'complete'
+      ? `🏆 *FINAL RESULT · ${score.series || league}*`
+      : `📅 *UPCOMING · ${score.series || league}*`;
+
+  const lines = [header];
+  if (score.ground) lines.push(`📍 ${score.ground}${score.totalOvers ? ` · ${score.totalOvers} Overs` : ''}`);
+  lines.push('');
+
+  if (Array.isArray(score.teams) && score.teams.length >= 2) {
+    for (const t of score.teams.slice(0, 2)) {
+      const hasScore = t.runs !== '' && t.runs != null && score.status !== 'scheduled';
+      lines.push(`🏏 *${t.name}*: ${hasScore ? `*${t.runs}/${t.wickets ?? 0}* (${t.overs ?? '—'} ov${t.runRate ? ` · RR ${t.runRate}` : ''})` : 'Yet to bat'}`);
+    }
+  } else {
+    lines.push(`🏏 *${score.batting || 'Team A'}*: *${score.runs}/${score.wickets}* (${score.overs} ov)`);
+  }
+
+  if (score.result) lines.push(`\n✨ *${score.result}*`);
+  else if (eq.isChasing && eq.runsNeeded != null) lines.push(`\n⚡ ${score.batting} need *${eq.runsNeeded}* runs from *${eq.ballsLeft}* balls (Target ${eq.target})`);
+  if (score.stats?.playerOfMatch) lines.push(`⭐ Player of the Match: *${score.stats.playerOfMatch}*`);
+  if (topBatter) lines.push(`🔥 Top Batter: ${topBatter.name} — ${topBatter.runs}${topBatter.notOut ? '*' : ''} (${topBatter.balls}b, SR ${topBatter.sr})`);
+  if (topBowler) lines.push(`🎯 Best Bowler: ${topBowler.name} — ${topBowler.wickets}/${topBowler.runs} (${topBowler.overs} ov, ECO ${topBowler.econ})`);
+  if (score.stats?.toss) lines.push(`🪙 Toss: ${formatToss(score.stats.toss)}`);
+  if (score.stats?.liveYouTubeLink) lines.push(`▶ Watch: ${score.stats.liveYouTubeLink}`);
+  lines.push(`\n— MK97 Cricket Live Studio · Match #${score.matchId}`);
+  return lines.join('\n');
+}
+
+/**
+ * Render a broadcast-grade PNG match card for WhatsApp / Instagram sharing.
+ * Supports 'square' (1080x1080 Feed/WhatsApp) and 'story' (1080x1920 Vertical Story/Status).
  * Pure client-side Canvas; zero uploads.
  */
-export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatToss = s => s } = {}) {
+export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatToss = s => s, format = 'square' } = {}) {
   if (!score || typeof document === 'undefined') throw new Error('Match card export requires a loaded match in the browser.');
-  const W = 1080, H = 1080;
+  const isStory = format === 'story';
+  const W = 1080, H = isStory ? 1920 : 1080;
+  const offsetY = isStory ? 340 : 0;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -318,10 +358,10 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
   // 2. Header Brand & Status Pill
   ctx.fillStyle = '#efd07a';
   ctx.font = '800 22px system-ui, -apple-system, sans-serif';
-  ctx.fillText('MK97 CRICKET LIVE STUDIO', 84, 114);
+  ctx.fillText('MK97 CRICKET LIVE STUDIO', 84, 114 + offsetY);
 
   const statusText = score.status === 'live' ? '● LIVE' : score.status === 'complete' ? 'FINAL RESULT' : 'UPCOMING';
-  const badgeW = 216, badgeH = 48, badgeX = W - 84 - badgeW, badgeY = 82;
+  const badgeW = 216, badgeH = 48, badgeX = W - 84 - badgeW, badgeY = 82 + offsetY;
   roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 24);
   ctx.fillStyle = score.status === 'live' ? '#df153c' : score.status === 'complete' ? 'rgba(242,201,93,0.20)' : 'rgba(66,197,255,0.18)';
   ctx.fill();
@@ -338,7 +378,7 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
   const metaLine = [score.series || league, score.totalOvers ? `${score.totalOvers} Overs` : '', score.ground].filter(Boolean).join('  ·  ');
   ctx.fillStyle = '#97b8d6';
   ctx.font = '600 24px system-ui, -apple-system, sans-serif';
-  ctx.fillText(truncateText(ctx, metaLine || `${league} · Match #${score.matchId}`, W - 168), 84, 162);
+  ctx.fillText(truncateText(ctx, metaLine || `${league} · Match #${score.matchId}`, W - 168), 84, 162 + offsetY);
 
   // 3. Team Score Cards
   const teams = Array.isArray(score.teams) && score.teams.length >= 2
@@ -348,7 +388,7 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
         { name: score.bowling || 'Team B', code: teamInitials(score.bowling), runs: '', wickets: '', overs: '', runRate: '' }
       ];
 
-  const cardYStart = 212;
+  const cardYStart = 212 + offsetY;
   const cardH = 166;
   const cardGap = 24;
   const resLow = String(score.result || '').toLowerCase();
@@ -414,7 +454,7 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
   // 4. Headline / Result Ribbon
   const eq = calculateEquation(score);
   const headline = score.result || (eq.isChasing && eq.runsNeeded != null ? `${score.batting} need ${eq.runsNeeded} runs in ${eq.ballsLeft} balls (Target ${eq.target})` : (formatToss(score.stats?.toss) || `Match #${score.matchId} · ${league}`));
-  const ribY = 594, ribH = 88;
+  const ribY = 594 + offsetY, ribH = 88;
   roundRect(ctx, 84, ribY, W - 168, ribH, 22);
   ctx.fillStyle = score.status === 'live' ? 'rgba(223, 21, 60, 0.20)' : 'rgba(242, 201, 93, 0.14)';
   ctx.fill();
@@ -434,7 +474,7 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
   if (topBatter) cards.push({ kicker: 'TOP BATTER', name: topBatter.name, detail: `${topBatter.runs}${topBatter.notOut ? '*' : ''} (${topBatter.balls}b · SR ${topBatter.sr})` });
   if (topBowler) cards.push({ kicker: 'BEST BOWLER', name: topBowler.name, detail: `${topBowler.wickets}/${topBowler.runs} (${topBowler.overs} ov · ECO ${topBowler.econ})` });
 
-  const perfY = 716;
+  const perfY = 716 + offsetY;
   const shown = cards.slice(0, 2);
   if (shown.length) {
     const colW = shown.length === 2 ? (W - 168 - 22) / 2 : (W - 168);
@@ -456,6 +496,22 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
       ctx.font = '700 22px system-ui, -apple-system, sans-serif';
       ctx.fillText(truncateText(ctx, item.detail, colW - 52), px + 26, perfY + 126);
     });
+  }
+
+  // Extra Story-mode toss & CTA pill
+  if (isStory && score.stats?.toss) {
+    const tossY = perfY + 196;
+    roundRect(ctx, 84, tossY, W - 168, 72, 20);
+    ctx.fillStyle = 'rgba(12, 26, 48, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(180, 214, 248, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#a8c6e0';
+    ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(truncateText(ctx, `Toss: ${formatToss(score.stats.toss)}`, W - 210), W / 2, tossY + 44);
+    ctx.textAlign = 'left';
   }
 
   // 6. Footer Stamp

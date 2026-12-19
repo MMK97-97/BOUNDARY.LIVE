@@ -135,12 +135,16 @@ test('v67 Quick Search, Share Card PNG, Studio Preview, Favorites, and v67 stamp
   const server = fs.readFileSync(path.join(ROOT, 'relay', 'server.mjs'), 'utf8');
   const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
 
-  assert.match(html, /Build v67/);
-  assert.match(sw, /mk97-studio-v67/);
+  const htmlV = Number(html.match(/Build v(\d+)/)?.[1] || 0);
+  const swV = Number(sw.match(/mk97-studio-v(\d+)/)?.[1] || 0);
+  const srvV = Number(server.match(/build:\s*'v(\d+)'/)?.[1] || 0);
+  const pagesV = Number(pages.match(/build:"v(\d+)"/)?.[1] || 0);
+  assert.ok(htmlV >= 67, `Expected Build >= v67, got ${htmlV}`);
+  assert.equal(swV, htmlV);
+  assert.equal(srvV, htmlV);
+  assert.equal(pagesV, htmlV);
   assert.match(sw, /match-visuals\.mjs/);
   assert.match(sw, /favorites\.mjs/);
-  assert.match(server, /build:\s*'v67'/);
-  assert.match(pages, /build:"v67"/);
 
   assert.match(html, /id="cbQuickSearchBtn"/);
   assert.match(html, /id="cbQuickSearchOverlay"/);
