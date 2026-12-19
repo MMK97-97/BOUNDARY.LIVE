@@ -4482,3 +4482,220 @@ html,body{max-width:100%;overflow-x:clip}
 @media(prefers-reduced-motion:reduce){
   .design-v19 .cb-opening-hero,.design-v19 .cb-match-hero,.design-v19 .cb-live-head{animation:none!important}
 }
+
+/* ==========================================================================
+   v67: MK97 11.0 Next-Level Broadcast Intelligence — Command Palette Search,
+   Match Insights & Scoring Breakdown Charts, Live Win Probability Meter,
+   Manhattan Over SVG, Favorite Teams & Broadcast Studio Live Overlay Preview
+   (Strict MK97 Obsidian Deep-Blue, Electric Sky & Champagne Gold; zero green)
+   ========================================================================== */
+
+/* 1. Quick Match & Team Command Palette (Ctrl+K / Header Search) */
+.design-v19 .cb-qsearch-overlay[hidden]{display:none!important}
+.design-v19 .cb-qsearch-overlay{
+  position:fixed;inset:0;z-index:70;
+  display:flex;align-items:flex-start;justify-content:center;
+  padding:max(68px,calc(env(safe-area-inset-top) + 46px)) 14px 24px;
+  background:rgba(2,6,14,.70);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  animation:mk97-menu-in .16s var(--ease) both
+}
+.design-v19 .cb-qsearch-panel{
+  position:relative;overflow:hidden;width:min(540px,100%);max-height:calc(var(--app-vh,100dvh) - 110px);
+  display:flex;flex-direction:column;border-radius:22px;
+  background:linear-gradient(170deg,rgba(14,28,50,.97),rgba(5,12,24,.99));
+  border:1px solid rgba(186,220,248,.22);
+  box-shadow:0 32px 84px rgba(0,0,0,.86),inset 0 1px 0 rgba(255,255,255,.14)
+}
+.design-v19 .cb-qsearch-panel::before{
+  content:'';position:absolute;left:18%;right:18%;top:0;height:1.5px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(66,197,255,.65) 35%,rgba(242,201,93,.78) 50%,rgba(66,197,255,.65) 65%,transparent)
+}
+.design-v19 .cb-qsearch-input-row{
+  display:flex;align-items:center;gap:10px;padding:12px 14px;
+  border-bottom:1px solid rgba(180,214,244,.12)
+}
+.design-v19 .cb-qsearch-input-row>svg{width:18px;height:18px;color:#7cd4ff;flex-shrink:0}
+.design-v19 .cb-qsearch-input-row>input{
+  flex:1;min-width:0;border:0!important;background:none!important;box-shadow:none!important;
+  padding:4px 0!important;min-height:36px!important;font-size:14.5px;font-weight:600;color:#fff
+}
+.design-v19 .cb-qsearch-hint{
+  padding:8px 15px;font-size:11px;font-weight:650;color:#89aac6;
+  background:rgba(3,9,18,.52);border-bottom:1px solid rgba(180,214,244,.08)
+}
+.design-v19 .cb-qsearch-results{
+  overflow-y:auto;padding:10px;display:grid;gap:7px
+}
+.design-v19 .cb-qsearch-item{
+  width:100%;display:flex;flex-direction:column;align-items:stretch;gap:4px;text-align:left;
+  padding:11px 13px;border-radius:14px;min-height:54px;
+  background:rgba(10,22,40,.84);border:1px solid rgba(180,214,244,.13);color:#eef6fd
+}
+.design-v19 .cb-qsearch-item:hover{
+  background:rgba(18,40,70,.95);border-color:rgba(110,206,255,.45);transform:translateY(-1px)
+}
+.design-v19 .cb-qsearch-item.is-jump{
+  background:linear-gradient(135deg,rgba(242,201,93,.18),rgba(14,32,58,.92));
+  border-color:rgba(242,201,93,.46)
+}
+.design-v19 .cb-qsearch-item.is-jump strong{color:#ffea9e}
+.design-v19 .cb-qsearch-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.design-v19 .cb-qsearch-item strong{font-size:13px;font-weight:750;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .cb-qsearch-item small{font-size:11px;color:#93b3ce;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .cb-qsearch-empty{padding:18px 12px;text-align:center;color:#8caac5;font-size:12.5px}
+
+/* 2. Match Center Top Action Bar (Back + 1-Tap Sync + Broadcast Share Card PNG) */
+.design-v19 .cb-back-matches-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:8px 12px;border-radius:14px 14px 0 0
+}
+.design-v19 .cb-match-bar-tools{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.design-v19 .cb-bar-pill{
+  min-height:30px;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.02em;
+  background:rgba(14,32,58,.86);border:1px solid rgba(110,196,255,.32);color:#d7f1ff
+}
+.design-v19 .cb-bar-pill:hover:not(:disabled){background:rgba(22,48,84,.96);border-color:rgba(110,206,255,.60);color:#fff}
+.design-v19 .cb-bar-pill.gold{
+  background:linear-gradient(135deg,rgba(242,201,93,.22),rgba(18,34,60,.94));
+  border-color:rgba(242,201,93,.50);color:#ffea9e
+}
+.design-v19 .cb-bar-pill.gold:hover:not(:disabled){
+  background:linear-gradient(135deg,rgba(242,201,93,.34),rgba(24,44,76,.96));
+  border-color:#ffefc0;color:#fff
+}
+
+/* 3. Favorite Teams Star Toggle & My Teams Filter Chip */
+.design-v19 .cb-status-bar-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.design-v19 .cb-follow-filter-btn{
+  padding:4px 11px;min-height:28px;border-radius:999px;font-size:11px;font-weight:800;
+  background:rgba(255,255,255,.05);border:1px solid rgba(180,214,244,.18);color:#c3ddf2
+}
+.design-v19 .cb-follow-filter-btn:hover{border-color:rgba(242,201,93,.52);color:#ffea9e}
+.design-v19 .cb-follow-filter-btn.active{
+  background:linear-gradient(135deg,#fae08d,#d49d2a);border-color:#ffefc0;color:#07111e;
+  box-shadow:0 4px 14px rgba(242,201,93,.28)
+}
+.design-v19 .cb-fav-star{
+  display:inline-grid;place-items:center;width:26px;height:26px;min-width:26px;min-height:26px;
+  padding:0;border-radius:8px;font-size:14px;line-height:1;
+  background:rgba(255,255,255,.04);border:1px solid rgba(180,214,244,.14);color:#7fa3c4
+}
+.design-v19 .cb-fav-star:hover{border-color:rgba(242,201,93,.48);color:#fae08a}
+.design-v19 .cb-fav-star.active{
+  background:rgba(242,201,93,.18);border-color:rgba(242,201,93,.56);color:#f2c95d;
+  box-shadow:0 0 12px rgba(242,201,93,.28)
+}
+.design-v19 .cb-card.is-followed,.design-v19 .cb-feed-row.is-followed{
+  border-color:rgba(242,201,93,.34)
+}
+
+/* 4. Live Chase Win Probability Meter */
+.design-v19 .cb-winprob-card{
+  display:grid;gap:8px;padding:13px 14px;margin:12px 0;border-radius:15px;
+  background:linear-gradient(160deg,rgba(13,28,50,.92),rgba(6,13,26,.96));
+  border:1px solid rgba(110,196,255,.22);
+  box-shadow:0 10px 26px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.08)
+}
+.design-v19 .cb-winprob-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.design-v19 .cb-winprob-label{font-size:11px;font-weight:750;color:#fae08a}
+.design-v19 .cb-winprob-teams{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-winprob-teams .is-chasing{color:#7cd4ff}
+.design-v19 .cb-winprob-teams .is-defending{color:#f2c95d}
+.design-v19 .cb-winprob-track{
+  height:9px;border-radius:999px;overflow:hidden;
+  background:linear-gradient(90deg,#c48d1e,#f2c95d);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.45)
+}
+.design-v19 .cb-winprob-fill{
+  display:block;height:100%;border-radius:999px 0 0 999px;
+  background:linear-gradient(90deg,#0a68eb,#42c5ff);
+  box-shadow:0 0 12px rgba(66,197,255,.55);
+  transition:width .35s var(--ease)
+}
+
+/* 5. Match Insights Card (Top Performers Spotlight + Team Comparison Bars) */
+.design-v19 .cb-insights-card{
+  display:grid;gap:11px;padding:14px 15px;margin-bottom:13px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(12,26,48,.92),rgba(6,13,26,.96));
+  border:1px solid rgba(180,214,248,.16);
+  box-shadow:0 12px 30px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.08);
+  animation:mk97-card-rise .20s var(--ease) both
+}
+.design-v19 .cb-performers-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px}
+.design-v19 .cb-perf-pod{
+  display:grid;gap:3px;padding:10px 12px;border-radius:12px;
+  background:rgba(5,13,26,.78);border:1px solid rgba(180,214,248,.12)
+}
+.design-v19 .cb-perf-pod.is-bat{border-left:3px solid #f2c95d}
+.design-v19 .cb-perf-pod.is-bowl{border-left:3px solid #42c5ff}
+.design-v19 .cb-perf-pod small{font-size:9.5px;font-weight:850;letter-spacing:.12em;color:#8eadc7}
+.design-v19 .cb-perf-pod.is-bat small{color:#efd07a}
+.design-v19 .cb-perf-pod.is-bowl small{color:#7cd4ff}
+.design-v19 .cb-perf-pod strong{font-size:13.5px;font-weight:800;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.design-v19 .cb-perf-pod span{font-size:11.5px;font-weight:650;color:#b4cfe6;font-variant-numeric:tabular-nums}
+
+.design-v19 .cb-compare-box{display:grid;gap:9px;padding-top:4px;border-top:1px solid rgba(180,214,248,.09)}
+.design-v19 .cb-cmp-row{display:grid;gap:5px}
+.design-v19 .cb-cmp-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:11.5px;font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-cmp-head b{font-weight:800;color:#f1f7ff}
+.design-v19 .cb-cmp-head span{font-size:10.5px;font-weight:700;color:#8aa8c5;text-transform:uppercase;letter-spacing:.06em}
+.design-v19 .cb-cmp-bars{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.design-v19 .cb-cmp-bar{height:7px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden;display:flex}
+.design-v19 .cb-cmp-bar.left{justify-content:flex-end}
+.design-v19 .cb-cmp-bar>i{display:block;height:100%;border-radius:999px}
+.design-v19 .cb-cmp-bar.left>i{background:linear-gradient(270deg,#42c5ff,#0a68eb)}
+.design-v19 .cb-cmp-bar.right>i{background:linear-gradient(90deg,#f2c95d,#c48d1e)}
+
+/* 6. Innings Scoring Breakdown Bar & Manhattan Over Chart */
+.design-v19 .cb-breakdown-box{
+  display:grid;gap:7px;padding:10px 12px;margin:8px 0 10px;border-radius:12px;
+  background:rgba(6,15,28,.80);border:1px solid rgba(180,214,248,.11)
+}
+.design-v19 .cb-breakdown-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.design-v19 .cb-breakdown-head small{font-size:11px;font-weight:750;color:#cde4f7;font-variant-numeric:tabular-nums}
+.design-v19 .cb-breakdown-bar{
+  display:flex;height:9px;border-radius:999px;overflow:hidden;gap:2px;background:rgba(255,255,255,.05)
+}
+.design-v19 .cb-bd-seg{display:block;height:100%;min-width:4px}
+.design-v19 .cb-bd-seg.seg-sixes,.design-v19 .cb-bd-leg.seg-sixes>i{background:#f2c95d}
+.design-v19 .cb-bd-seg.seg-fours,.design-v19 .cb-bd-leg.seg-fours>i{background:#38bdf8}
+.design-v19 .cb-bd-seg.seg-running,.design-v19 .cb-bd-leg.seg-running>i{background:#6366f1}
+.design-v19 .cb-bd-seg.seg-extras,.design-v19 .cb-bd-leg.seg-extras>i{background:#94a3b8}
+.design-v19 .cb-breakdown-legend{display:flex;flex-wrap:wrap;gap:6px 12px}
+.design-v19 .cb-bd-leg{
+  display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:650;color:#bed6ec;
+  font-variant-numeric:tabular-nums
+}
+.design-v19 .cb-bd-leg>i{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+.design-v19 .cb-chart-card{
+  margin-bottom:12px;padding:6px;border-radius:15px;overflow:hidden;
+  background:rgba(6,16,30,.92);border:1px solid rgba(180,214,248,.16);
+  box-shadow:0 10px 26px rgba(0,0,0,.34)
+}
+.design-v19 .cb-manhattan-img{display:block;width:100%;height:auto;border-radius:10px}
+
+/* 7. Broadcast Studio Live On-Air Overlay Mini-Preview */
+.design-v19 .studio-deck-preview[hidden]{display:none!important}
+.design-v19 .studio-deck-preview{
+  margin:0 0 14px;padding:10px 11px;border-radius:15px;
+  background:rgba(3,9,18,.84);border:1px solid rgba(110,196,255,.22);
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.55)
+}
+.design-v19 .studio-preview-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px
+}
+.design-v19 .studio-preview-head>span{
+  font-size:9.5px;font-weight:850;letter-spacing:.15em;color:#8eb2d4
+}
+.design-v19 .studio-preview-head .cb-text-link{font-size:11px;min-height:22px;padding:0 2px}
+.design-v19 #studioDeckPreviewImg{
+  display:block;width:100%;max-height:92px;object-fit:contain;border-radius:8px
+}

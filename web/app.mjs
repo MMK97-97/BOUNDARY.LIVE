@@ -2482,6 +2482,7 @@ cricbuzzUI = installCricbuzzHub({
   openStudio: () => homeUI.openStudio(),
   oneClickStream: card => oneClick.launch(card),
   loadMatch: loadSelectedMatch,
+  refreshScore: () => pollScore(),
   selectLeague: clubId => {
     const league = knownLeague(clubId)?.league || saved('league.' + clubId) || 'FWCWL';
     const known = knownLeague(clubId);

@@ -104,10 +104,14 @@ test('v66 UI & flow upgrades, stepper fix, bottom nav clearance, menu close, and
   const setup = fs.readFileSync(path.join(ROOT, 'web', 'stream-setup.mjs'), 'utf8');
   const hub = fs.readFileSync(path.join(ROOT, 'web', 'cricbuzz-hub.mjs'), 'utf8');
 
-  assert.match(html, /Build v66/);
-  assert.match(sw, /mk97-studio-v66/);
-  assert.match(server, /build:\s*'v66'/);
-  assert.match(pages, /build:"v66"/);
+  const htmlV = Number(html.match(/Build v(\d+)/)?.[1] || 0);
+  const swV = Number(sw.match(/mk97-studio-v(\d+)/)?.[1] || 0);
+  const srvV = Number(server.match(/build:\s*'v(\d+)'/)?.[1] || 0);
+  const pagesV = Number(pages.match(/build:"v(\d+)"/)?.[1] || 0);
+  assert.ok(htmlV >= 66, `Expected Build >= v66, got ${htmlV}`);
+  assert.equal(swV, htmlV);
+  assert.equal(srvV, htmlV);
+  assert.equal(pagesV, htmlV);
 
   assert.match(html, /id="homeMenuClose"/);
   assert.match(html, /Pre-Flight Checklist/);

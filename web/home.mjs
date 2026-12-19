@@ -1,7 +1,8 @@
-import { calculateEquation } from './score-graphic.mjs';
+import { calculateEquation, graphicSvg } from './score-graphic.mjs';
 import { matchStreamEligibility } from './score-data.mjs';
 const $ = id => document.getElementById(id);
 export function installHome({ state, ui, loadMatch, notice, onView = () => {} }) {
+  let deckPreviewKey = '';
   function openStudio(panel) {
     if (!panel) ui.closeDrawer();
     $('home').hidden = true; $('studio').hidden = false; document.body.classList.remove('at-home');
@@ -117,6 +118,21 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     $('telemPodRelay')?.classList.toggle('ready', cloudReady);
     $('telemPodPlatform')?.classList.toggle('ready', ready.length > 0);
     $('telemPodCamera')?.classList.toggle('ready', Boolean(state.camera));
+    if ($('studioDeckPreview') && $('studioDeckPreviewImg')) {
+      const showPreview = Boolean(s && !(state.coolMode && state.live));
+      $('studioDeckPreview').hidden = !showPreview;
+      if (showPreview) {
+        const theme = state.overlayStyle || 'gold';
+        const ticker = state.overlayTicker || '';
+        const key = `${s.clubId}:${s.matchId}:${s.runs}:${s.wickets}:${s.overs}:${s.status}:${theme}:${ticker}`;
+        if (key !== deckPreviewKey) {
+          deckPreviewKey = key;
+          const svg = graphicSvg(s, null, true, '', { width: 1920, height: 1080 }, theme, ticker)
+            .replace('height="1080" viewBox="0 0 1920 1080"', 'height="236" viewBox="0 844 1920 236"');
+          $('studioDeckPreviewImg').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+      }
+    }
   }
   update();
   return { update, openStudio, home };
