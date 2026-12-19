@@ -78,14 +78,16 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     $('homeConnection').textContent = state.live ? 'Sending video' : state.session ? 'Relay online' : 'Studio offline';
     $('homeConnection').classList.toggle('online', Boolean(state.session));
     $('homeConnection').classList.toggle('live', Boolean(state.live));
+    const matchElig = s ? matchStreamEligibility(s) : null;
+    const matchStreamable = Boolean(s && !s.stale && matchElig?.allowed);
     if ($('studioDeckHero')) {
       $('studioDeckHero').classList.toggle('is-live', Boolean(state.live));
-      $('studioDeckHero').classList.toggle('is-ready', Boolean(cloudReady && ready.length));
+      $('studioDeckHero').classList.toggle('is-ready', Boolean(cloudReady && ready.length && (!s || matchStreamable)));
     }
     if ($('studioDeckBadge')) {
       $('studioDeckBadge').replaceChildren();
       const led = document.createElement('i');
-      const badgeLabel = state.live ? 'ON AIR · LIVE' : cloudReady && ready.length ? 'READY TO STREAM' : state.session ? 'CLOUD CONNECTED' : 'STANDBY';
+      const badgeLabel = state.live ? 'ON AIR · LIVE' : cloudReady && ready.length && (!s || matchStreamable) ? 'READY TO STREAM' : state.session ? 'CLOUD CONNECTED' : 'STANDBY';
       $('studioDeckBadge').append(led, document.createTextNode(badgeLabel));
       $('studioDeckBadge').className = 'studio-deck-badge' + (state.live ? ' is-live' : cloudReady ? ' is-ready' : '');
     }
@@ -96,12 +98,18 @@ export function installHome({ state, ui, loadMatch, notice, onView = () => {} })
     }
     if ($('studioDeckSub')) {
       $('studioDeckSub').textContent = s
-        ? ([s.series || `Club ${s.clubId}`, `Match #${s.matchId}`, s.status === 'live' ? 'Live scoring synced' : s.status === 'complete' ? 'Completed · Scorecard mode' : (s.stats?.date || 'Scheduled match')].filter(Boolean).join(' · '))
+        ? ([s.series || `Club ${s.clubId}`, `Match #${s.matchId}`, s.status === 'live' ? 'Live scoring synced' : s.status === 'complete' ? 'Completed · Scorecard only (select a live match to stream)' : (s.stats?.date || 'Scheduled match')].filter(Boolean).join(' · '))
         : 'Connect cloud, pick a match & stream in 1080p HD with automatic live cricket graphics.';
+    }
+    if ($('studioDeckLaunch')) {
+      const previewOnly = Boolean(s && !matchStreamable && !state.live);
+      $('studioDeckLaunch').classList.toggle('is-preview', previewOnly);
+      const span = $('studioDeckLaunch').querySelector('span');
+      if (span) span.textContent = state.live ? 'Return to On-Air Studio →' : previewOnly ? 'Open Camera Preview →' : 'Launch Live Studio →';
     }
     const sysPairs = [
       ['deckSysCloud', cloudReady],
-      ['deckSysMatch', Boolean(s && !s.stale)],
+      ['deckSysMatch', matchStreamable],
       ['deckSysPlatform', ready.length > 0],
       ['deckSysCamera', Boolean(state.camera)]
     ];

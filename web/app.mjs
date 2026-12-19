@@ -263,6 +263,8 @@ function renderNotifications() {
     badge.textContent = count > 9 ? '9+' : String(count);
     badge.classList.toggle('has-live', liveAlerts.length > 0);
   }
+  if ($('notifMarkRead')) $('notifMarkRead').disabled = unread === 0;
+  if ($('notifClear')) $('notifClear').disabled = items.length === 0;
   if (summary) {
     summary.textContent = unread
       ? `${unread} unread alert${unread === 1 ? '' : 's'}${liveAlerts.length ? ` · ${liveAlerts.length} live` : ''}`
@@ -368,6 +370,15 @@ $('notificationsButton')?.addEventListener('click', () => {
 $('notifMarkRead')?.addEventListener('click', () => {
   notifications.markAllRead();
   renderNotifications();
+});
+const openHeaderStatus = () => {
+  if (state.live) homeUI?.openStudio?.();
+  else if (state.session) cricbuzzUI?.setPage?.('studio');
+  else ui?.panel?.('settings');
+};
+$('cbHeaderLivePill')?.addEventListener('click', openHeaderStatus);
+$('cbHeaderLivePill')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHeaderStatus(); }
 });
 $('notifClear')?.addEventListener('click', () => {
   notifications.clear();
@@ -1100,17 +1111,24 @@ function accumulatorOrigin() {
   }
   return DEFAULT_CLOUD_RELAY;
 }
+let accumulatedAbort = null;
 async function fetchServerAccumulated(clubId, matchId) {
   try {
+    accumulatedAbort?.abort?.();
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    accumulatedAbort = ctrl;
     const base = accumulatorOrigin();
     if (!base) return null;
     const url = `${base}/api/score/accumulated?clubId=${encodeURIComponent(clubId)}&matchId=${encodeURIComponent(matchId)}`;
-    const init = { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' } };
-    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(4500);
-    const res = await fetch(url, init);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data?.ok && data.found && data.record ? data.record : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+    try {
+      const res = await fetch(url, { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.ok && data.found && data.record ? data.record : null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   } catch { return null; }
 }
 
@@ -1153,12 +1171,14 @@ async function loadSelectedMatch(input, club, opts = {}) {
     }
     if (!result?.score) throw new Error(result?.error || 'No score data was returned.');
     // Pull any server-side Render accumulated scorecard automatically (works even without studio sign-in!)
-    fetchServerAccumulated(ids.clubId, ids.matchId).then(serverRec => {
-      if (serverRec && state.score?.matchId === ids.matchId && state.score?.clubId === ids.clubId) {
-        const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
-        if (merged) renderScore({ ...result, score: merged, transport: state.scoreTransport || result.transport });
-      }
-    }).catch(() => {});
+    if (!result.score.serverAccumulator && !result.score.cards?.complete) {
+      fetchServerAccumulated(ids.clubId, ids.matchId).then(serverRec => {
+        if (serverRec && state.score?.matchId === ids.matchId && state.score?.clubId === ids.clubId) {
+          const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
+          if (merged) renderScore({ ...result, score: merged, transport: state.scoreTransport || result.transport });
+        }
+      }).catch(() => {});
+    }
     // When connected to Render cloud studio, register live or upcoming matches for server-side ball-by-ball recording
     if (state.session && result.score.status !== 'complete') {
       api('/api/live-accumulator/watch', {

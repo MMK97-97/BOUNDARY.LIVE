@@ -59,6 +59,22 @@ export function formatEconomy(runs, overs) {
   return ((Number(runs) * 6) / b).toFixed(2);
 }
 
+const CRICKET_ACRONYMS = new Set(['CC', 'XI', 'FWCWL', 'TPL', 'TCL', 'RPC', 'FPC', 'FPCC', 'ICAT', 'RBCC', 'DLS', 'USA', 'UK', 'SC', 'FC', 'CA', 'FL', 'TX', 'NY', 'NJ', 'II', 'III']);
+const LOWER_WORDS = new Set(['won', 'the', 'toss', 'and', 'elected', 'chose', 'decided', 'opted', 'opt', 'to', 'bat', 'bowl', 'field', 'first', 'of', 'in', 'at', 'by', 'for', 'vs']);
+export function formatTossText(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.length <= 6 || s !== s.toUpperCase() || !/[A-Z]{3}/.test(s)) return s;
+  return s.split(/(\s+)/).map((tok, idx) => {
+    if (!tok.trim()) return tok;
+    const cleanWord = tok.replace(/[^A-Za-z0-9]/g, '');
+    if (CRICKET_ACRONYMS.has(cleanWord)) return tok;
+    const low = tok.toLowerCase();
+    if (idx > 0 && LOWER_WORDS.has(low.replace(/[^a-z]/g, ''))) return low;
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  }).join('');
+}
+
 export function ballTone(raw) {
   const b = String(raw ?? '').trim().toUpperCase();
   if (b === '4' || /^4[A-Z]+/.test(b) || /NB\+?4/.test(b)) return 'four';
@@ -250,6 +266,7 @@ export function installCricbuzzHub({
   let lastCarouselSig = '';
   let lastFeedSig = '';
   let lastCenterSig = '';
+  let openingCard = null;
 
   function setPage(nextPage, { scrollTop = true } = {}) {
     if (!['home', 'matches', 'studio', 'match'].includes(nextPage)) return;
@@ -425,18 +442,28 @@ export function installCricbuzzHub({
       notice('Stop the active stream before switching matches.', 'error');
       return false;
     }
+    const targetTab = preferredTab || (card.status === 'complete' ? 'scorecard' : 'live');
+    matchReturnPage = fromMatches || activePage === 'matches' ? 'matches' : 'home';
     if (!card.active) {
+      openingCard = card;
+      activeTab = targetTab;
+      setPage('match');
+      setTab(targetTab);
       try {
         await loadMatch(card.matchId, card.clubId, card.raw ? { allowScheduled: true, fromSchedule: true, scheduleHint: card.raw } : {});
       } catch (err) {
+        openingCard = null;
+        setPage(matchReturnPage, { scrollTop: false });
         notice(err?.message || 'Could not load match.', 'error');
         return false;
+      } finally {
+        openingCard = null;
+        lastCenterSig = '';
       }
+    } else {
+      setPage('match');
     }
-    const targetTab = preferredTab || (card.status === 'complete' ? 'scorecard' : 'live');
     setTab(targetTab);
-    matchReturnPage = fromMatches || activePage === 'matches' ? 'matches' : 'home';
-    setPage('match');
     return true;
   }
 
@@ -555,7 +582,7 @@ export function installCricbuzzHub({
       const bInfo = el('button', 'Info', 'cb-link-btn'); bInfo.type = 'button';
       bCard.addEventListener('click', () => openCardMatch(card, 'scorecard'));
       bInfo.addEventListener('click', () => openCardMatch(card, 'info'));
-      foot.append(bCard, bInfo, el('span', 'Scorecard only', 'cb-lock-pill'));
+      foot.append(bCard, bInfo, el('span', 'Scorecard only', 'cb-meta-tag'));
       return foot;
     }
 
@@ -764,9 +791,9 @@ export function installCricbuzzHub({
         const actions = el('div', null, 'cb-quiet-actions');
         const schChip = el('button', `Schedule (${scheduled})`, 'cb-quiet-chip'); schChip.type = 'button';
         schChip.addEventListener('click', () => setHomeTab('scheduled'));
-        const idChip = el('button', '+ Match ID', 'cb-quiet-chip primary-chip'); idChip.type = 'button';
-        idChip.addEventListener('click', () => ui?.panel('match'));
-        actions.append(schChip, idChip);
+        const resChip = el('button', `Results (${complete})`, 'cb-quiet-chip primary-chip'); resChip.type = 'button';
+        resChip.addEventListener('click', () => setHomeTab('complete'));
+        actions.append(schChip, resChip);
         quiet.append(copy, actions);
         frag.append(quiet);
 
@@ -953,10 +980,15 @@ export function installCricbuzzHub({
         const scBtn = el('button', 'Scorecard', 'cb-link-btn cb-link-primary'); scBtn.type = 'button';
         scBtn.addEventListener('click', () => openCardMatch(card, 'scorecard', { fromMatches: true }));
         leftActions.append(scBtn);
+        if (card.status === 'complete') {
+          const infoBtn = el('button', 'Info', 'cb-link-btn'); infoBtn.type = 'button';
+          infoBtn.addEventListener('click', () => openCardMatch(card, 'info', { fromMatches: true }));
+          leftActions.append(infoBtn);
+        }
         actions.append(leftActions);
 
         if (card.status === 'complete') {
-          actions.append(el('span', 'Scorecard only', 'cb-lock-pill'));
+          actions.append(el('span', 'Scorecard only', 'cb-meta-tag'));
         } else if (card.streamAllowed) {
           const btnText = card.fixtureOnly ? 'Match ID →' : (card.streamCtaLabel || (card.status === 'live' ? '⚡ Stream Live' : '⚡ 1-Click Stream'));
           const btnClass = card.fixtureOnly ? 'cb-stream-btn' : card.status === 'live' ? 'cb-stream-btn is-live-oneclick' : 'cb-stream-btn is-armed-oneclick';
@@ -1014,6 +1046,43 @@ export function installCricbuzzHub({
     const tabsBox = $('cbTabs');
     if (!bodyBox) return;
     const s = state.score;
+    const showOpening = Boolean(openingCard && (!s || String(s.matchId) !== String(openingCard.matchId) || String(s.clubId) !== String(openingCard.clubId)));
+    if (showOpening) {
+      if (emptyBox) emptyBox.hidden = true;
+      if (tabsBox) tabsBox.hidden = false;
+      bodyBox.hidden = false;
+      const previewSig = `opening:${openingCard.clubId}:${openingCard.matchId}:${activeTab}`;
+      if (previewSig !== lastCenterSig) {
+        lastCenterSig = previewSig;
+        const pFrag = document.createDocumentFragment();
+        const hero = el('div', null, 'cb-match-hero cb-opening-hero');
+        const hTop = el('div', null, 'cb-match-hero-top');
+        hTop.append(
+          el('span', `${openingCard.series || 'CricClubs'} · #${openingCard.matchId}`, 'cb-match-hero-meta'),
+          el('span', openingCard.status === 'live' ? '● LIVE' : openingCard.status === 'complete' ? 'FINAL' : 'SCHEDULED', `cb-pill ${openingCard.status || 'live'}`)
+        );
+        const grid = el('div', null, 'cb-match-hero-scores');
+        for (const [ti, name, code, scoreStr] of [[0, openingCard.team1, openingCard.t1Code, openingCard.t1Score], [1, openingCard.team2, openingCard.t2Code, openingCard.t2Score]]) {
+          const row = el('div', null, 'cb-match-hero-team');
+          const left = el('span', null, 'cb-team-left');
+          left.append(el('i', String(code || teamMonogram(name)).slice(0, 3), `cb-flag cb-flag-sm cb-flag-${teamCrestTone(name, ti)}`), el('strong', name || 'Team'));
+          const right = el('span', null, 'cb-match-hero-val');
+          const parts = splitScoreDisplay(scoreStr);
+          right.append(el('b', parts.main || (openingCard.status === 'scheduled' ? 'TBA' : '—')));
+          if (parts.meta) right.append(el('small', `(${parts.meta})`));
+          row.append(left, right);
+          grid.append(row);
+        }
+        hero.append(hTop, grid);
+        if (openingCard.summary) hero.append(el('p', openingCard.summary, 'cb-match-hero-result'));
+        const sk = el('div', null, 'cb-card cb-skeleton-card');
+        sk.setAttribute('aria-hidden', 'true');
+        sk.append(el('div', null, 'cb-skel-line cb-skel-top'), el('div', null, 'cb-skel-line cb-skel-row'), el('div', null, 'cb-skel-line cb-skel-row short'));
+        pFrag.append(hero, sk);
+        bodyBox.replaceChildren(pFrag);
+      }
+      return;
+    }
     if (emptyBox) emptyBox.hidden = Boolean(s);
     if (tabsBox) tabsBox.hidden = !s;
     bodyBox.hidden = !s;
@@ -1084,9 +1153,8 @@ export function installCricbuzzHub({
       const rates = el('div', null, 'cb-live-rates');
       if (!eq.isScheduled) {
         rates.append(el('span', `CRR ${eq.crr}`));
-        if (eq.isComplete) rates.append(el('span', 'FINAL', 'final'));
-        else if (eq.isChasing && eq.rrr) rates.append(el('span', `REQ ${eq.rrr}`, 'req'));
-        else if (!eq.isChasing) rates.append(el('span', `PROJ ${eq.projected}`));
+        if (!eq.isComplete && eq.isChasing && eq.rrr) rates.append(el('span', `REQ ${eq.rrr}`, 'req'));
+        else if (!eq.isComplete && !eq.isChasing) rates.append(el('span', `PROJ ${eq.projected}`));
       }
       scoreRow.append(rates);
       head.append(scoreRow);
@@ -1112,7 +1180,7 @@ export function installCricbuzzHub({
 
       if (Array.isArray(s.balls) && s.balls.length) {
         const rail = el('div', null, 'cb-recent-rail');
-        rail.append(el('span', 'Recent', 'cb-recent-label'));
+        rail.append(el('span', s.status === 'complete' ? 'Last Over' : 'Recent', 'cb-recent-label'));
         const list = el('div', null, 'cb-recent-balls');
         for (const raw of s.balls.slice(-12)) {
           const txt = String(raw) === '.' ? '0' : String(raw);
@@ -1159,9 +1227,9 @@ export function installCricbuzzHub({
       }
 
       const metaItems = [];
-      if (s.stats?.partnership?.runs != null) metaItems.push(['Partnership', `${s.stats.partnership.runs} (${s.stats.partnership.balls ?? '—'})`]);
-      if (s.lastOut?.name) metaItems.push(['Last Wkt', `${s.lastOut.name} ${s.lastOut.runs ?? ''}${s.lastOut.balls != null ? `(${s.lastOut.balls})` : ''}`]);
-      if (s.stats?.toss) metaItems.push(['Toss', s.stats.toss]);
+      if (s.stats?.partnership?.runs != null) metaItems.push([s.status === 'complete' ? 'Final Stand' : 'Partnership', `${s.stats.partnership.runs} (${s.stats.partnership.balls ?? '—'})`]);
+      if (s.lastOut?.name && Number(s.wickets) > 0) metaItems.push(['Last Wkt', `${s.lastOut.name} ${s.lastOut.runs ?? ''}${s.lastOut.balls != null ? `(${s.lastOut.balls})` : ''}`]);
+      if (s.stats?.toss) metaItems.push(['Toss', formatTossText(s.stats.toss)]);
       if (metaItems.length) {
         const strip = el('div', null, 'cb-key-stats');
         for (const [k, v] of metaItems) {
@@ -1249,7 +1317,7 @@ export function installCricbuzzHub({
 
       const heroPills = el('div', null, 'cb-match-hero-pills');
       if (s.stats?.playerOfMatch) heroPills.append(el('span', `★ PoM: ${s.stats.playerOfMatch}`, 'cb-hero-chip gold'));
-      if (s.stats?.toss) heroPills.append(el('span', `Toss: ${s.stats.toss}`, 'cb-hero-chip'));
+      if (s.stats?.toss) heroPills.append(el('span', `Toss: ${formatTossText(s.stats.toss)}`, 'cb-hero-chip'));
       if (s.stats?.isDls || Number(s.stats?.parScore) > 0) heroPills.append(el('span', `DLS Par: ${s.stats.parScore}`, 'cb-hero-chip'));
       if (s.stats?.liveYouTubeLink) {
         const yt = el('a', '▶ YouTube Video ↗', 'cb-hero-chip yt');
@@ -1294,7 +1362,7 @@ export function installCricbuzzHub({
         if (inn.complete) headLeft.append(el('span', 'Full Card', 'cb-inn-badge complete'));
         else if (inn.serverAccumulated && inn.bowlingReconciled) headLeft.append(el('span', 'Auto-Recorded · Full', 'cb-inn-badge complete'));
         else if (inn.serverAccumulated) headLeft.append(el('span', 'Auto-Recorded', 'cb-inn-badge complete'));
-        else if (inn.batting?.length || inn.bowlers?.length) headLeft.append(el('span', 'Live Feed', 'cb-inn-badge'));
+        else if (inn.batting?.length || inn.bowlers?.length) headLeft.append(el('span', s.status === 'complete' ? 'Match Feed' : 'Live Feed', 'cb-inn-badge'));
         sum.append(
           headLeft,
           el('span', `${inn.runs ?? '—'}-${inn.wickets ?? '—'} (${inn.overs ?? '—'} Ov)`, 'cb-innings-total')
@@ -1321,7 +1389,7 @@ export function installCricbuzzHub({
           const sumBox = el('div', null, 'cb-innings-summary-box');
           sumBox.append(
             el('div', `${inn.team || `Innings ${idx + 1}`}: ${inn.runs ?? '—'}/${inn.wickets ?? '—'} in ${inn.overs ?? '—'} overs${inn.runRate ? ` · RR ${inn.runRate}` : ''}`, 'cb-inn-sum-main'),
-            el('small', 'Team total synced from CricClubs live feed. Upcoming matches are automatically recorded ball-by-ball by your Render cloud server so all batters & bowlers stay saved.')
+            el('small', 'Team total synced from CricClubs. Upcoming matches are automatically captured ball-by-ball by MK97 Cloud Auto-Recorder so full batting & bowling tables remain saved.')
           );
           det.append(sumBox);
         }
@@ -1337,7 +1405,7 @@ export function installCricbuzzHub({
           ].filter(Boolean);
           exRow.append(
             el('span', 'Extras'),
-            el('strong', `${inn.extras.total || '0'}${parts.length ? ` (${parts.join(', ')})` : ''}`)
+            el('strong', `${inn.extras.total || '0'}${parts.length ? ` (${parts.join(', ')})` : inn.extras.text ? ` (${inn.extras.text})` : ''}`)
           );
           det.append(exRow);
         }
@@ -1419,7 +1487,7 @@ export function installCricbuzzHub({
       }
 
       const scActions = el('div', null, 'cb-live-actions');
-      const copyCardBtn = el('button', '📋 Copy Score Summary', 'primary');
+      const copyCardBtn = el('button', 'Copy Summary', 'primary');
       copyCardBtn.type = 'button';
       copyCardBtn.addEventListener('click', async () => {
         try {
@@ -1535,8 +1603,10 @@ export function installCricbuzzHub({
       } else {
         const empty = el('div', null, 'cb-comm-empty');
         empty.append(
-          el('strong', 'Live Ball-by-Ball Feed'),
-          el('p', 'CricClubs live summary feed shows recent balls below; full delivery commentary & over-by-over breakdown appear automatically when scraped or imported from CricClubs.')
+          el('strong', s.status === 'complete' ? 'Match Ball-by-Ball' : 'Live Ball-by-Ball Feed'),
+          el('p', s.status === 'complete'
+            ? 'Final over balls from CricClubs are shown below. Full delivery commentary appears automatically for matches recorded live or imported.'
+            : 'Recent deliveries from CricClubs live feed appear below; full over-by-over commentary updates automatically as the match progresses.')
         );
         if (Array.isArray(s.balls) && s.balls.length) {
           const ballsRow = el('div', null, 'cb-recent-balls');
@@ -1553,14 +1623,16 @@ export function installCricbuzzHub({
       const streamPolicy = elig.allowed
         ? (s.status === 'live' ? 'Available now (Live match)' : 'Available today (Match day)')
         : (s.status === 'complete' ? 'Disabled (Completed match · Scorecard only)' : elig.message);
+      const schedFallback = (state.scheduleMatches || []).find(m => String(m.clubId) === String(s.clubId) && String(m.matchId) === String(s.matchId));
+      const dateDisplay = [s.stats?.date || schedFallback?.date, s.stats?.startTime].filter(Boolean).join(' · ') || '—';
       const rows = [
         ['Match', `${s.batting || 'Team A'} vs ${s.bowling || 'Team B'}`],
         ['Series', [s.series || 'CricClubs League', s.stats?.division].filter(Boolean).join(' · ')],
         ['Match ID', `#${s.matchId} · Club ${s.clubId} (${leaguePath})`],
         ['Format', [s.stats?.matchType, s.totalOvers ? `${s.totalOvers} Overs` : '', s.stats?.ballType].filter(Boolean).join(' · ') || '—'],
-        ['Venue', s.ground || '—'],
-        ['Date & Time', [s.stats?.date, s.stats?.startTime].filter(Boolean).join(' · ') || '—'],
-        ['Toss', s.stats?.toss || '—'],
+        ['Venue', s.ground || schedFallback?.ground || '—'],
+        ['Date & Time', dateDisplay],
+        ['Toss', formatTossText(s.stats?.toss) || '—'],
         ['Status', s.result || (s.status === 'complete' ? 'Completed' : s.status === 'scheduled' ? 'Scheduled' : 'Live')],
         ...(s.stats?.playerOfMatch ? [['Player of Match', s.stats.playerOfMatch]] : []),
         ...(s.stats?.umpires ? [['Umpires', s.stats.umpires]] : []),
@@ -1568,7 +1640,7 @@ export function installCricbuzzHub({
         ...(s.stats?.matchReferee ? [['Match Referee', s.stats.matchReferee]] : []),
         ...(s.stats?.isDls || Number(s.stats?.parScore) > 0 ? [['DLS Par Score', s.stats.parScore || 'Active']] : []),
         ['Broadcast', streamPolicy],
-        ...(s.serverAccumulator ? [['Cloud Recorder', `Render Server · ${s.serverAccumulator.pollsRecorded || 0} snapshots (${s.serverAccumulator.backend || 'live'})${s.serverAccumulator.observedFromStart ? ' · Recorded from Ball 1' : ''}`]] : []),
+        ...(s.serverAccumulator ? [['Cloud Recorder', `MK97 Cloud · ${s.serverAccumulator.pollsRecorded || 0} snapshots${s.serverAccumulator.observedFromStart ? ' · From Ball 1' : ''}`]] : []),
         ['Data Source', `${s.source || 'CricClubs'} · Updated ${new Date(s.fetchedAt).toLocaleTimeString()}`]
       ];
       for (const [k, v] of rows) {
@@ -1589,8 +1661,9 @@ export function installCricbuzzHub({
       frag.append(dl);
 
       if (Array.isArray(s.squads) && s.squads.length) {
+        const hasFullSquad = s.squads.some(sq => (sq.players?.length || 0) >= 6);
         const sqWrap = el('div', null, 'cb-squads-box');
-        sqWrap.append(el('span', 'PLAYING XI & SQUADS', 'cb-sub-kicker'));
+        sqWrap.append(el('span', hasFullSquad ? 'PLAYING XI & SQUADS' : 'PLAYERS RECORDED', 'cb-sub-kicker'));
         const grid = el('div', null, 'cb-squads-grid');
         for (const sq of s.squads) {
           const card = el('div', null, 'cb-squad-card');
@@ -1632,8 +1705,11 @@ export function installCricbuzzHub({
     renderLeagueFeed();
     const pill = $('cbHeaderLivePill');
     if (pill) {
-      pill.textContent = state.live ? '● ON AIR' : state.score?.status === 'live' ? '● LIVE' : 'STUDIO';
-      pill.className = 'cb-header-pill' + (state.live ? ' on-air' : state.score?.status === 'live' ? ' live' : '');
+      const readyCloud = Boolean(state.session && state.info?.encoder?.ready);
+      const pillMode = state.live ? 'on-air' : state.score?.status === 'live' ? 'live' : readyCloud ? 'ready' : 'offline';
+      pill.textContent = pillMode === 'on-air' ? '● ON AIR' : pillMode === 'live' ? '● LIVE' : pillMode === 'ready' ? '● READY' : 'OFFLINE';
+      pill.className = `cb-header-pill ${pillMode}`;
+      pill.title = pillMode === 'offline' ? 'Tap to connect cloud studio' : 'Open Broadcast Studio';
     }
   }
 

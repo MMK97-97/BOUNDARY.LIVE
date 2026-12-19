@@ -403,10 +403,14 @@ test('v65 build stamps, Render env vars, endpoints, and Match Center Auto-Record
   const hub = fs.readFileSync(path.join(ROOT, 'web', 'cricbuzz-hub.mjs'), 'utf8');
   const app = fs.readFileSync(path.join(ROOT, 'web', 'app.mjs'), 'utf8');
 
-  assert.match(html, /Build v65/);
-  assert.match(sw, /mk97-studio-v65/);
-  assert.match(server, /build:\s*'v65'/);
-  assert.match(pages, /build:"v65"/);
+  const htmlV = Number(html.match(/Build v(\d+)/)?.[1] || 0);
+  const swV = Number(sw.match(/mk97-studio-v(\d+)/)?.[1] || 0);
+  const srvV = Number(server.match(/build:\s*'v(\d+)'/)?.[1] || 0);
+  const pagesV = Number(pages.match(/build:"v(\d+)"/)?.[1] || 0);
+  assert.ok(htmlV >= 65, `Expected Build >= v65, got ${htmlV}`);
+  assert.equal(swV, htmlV);
+  assert.equal(srvV, htmlV);
+  assert.equal(pagesV, htmlV);
   assert.match(server, /\/api\/score\/accumulated/);
   assert.match(server, /\/api\/live-accumulator\/status/);
   assert.match(server, /\/api\/live-accumulator\/watch/);
@@ -449,7 +453,7 @@ test('v65 relay HTTP server exposes /api/live-accumulator/status, /api/score/acc
     assert.ok(ready, `Relay server failed to boot: ${stderr}`);
 
     const build = await (await fetch(`http://127.0.0.1:${port}/build.json`)).json();
-    assert.equal(build.build, 'v65');
+    assert.ok(Number(String(build.build).replace(/^v/, '')) >= 65);
 
     const pubCfg = await (await fetch(`http://127.0.0.1:${port}/api/public-config`)).json();
     assert.equal(pubCfg.liveAccumulator.enabled, true);

@@ -212,7 +212,7 @@ export function createMatchAccumulator({ storage = null } = {}) {
       addSquadPlayer(log, batTeamName, { ...b, teamId: activeTeamObj?.id });
     }
 
-    if (score.lastOut?.name) {
+    if (score.lastOut?.name && Number(score.wickets) > 0) {
       const lo = score.lastOut;
       const pk = playerKey(lo);
       if (pk) {
@@ -271,7 +271,7 @@ export function createMatchAccumulator({ storage = null } = {}) {
       const b2 = p.batters?.[1]?.name || '';
       const standKey = [normKey(b1), normKey(b2)].sort().join(':');
       const stand = {
-        wicket: 'Current',
+        wicket: score.status === 'complete' ? (Number(score.wickets) === 0 ? 'Unbroken' : 'Final') : 'Current',
         runs: String(p.runs),
         balls: String(p.balls ?? ''),
         batter1: b1,
@@ -354,6 +354,11 @@ export function createMatchAccumulator({ storage = null } = {}) {
       const totalSixes = batting.reduce((n, b) => n + (Number(b.sixes) || 0), 0);
       const boundaryRuns = totalFours * 4 + totalSixes * 6;
       const totalRuns = Number(card.runs) || 0;
+      const wktCount = Number(card.wickets);
+      const batterRunsSum = batting.reduce((n, b) => n + (Number(b.runs) || 0), 0);
+      const inferredExtras = !card.extras && Number.isFinite(wktCount) && wktCount === 0 && batting.length >= 2 && totalRuns > batterRunsSum
+        ? { total: String(totalRuns - batterRunsSum), text: 'unitemized' }
+        : card.extras || null;
       const analytics = card.analytics && card.complete
         ? card.analytics
         : {
@@ -361,12 +366,13 @@ export function createMatchAccumulator({ storage = null } = {}) {
             totalSixes,
             boundaryRuns,
             boundaryPct: totalRuns > 0 ? Number(((boundaryRuns / totalRuns) * 100).toFixed(1)) : 0,
-            extrasRuns: Number(card.extras?.total) || 0
+            extrasRuns: Number(inferredExtras?.total) || 0
           };
       return {
         ...card,
         batting,
         bowlers,
+        ...(inferredExtras ? { extras: inferredExtras } : {}),
         ...(partnerships.length ? { partnerships } : {}),
         ...(fowList.length ? { fallOfWicketsList: fowList } : {}),
         ...(overSummary.length ? { overSummary } : {}),

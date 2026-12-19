@@ -1,6 +1,7 @@
 import { captureProfile, programSize } from './capture.mjs';
 import { PROFILES, effectiveBitrate } from './core.mjs';
 import { graphicSvg } from './score-graphic.mjs';
+import { matchStreamEligibility } from './score-data.mjs';
 
 export const SCREEN_ROUTES = Object.freeze({
   match: { panel: 'match' }, settings: { panel: 'settings' },
@@ -84,8 +85,9 @@ export function installInterface({ state, ui, home, notice }) {
   }
   function updateSteps() {
     const selected = currentPanel === 'match' ? 'match' : ['settings', 'graphics', 'quality', 'youtube', 'youtubecreate', 'events'].includes(currentPanel) ? 'stream' : 'studio';
+    const matchReady = Boolean(state.score && matchStreamEligibility(state.score).allowed && (!state.session || state.scoreTransport === 'relay'));
     const ready = {
-      match: Boolean(state.score),
+      match: matchReady && Boolean(state.session),
       stream: Boolean(state.session && state.info?.encoder.ready && ['youtube', 'facebook', 'instagram'].some(id => $('dest-' + id).checked && state.info?.destinations?.some(d => d.id === id && d.configured))),
       studio: Boolean(state.stream)
     };
@@ -127,6 +129,7 @@ export function installInterface({ state, ui, home, notice }) {
       $('homeMenu').querySelector('button')?.focus();
     }
   });
+  $('homeMenuClose')?.addEventListener('click', () => { closeMenu(); $('homeMenuButton')?.focus(); });
   $('homeOverlayScrim')?.addEventListener('click', closeMenu);
   document.addEventListener('click', event => {
     if (!event.target.closest('#homeMenu, #homeMenuButton, #notificationsPanel, #notificationsButton')) closeMenu();

@@ -4271,3 +4271,208 @@ body.design-v19{
 }
 .design-v19 .cb-advanced-tools summary::-webkit-details-marker{display:none}
 .design-v19 .cb-advanced-body{padding:0 12px 12px;display:grid;gap:10px}
+
+/* ==========================================================================
+   v66: MK97 10.0 Ultra-Premium Flagship Polish — Zero Nav Occlusion, Crisp
+   Stepper & Progress Track, Balanced Hero/Bento Grids, Seamless Wordmark,
+   Interactive Header Status, Closeable Menu & Refined Broadcast Hierarchy
+   (Strict MK97 Obsidian Deep-Blue, Electric Sky & Champagne Gold; zero green)
+   ========================================================================== */
+
+@keyframes mk97-card-rise{
+  from{opacity:0;transform:translateY(6px)}
+  to{opacity:1;transform:translateY(0)}
+}
+
+/* 1. True Responsive Viewport Containment & Generous Bottom-Dock Clearance */
+html,body{max-width:100%;overflow-x:clip}
+.design-v19 .home-screen,.design-v19 .auth-screen,.design-v19 .drawer{max-width:100%;overflow-x:clip}
+.design-v19 .cb-content{
+  padding-bottom:max(146px,calc(env(safe-area-inset-bottom) + 132px))!important
+}
+.design-v19 .cb-app::after{
+  content:'';position:fixed;left:0;right:0;bottom:0;height:86px;z-index:24;pointer-events:none;
+  background:linear-gradient(180deg,rgba(2,6,14,0) 0%,rgba(2,6,14,.74) 58%,rgba(2,6,14,.94) 100%)
+}
+@media(orientation:landscape) and (max-height:540px){
+  .design-v19 .cb-content{
+    padding-bottom:max(94px,calc(env(safe-area-inset-bottom) + 82px))!important
+  }
+  .design-v19 .cb-app::after{height:58px}
+}
+
+/* 2. Interactive Top-Bar Status Pill (Honest Offline / Ready / Live / On-Air States) */
+.design-v19 .cb-header-pill{
+  cursor:pointer;user-select:none;min-height:28px;padding:4px 11px;
+  transition:transform .14s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease),color .16s var(--ease)
+}
+.design-v19 .cb-header-pill:hover{transform:translateY(-1px)}
+.design-v19 .cb-header-pill:active{transform:scale(.96)}
+.design-v19 .cb-header-pill.offline{
+  display:inline-flex!important;
+  background:rgba(148,176,204,.09);border-color:rgba(148,184,218,.22);color:#9bb5cc;
+  box-shadow:none
+}
+.design-v19 .cb-header-pill.offline::before{display:none!important}
+.design-v19 .cb-header-pill.offline:hover{
+  background:rgba(66,197,255,.14);border-color:rgba(110,206,255,.42);color:#e4f4ff
+}
+.design-v19 .cb-header-pill.ready{
+  display:inline-flex!important;
+  background:rgba(14,165,233,.16);border-color:rgba(66,197,255,.48);color:#d7f3ff;
+  box-shadow:0 0 14px rgba(14,165,233,.20)
+}
+.design-v19 .cb-header-pill.ready::before{display:none!important}
+.design-v19 .cb-header-pill.live,.design-v19 .cb-header-pill.on-air{
+  display:inline-flex!important;
+  background:linear-gradient(135deg,#ff345c,#c80e34);border-color:rgba(255,154,174,.65);color:#fff;
+  box-shadow:0 0 18px rgba(255,45,85,.36)
+}
+
+/* 3. Fix Drawer Stepper (1 + ✓ Collision) & Sculpted Visible Pre-Flight Progress Track */
+.design-v19 #drawerSteps .screen-steps>button.complete:not(.active)>b{
+  font-size:0!important;line-height:0;
+  background:linear-gradient(135deg,#259dff,#0a68eb);border-color:#9bdcff;color:#fff;
+  box-shadow:0 0 10px rgba(66,197,255,.35)
+}
+.design-v19 #drawerSteps .screen-steps>button.complete:not(.active)>b::after{
+  content:'✓';font-size:11px;line-height:1;font-weight:900;color:#fff
+}
+.design-v19 .setup-hero-card progress{
+  display:block;width:100%;height:8px;margin:2px 0 14px;border:1px solid rgba(148,206,248,.22);
+  border-radius:999px;overflow:hidden;
+  background:linear-gradient(90deg,rgba(14,32,58,.92),rgba(8,20,38,.96));
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.62),0 1px 0 rgba(255,255,255,.06)
+}
+.design-v19 .setup-hero-card progress::-webkit-progress-bar{
+  background:linear-gradient(90deg,rgba(14,32,58,.92),rgba(8,20,38,.96));border:0;border-radius:999px
+}
+.design-v19 .setup-hero-card progress::-webkit-progress-value{
+  background:linear-gradient(90deg,#1ea3ff 0%,#42c5ff 55%,#f2c95d 100%);
+  border-radius:999px;box-shadow:0 0 12px rgba(66,197,255,.55);
+  transition:width .28s var(--ease)
+}
+.design-v19 .setup-hero-card progress::-moz-progress-bar{
+  background:linear-gradient(90deg,#1ea3ff 0%,#42c5ff 55%,#f2c95d 100%);border-radius:999px
+}
+
+/* 4. Sign-In Executive Polish: Seamless Brand Blend, Symmetrical Footer & Crisp Contrast */
+.design-v19 .auth-wordmark{
+  background:none;border:0;border-radius:0;overflow:visible;
+  filter:drop-shadow(0 10px 26px rgba(14,140,255,.26))
+}
+.design-v19 .auth-wordmark>img{
+  mix-blend-mode:lighten;border-radius:14px;
+  -webkit-mask-image:radial-gradient(ellipse 88% 82% at 50% 50%,#000 68%,transparent 100%);
+  mask-image:radial-gradient(ellipse 88% 82% at 50% 50%,#000 68%,transparent 100%)
+}
+.design-v19 .auth-footer-links .preview-entry svg{width:14px;height:14px;color:#7cd4ff;flex-shrink:0}
+.design-v19 .auth-footnote{color:#8faec9;font-weight:600}
+.design-v19 .auth-footnote svg{color:#efd07a;opacity:.92}
+
+/* 5. Closeable Compact 3-Line Menu & Disabled Idle Notification Controls */
+.design-v19 .home-menu-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:2px 4px 9px;margin-bottom:4px
+}
+.design-v19 .home-menu-head>span{
+  font-size:10px;font-weight:900;letter-spacing:.20em;color:#efd07a
+}
+.design-v19 .home-menu-close{
+  width:30px;height:30px;min-width:30px;min-height:30px;padding:0;border-radius:9px;
+  display:grid;place-items:center;font-size:18px;line-height:1;
+  background:rgba(255,255,255,.06);border:1px solid rgba(180,214,244,.18);color:#cde4f7
+}
+.design-v19 .home-menu-close:hover{
+  background:rgba(66,197,255,.16);border-color:rgba(110,206,255,.45);color:#fff
+}
+.design-v19 .cb-app .home-menu{padding:10px 11px 11px}
+.design-v19 .home-menu-profile{padding:10px 11px;margin-bottom:5px;border-radius:14px}
+.design-v19 .home-menu-avatar{width:38px;height:38px}
+.design-v19 .home-menu-section{padding:6px 9px 3px}
+.design-v19 .home-menu .route-card{min-height:37px;padding:5px 9px;gap:10px}
+.design-v19 .home-menu .route-card svg{width:28px;height:28px;padding:5px}
+.design-v19 .home-menu .install-app-card{margin-top:5px}
+.design-v19 .notif-action-btn:disabled{
+  opacity:.36;cursor:default;pointer-events:none
+}
+
+/* 6. Featured Matchup Card Precision Baseline Alignment & Elevated Glass Sheen */
+.design-v19 .cb-hero-faceoff{align-items:start}
+.design-v19 .cb-hero-center{padding-top:10px}
+.design-v19 .cb-hero-team-name{
+  min-height:2.5em;display:flex;align-items:center;justify-content:center;
+  -webkit-line-clamp:unset;overflow:visible
+}
+.design-v19 .cb-hero-winner-tag{
+  margin-top:3px;padding:2px 8px;border-radius:999px;font-size:9px;font-weight:900;letter-spacing:.09em;
+  background:linear-gradient(135deg,rgba(242,201,93,.22),rgba(242,201,93,.08));
+  border:1px solid rgba(242,201,93,.46);color:#ffea9e
+}
+
+/* 7. Calm Non-Interactive Metadata Tag ("Scorecard only") & Match Card Polish */
+.design-v19 .cb-meta-tag{
+  margin-left:auto;font-size:10.5px;font-weight:650;letter-spacing:.01em;
+  color:#7f9fb9;white-space:nowrap;padding:2px 4px
+}
+.design-v19 .cb-card,.design-v19 .cb-feed-row{
+  transition:transform .16s var(--ease),border-color .16s var(--ease),box-shadow .16s var(--ease)
+}
+.design-v19 .cb-card:hover,.design-v19 .cb-feed-row:hover{
+  border-color:rgba(128,208,255,.32);
+  box-shadow:0 16px 38px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.11)
+}
+.design-v19 .cb-opening-hero,.design-v19 .cb-match-hero,.design-v19 .cb-live-head{
+  animation:mk97-card-rise .18s var(--ease) both
+}
+
+/* 8. Match Center Interactive Advanced Bar & Polished Action Strip */
+.design-v19 .cb-advanced-tools{
+  border:1px solid rgba(126,194,244,.18);
+  background:linear-gradient(165deg,rgba(11,23,42,.86),rgba(6,13,25,.94));
+  transition:border-color .16s var(--ease),background-color .16s var(--ease)
+}
+.design-v19 .cb-advanced-tools:hover{border-color:rgba(110,206,255,.36)}
+.design-v19 .cb-advanced-tools summary{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 14px;color:#b8d8f2;font-weight:700
+}
+.design-v19 .cb-advanced-tools summary::after{
+  content:'▸';font-size:12px;color:#7ca8c9;transition:transform .18s var(--ease),color .18s var(--ease)
+}
+.design-v19 .cb-advanced-tools[open] summary::after{transform:rotate(90deg);color:#fae08a}
+.design-v19 .cb-live-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.design-v19 .cb-live-actions>button{flex:1 1 116px;min-height:42px;border-radius:12px;font-size:12.5px;font-weight:750}
+
+/* 9. Broadcast Studio Aligned Bento Tiles, Preview-Mode Launch CTA & Responsive Telemetry */
+.design-v19 .cb-broadcast-deck .home-tile{
+  justify-content:flex-start;padding:20px 14px 18px;gap:9px
+}
+.design-v19 .cb-broadcast-deck .home-tile .tile-arrow{
+  font-size:17px;font-weight:400;line-height:1;top:11px;right:13px;color:#8ab2d2;opacity:.85
+}
+.design-v19 .cb-broadcast-deck .home-tile:hover .tile-arrow{transform:translateX(2px);color:#fae08a}
+.design-v19 .studio-launch-btn.is-preview{
+  background:linear-gradient(135deg,#1e9bff 0%,#0a68eb 56%,#0648b8 100%);
+  border-color:rgba(154,220,255,.52);
+  box-shadow:0 10px 26px rgba(10,104,235,.36),inset 0 1px 0 rgba(255,255,255,.28)
+}
+@media(max-width:759px){
+  .design-v19 .cb-broadcast-deck .cb-status-strip{grid-template-columns:1fr!important}
+}
+
+/* 10. Balanced Match Setup Form & Clear Destructive Action Styling */
+.design-v19 #homeMatchForm .match-form-row{display:block}
+.design-v19 #homeMatchForm .match-form-row>div{width:100%}
+.design-v19 .danger-subtle{
+  background:linear-gradient(180deg,rgba(160,22,52,.22),rgba(96,12,32,.30));
+  border-color:rgba(255,104,136,.42);color:#ffc0cd
+}
+.design-v19 .danger-subtle:hover:not(:disabled){
+  background:linear-gradient(180deg,rgba(196,26,64,.36),rgba(128,16,42,.44));
+  border-color:rgba(255,134,160,.68);color:#fff
+}
+
+@media(prefers-reduced-motion:reduce){
+  .design-v19 .cb-opening-hero,.design-v19 .cb-match-hero,.design-v19 .cb-live-head{animation:none!important}
+}

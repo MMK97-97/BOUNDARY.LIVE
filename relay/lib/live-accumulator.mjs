@@ -421,7 +421,7 @@ export class ServerLiveAccumulator {
       this._addSquadPlayer(rec, batTeamName, b, activeTeamObj?.id);
     }
 
-    if (score.lastOut?.name) {
+    if (score.lastOut?.name && Number(score.wickets) > 0) {
       const lo = score.lastOut;
       const pk = playerKey(lo);
       const dis = parseDismissal(lo.status);

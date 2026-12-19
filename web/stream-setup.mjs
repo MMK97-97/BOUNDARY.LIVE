@@ -1,4 +1,5 @@
 import { captureReady } from './core.mjs';
+import { matchStreamEligibility } from './score-data.mjs';
 const $ = id => document.getElementById(id);
 const defaults = { youtube: 'rtmps://a.rtmps.youtube.com/live2', facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/', instagram: '' };
 export function installStreamSetup({ state, api, ui, updateControls, refreshInfo, openCamera, returnToStudio = () => ui.closeDrawer() }) {
@@ -13,17 +14,25 @@ export function installStreamSetup({ state, api, ui, updateControls, refreshInfo
   function update() {
     if (identity !== state.session) { identity = state.session; operation++; state.destinationBusy = false; $('destinationKey').value = ''; $('destinationOperation').textContent = ''; }
     const selected = state.info?.destinations?.filter(d => Object.hasOwn(defaults, d.id) && d.configured && $('dest-' + d.id).checked) || [];
+    const matchElig = state.score ? matchStreamEligibility(state.score) : null;
+    const matchReady = !$('overlayToggle').checked || Boolean(state.score && state.scoreTransport === 'relay' && matchElig?.allowed);
     const ready = [Boolean(state.session && state.info?.encoder.ready), selected.length > 0,
-      !$('overlayToggle').checked || Boolean(state.score && state.scoreTransport === 'relay'), Boolean(state.camera && captureReady(state.camera, state.captureResolution))];
+      matchReady, Boolean(state.camera && captureReady(state.camera, state.captureResolution))];
     const captions = [state.session ? state.info?.encoder.ready ? 'Connected · encoder ready' : 'Encoder needs attention' : 'Connect securely',
       selected.length ? selected.map(d => d.id).join(', ') : 'Choose where to stream',
-      !$('overlayToggle').checked ? 'Overlay switched off' : state.score ? `Match ${state.score.matchId}${state.scoreTransport !== 'relay' ? ' · connect cloud' : ''}` : 'Load Match ID',
+      !$('overlayToggle').checked ? 'Overlay switched off' : state.score ? (!matchElig?.allowed ? `Match ${state.score.matchId} · ${state.score.status === 'complete' ? 'completed' : 'match day only'}` : `Match ${state.score.matchId}${state.scoreTransport !== 'relay' ? ' · connect cloud' : ' · synced'}`) : 'Load Match ID',
       state.camera ? `${state.camera.width} × ${state.camera.height}` : 'Open rear camera'];
     const statusIds = ['setupConnectionState', 'setupDestinationState', 'setupMatchState', 'setupCameraState'];
     statusIds.forEach((id, i) => { $(id).textContent = captions[i]; $(id).closest('button').classList.toggle('ready', ready[i]); });
     const count = ready.filter(Boolean).length; $('setupProgress').value = count;
     $('setupSummary').textContent = count === 4 ? '4 of 4 · Ready to go live' : `${count} of 4 ready`;
     $('setupSummary').classList.toggle('all-ready', count === 4);
+    if ($('broadcastLabel')) {
+      $('broadcastLabel').textContent = count === 4 ? 'ALL SYSTEMS GO' : count > 0 ? `${count} OF 4 STEPS COMPLETE` : 'QUICK PRE-FLIGHT';
+    }
+    if ($('returnToStudio')) {
+      $('returnToStudio').textContent = state.live ? 'Return to Live Studio →' : count === 4 ? 'Open Live Studio & Go Live →' : 'Open Camera Preview →';
+    }
     const configuredCount = state.info?.destinations?.filter(d => Object.hasOwn(defaults, d.id) && d.configured).length || 0;
     if ($('setupPlatformsBadge')) {
       $('setupPlatformsBadge').textContent = configuredCount ? `${configuredCount} connected` : 'Set up';
