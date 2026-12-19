@@ -48,9 +48,10 @@ test('v72 radical declutter removes redundant widgets, noisy chrome, stale DLS P
   assert.match(html, /id="installAppHome" hidden=""/);
   assert.match(app, /\$\('installAppHome'\)\.hidden = true/);
 
-  // Declutter CSS present
+  // Declutter CSS present (including explicit !important hide for offline header pill and full-width quiet strip)
   assert.match(css, /v72: Radical Declutter/);
-  assert.match(css, /\.design-v19 #cbSeeAllMatches,\s*\.design-v19 \.cb-league-status-bar\{display:none!important\}/);
+  assert.match(css, /\.design-v19 \.cb-header-pill\.offline[\s\S]*?display:none!important/);
+  assert.match(css, /\.design-v19 \.cb-home-cards>\.cb-live-quiet-line\{grid-column:1 \/ -1;width:100%\}/);
 
   // All 4 build stamps synced at >= v72
   const htmlV = Number(html.match(/Build v(\d+)/)?.[1] || 0);

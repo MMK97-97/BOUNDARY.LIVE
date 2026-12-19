@@ -5342,8 +5342,15 @@ html,body{max-width:100%;overflow-x:clip}
    v72: Radical Declutter — Pure Flagship Sports App Minimalism
    ========================================================================== */
 .design-v19 #cbSeeAllMatches,
-.design-v19 .cb-league-status-bar{display:none!important}
+.design-v19 .cb-league-status-bar,
+.design-v19 .cb-header-pill.offline,
+.design-v19 .cb-header-pill[hidden],
+.design-v19 .cb-broadcast-deck .cb-status-strip[hidden],
+.design-v19 .cb-broadcast-deck .home-links[hidden],
+.design-v19 .studio-deck-subhead[hidden],
+.design-v19 #installAppHome[hidden]{display:none!important}
 .design-v19 .cb-league-bar .cb-section-head{margin-bottom:6px}
+.design-v19 .cb-home-cards>.cb-live-quiet-line{grid-column:1 / -1;width:100%}
 .design-v19 .cb-live-quiet-line{
   display:flex;align-items:center;gap:8px;padding:6px 4px 10px;
   font-size:12.5px;font-weight:600;color:#8cb0cf
