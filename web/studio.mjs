@@ -19,7 +19,12 @@ const computedCellValue = (p, key) => {
   }
   return '—';
 };
-export function installStudio({ state, api, notice, sendControl, openCamera, updateControls, togglePreview, onPanel = () => {}, onClosePanel = () => {}, onBackPanel }) {
+const formatTossClean = raw => {
+  const s = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  return s.replace(/\b(WON THE TOSS AND ELECTED TO (?:BAT|BOWL|FIELD))\b/g, m => m.toLowerCase());
+};
+export function installStudio({ state, api, notice, sendControl, openCamera, updateControls, togglePreview, onPanel = () => {}, onClosePanel = () => {}, onBackPanel, onScoreUpdate = null }) {
   let lastFocus = null, lastGraphic = null, lastScoreSig = '', lastFrameKey = '', lastStatsSig = '', lastPreviewOff = null, lastMicMuted = null, activeDrawer = null, frameRaf = 0;
   let scoreTab = 'batting', statsTab = 'overview';
   let monitorCanvas = programSize(state.camera);
@@ -59,7 +64,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
     for (const p of [...(s.cards?.batting || []), ...(s.batters || [])]) {
       const k = pKey(p); if (k) active.batters.set(k, { ...active.batters.get(k), ...p });
     }
-    if (s.lastOut && pKey(s.lastOut)) {
+    if (s.lastOut && Number(s.wickets) > 0 && pKey(s.lastOut)) {
       const k = pKey(s.lastOut);
       active.batters.set(k, { ...active.batters.get(k), ...s.lastOut, status: s.lastOut.status || 'out' });
     }
@@ -120,8 +125,8 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
         } catch {}
       }
       importPanelOpen = false;
-      score(state.score);
-      updateControls();
+      if (typeof onScoreUpdate === 'function') onScoreUpdate(state.score);
+      else { score(state.score); updateControls(); }
       const totalPlayers = (doc.inningsCards || []).reduce((n, c) => n + (c.batting?.length || 0), 0);
       notice(`Full scorecard loaded (${doc.inningsCards.length} innings, ${totalPlayers} batting entries).`, 'success');
     } catch (e) {
@@ -424,7 +429,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
   $('inningsSelect').addEventListener('change', tables);
   function table(title, rows, columns) {
     const section = el('div'); section.append(el('p', title, 'card-caption'));
-    if (!rows?.length) { section.append(el('p', 'Player rows are not supplied for this innings by the current feed. Use "Scrape Full Scorecard" or "Import HTML / JSON" below to load full innings tables.', 'helper')); return section; }
+    if (!rows?.length) { section.append(el('p', 'Player rows are not supplied for this innings by the public live ticker. Tap "Open CricClubs ↗", copy the scorecard, then tap "📋 Paste Scorecard" or "Import HTML / JSON" above to load all 11 players.', 'helper')); return section; }
     const t = el('table', null, 'data-table'), head = el('tr'); for (const [name] of columns) head.append(el('th', name)); const thead = el('thead'); thead.append(head); t.append(thead);
     const body = el('tbody'); for (const p of rows) { const row = el('tr'); for (const [, key] of columns) { const cell = el('td', computedCellValue(p, key)); if (key === 'name' && p.status) cell.append(el('small', p.status, 'dismissal')); row.append(cell); } body.append(row); } t.append(body); section.append(t); return section;
   }
@@ -475,7 +480,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
       const box = el('div', null, 'panel');
       box.append(el('p', 'Import Full Scorecard (HTML or JSON)', 'card-caption'));
       box.append(el('p', 'If CricClubs blocks cloud requests with a Cloudflare check, open the CricClubs scorecard in your browser, save or copy the page HTML (or run npm run scrape), and load it here to populate all innings tables.', 'helper'));
-      const fileInput = el('input'); fileInput.type = 'file'; fileInput.accept = '.html,.htm,.json,text/html,application/json';
+      const fileInput = el('input'); fileInput.type = 'file'; fileInput.accept = '.html,.htm,.json,.txt,text/html,application/json,text/plain';
       fileInput.addEventListener('change', async () => {
         const f = fileInput.files?.[0]; if (!f) return;
         const text = await f.text();
@@ -501,7 +506,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
       select.value = options.some(c => c.id === selection) ? selection : 'current';
     }
     const selected = options.find(c => c.id === select.value), current = !selected || selected.id === s?.innings;
-    const available = [...(s?.batters || [])]; if (s?.lastOut && !available.some(p => p.id && p.id === s.lastOut.id || p.name === s.lastOut.name)) available.push(s.lastOut);
+    const available = [...(s?.batters || [])]; if (s?.lastOut && Number(s?.wickets) > 0 && !available.some(p => p.id && p.id === s.lastOut.id || p.name === s.lastOut.name)) available.push(s.lastOut);
     const targetId = selected?.id || s?.innings || '1';
     const obs = observedInnings.get(targetId);
     const obsBatters = obs?.batters?.size ? [...obs.batters.values()] : (current ? available : []);
@@ -525,7 +530,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
       summaryCard.append(teamsSummary);
       const metaItems = [
         s.result ? `Result: ${s.result}` : null,
-        s.stats?.toss ? `Toss: ${s.stats.toss}` : null,
+        s.stats?.toss ? `Toss: ${formatTossClean(s.stats.toss)}` : null,
         s.stats?.playerOfMatch ? `MoM: ${s.stats.playerOfMatch}` : null,
         s.ground || s.stats?.date ? `Venue: ${[s.ground, s.stats?.date].filter(Boolean).join(' · ')}` : null,
         s.targetEquation ? `Equation: ${s.targetEquation}` : null
@@ -547,7 +552,7 @@ export function installStudio({ state, api, notice, sendControl, openCamera, upd
         const p = s.stats.partnership;
         root.append(el('p', `Current partnership: ${p.runs} runs (${p.balls} balls)`, 'helper'));
       }
-      if (current && s?.lastOut) {
+      if (current && s?.lastOut && Number(s?.wickets) > 0) {
         root.append(el('p', `Last out: ${s.lastOut.name} ${s.lastOut.runs}(${s.lastOut.balls})${s.lastOut.status ? ' · ' + s.lastOut.status : ''}`, 'helper'));
       }
     } else if (scoreTab === 'bowling') {

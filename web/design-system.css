@@ -4845,3 +4845,40 @@ html,body{max-width:100%;overflow-x:clip}
   background:linear-gradient(135deg,#fae08d,#d49d2a);border-color:#ffefc0;color:#07111e;
   box-shadow:0 3px 10px rgba(242,201,93,.28)
 }
+
+/* ==========================================================================
+   v69: Complete Scorecard Coverage Sync Bar & Inline 1-Tap Import
+   (Strict MK97 Obsidian Deep-Blue, Electric Sky & Champagne Gold; zero green)
+   ========================================================================== */
+.design-v19 .cb-coverage-card{
+  display:grid;gap:10px;padding:12px 14px;border-radius:14px;margin:12px 0;
+  background:linear-gradient(160deg,rgba(12,26,48,.92),rgba(6,14,28,.96));
+  border:1px solid rgba(110,196,255,.26);
+  box-shadow:0 10px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06)
+}
+.design-v19 .cb-coverage-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.design-v19 .cb-cov-pill{
+  font-size:10.5px;font-weight:800;letter-spacing:.04em;padding:3px 9px;border-radius:999px;
+  background:rgba(242,201,93,.14);border:1px solid rgba(242,201,93,.38);color:#fae08a;white-space:nowrap
+}
+.design-v19 .cb-coverage-desc{margin:0;font-size:12px;line-height:1.48;color:#a8c3dd}
+.design-v19 .cb-coverage-actions{display:flex;flex-wrap:wrap;gap:7px}
+.design-v19 .cb-cov-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:36px;padding:6px 12px;border-radius:10px;font-size:12px;font-weight:750;
+  text-decoration:none;cursor:pointer;flex:1 1 110px;
+  background:rgba(16,32,54,.92);border:1px solid rgba(142,204,246,.28);color:#e4f2ff
+}
+.design-v19 .cb-cov-btn:hover:not(:disabled){border-color:rgba(110,210,255,.68);background:rgba(24,46,74,.96);color:#fff}
+.design-v19 .cb-cov-btn.is-primary{
+  background:linear-gradient(180deg,#1ea3ff,#076ee6);border-color:rgba(120,214,255,.6);color:#fff
+}
+.design-v19 .cb-cov-btn.is-gold{
+  background:linear-gradient(135deg,rgba(242,201,93,.22),rgba(196,142,32,.18));
+  border-color:rgba(242,201,93,.52);color:#ffeaac
+}
+.design-v19 .cb-cov-btn.is-gold:hover:not(:disabled){
+  background:linear-gradient(135deg,rgba(242,201,93,.32),rgba(212,157,42,.26));color:#fff
+}
+.design-v19 .cb-import-quick{margin:4px 0 0}
+.design-v19 .cb-inn-load-btn{margin-top:6px;flex:0 0 auto;justify-self:start}

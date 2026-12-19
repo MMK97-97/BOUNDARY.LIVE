@@ -1848,6 +1848,107 @@ export function installCricbuzzHub({
             fallOfWickets: s.stats?.fow ? [s.stats.fow] : []
           }];
 
+      const isFullyComplete = innings.length > 0 && innings.every(c => c.complete || (c.serverAccumulated && c.bowlingReconciled && (c.batting?.length || 0) > 0));
+      const totalBatRows = innings.reduce((n, c) => n + (c.batting?.length || 0), 0);
+      const totalBowlRows = innings.reduce((n, c) => n + (c.bowlers?.length || 0), 0);
+      const missingInningsCount = innings.filter(c => !(c.batting?.length > 0)).length;
+
+      const triggerQuickPaste = async () => {
+        try {
+          const clip = await navigator.clipboard?.readText?.();
+          if (clip && clip.trim().length > 20) {
+            const ok = await importMatchData?.(clip.trim(), s);
+            if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); return; }
+          }
+        } catch {}
+        inlineImportOpen = true;
+        lastCenterSig = '';
+        renderMatchCenter();
+        notice('Copy the scorecard on CricClubs (Ctrl+A, Ctrl+C), then paste or upload its HTML/text below — it saves permanently!', 'info');
+      };
+
+      const triggerCloudSync = async () => {
+        if (typeof scrapeFullMatch !== 'function') { ui?.panel('score'); return; }
+        scrapingFullMatch = true; lastCenterSig = ''; renderMatchCenter();
+        try {
+          const res = await scrapeFullMatch(s);
+          if (res?.blocked) inlineImportOpen = true;
+        } finally {
+          scrapingFullMatch = false; lastCenterSig = ''; renderMatchCenter();
+        }
+      };
+
+      if (s.status !== 'scheduled' && !isFullyComplete) {
+        const cov = el('section', null, 'cb-coverage-card');
+        const covHead = el('div', null, 'cb-coverage-head');
+        covHead.append(
+          el('span', s.status === 'complete' ? 'SCORECARD COVERAGE' : 'LIVE TICKER FEED', 'cb-sub-kicker'),
+          el('span', missingInningsCount > 0 ? `${innings.length - missingInningsCount}/${innings.length} Innings` : `${totalBatRows} Bat · ${totalBowlRows} Bowl`, 'cb-cov-pill')
+        );
+        cov.append(
+          covHead,
+          el(
+            'p',
+            s.status === 'complete'
+              ? 'CricClubs’ public live feed only sends the last crease snapshot and gates historical 11-player HTML behind Cloudflare. Sync MK97 Cloud or paste/upload once from CricClubs to unlock all 11 batters & bowlers permanently.'
+              : 'Live batters & bowlers accumulate automatically ball-by-ball while watching. Sync MK97 Cloud or paste from CricClubs anytime for full tables.',
+            'cb-coverage-desc'
+          )
+        );
+        const covActions = el('div', null, 'cb-coverage-actions');
+        const syncBtn = el('button', scrapingFullMatch ? 'Syncing…' : '↻ Sync Cloud', 'cb-cov-btn is-primary');
+        syncBtn.type = 'button'; syncBtn.disabled = scrapingFullMatch;
+        syncBtn.addEventListener('click', triggerCloudSync);
+        const ccLink = el('a', 'Open CricClubs ↗', 'cb-cov-btn');
+        ccLink.href = ccScoreUrl; ccLink.target = '_blank'; ccLink.rel = 'noopener noreferrer';
+        const pasteFullBtn = el('button', inlineImportOpen ? 'Hide Paste Box' : '📋 Paste Full Card', 'cb-cov-btn is-gold');
+        pasteFullBtn.type = 'button';
+        pasteFullBtn.addEventListener('click', () => {
+          if (inlineImportOpen) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+          else triggerQuickPaste();
+        });
+        covActions.append(syncBtn, ccLink, pasteFullBtn);
+        cov.append(covActions);
+
+        if (inlineImportOpen) {
+          const quickImport = el('div', null, 'cb-import-inline cb-import-quick');
+          quickImport.append(
+            el('p', 'Step 1: Tap "Open CricClubs ↗" and copy the page (Ctrl+A, Ctrl+C) or Save Page HTML. Step 2: Paste or choose file below — supports full multi-line CricClubs copy-paste, saved HTML, and MK97 JSON.')
+          );
+          const qFile = el('input'); qFile.type = 'file'; qFile.accept = '.html,.htm,.json,.txt,text/html,application/json,text/plain';
+          qFile.addEventListener('change', async () => {
+            const f = qFile.files?.[0]; if (!f) return;
+            const text = await f.text();
+            const ok = await importMatchData?.(text, s);
+            if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+          });
+          const qArea = el('textarea'); qArea.rows = 4; qArea.placeholder = 'Paste copied CricClubs scorecard text, saved viewScorecard.do HTML, or mk97.cricclubs.match.v1 JSON…';
+          const qRow = el('div', null, 'cb-import-actions');
+          const qClip = el('button', 'Paste Clipboard', 'secondary'); qClip.type = 'button';
+          qClip.addEventListener('click', async () => {
+            try {
+              const clip = await navigator.clipboard?.readText?.();
+              if (clip?.trim()) {
+                qArea.value = clip.trim();
+                const ok = await importMatchData?.(clip.trim(), s);
+                if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+              } else {
+                notice('Clipboard is empty. Copy the scorecard on CricClubs first.', 'info');
+              }
+            } catch { notice('Paste directly into the box and tap Load Complete Scorecard.', 'info'); }
+          });
+          const qLoad = el('button', 'Load Complete Scorecard', 'primary'); qLoad.type = 'button';
+          qLoad.addEventListener('click', async () => {
+            const ok = await importMatchData?.(qArea.value, s);
+            if (ok) { inlineImportOpen = false; lastCenterSig = ''; renderMatchCenter(); }
+          });
+          qRow.append(qClip, qLoad);
+          quickImport.append(qFile, qArea, qRow);
+          cov.append(quickImport);
+        }
+        frag.append(cov);
+      }
+
       for (const [idx, inn] of innings.entries()) {
         const det = el('details', null, 'cb-innings-card');
         det.open = true;
@@ -1857,7 +1958,7 @@ export function installCricbuzzHub({
         if (inn.complete) headLeft.append(el('span', 'Full Card', 'cb-inn-badge complete'));
         else if (inn.serverAccumulated && inn.bowlingReconciled) headLeft.append(el('span', 'Auto-Recorded · Full', 'cb-inn-badge complete'));
         else if (inn.serverAccumulated) headLeft.append(el('span', 'Auto-Recorded', 'cb-inn-badge complete'));
-        else if (inn.batting?.length || inn.bowlers?.length) headLeft.append(el('span', s.status === 'complete' ? 'Match Feed' : 'Live Feed', 'cb-inn-badge'));
+        else if (inn.batting?.length || inn.bowlers?.length) headLeft.append(el('span', s.status === 'complete' ? 'Crease Feed' : 'Live Feed', 'cb-inn-badge'));
         sum.append(
           headLeft,
           el('span', `${inn.runs ?? '—'}-${inn.wickets ?? '—'} (${inn.overs ?? '—'} Ov)`, 'cb-innings-total')
@@ -1884,8 +1985,14 @@ export function installCricbuzzHub({
           const sumBox = el('div', null, 'cb-innings-summary-box');
           sumBox.append(
             el('div', `${inn.team || `Innings ${idx + 1}`}: ${inn.runs ?? '—'}/${inn.wickets ?? '—'} in ${inn.overs ?? '—'} overs${inn.runRate ? ` · RR ${inn.runRate}` : ''}`, 'cb-inn-sum-main'),
-            el('small', 'Team total synced from CricClubs. Upcoming matches are automatically captured ball-by-ball by MK97 Cloud Auto-Recorder so full batting & bowling tables remain saved.')
+            el('small', 'Innings total synced from CricClubs. Individual batters for earlier completed innings are not sent by CricClubs’ live overlay API — use "Paste Full Card" above to load all 11 batters & bowlers.')
           );
+          const loadInnBtn = el('button', '📋 Load Full 11-Player Card', 'cb-cov-btn is-gold cb-inn-load-btn');
+          loadInnBtn.type = 'button';
+          loadInnBtn.addEventListener('click', () => {
+            inlineImportOpen = true; lastCenterSig = ''; renderMatchCenter();
+          });
+          sumBox.append(loadInnBtn);
           det.append(sumBox);
         }
 
@@ -2029,7 +2136,6 @@ export function installCricbuzzHub({
 
       // Subtle, optional advanced tools collapsed by default (never demands link pasting)
       const adv = el('details', null, 'cb-advanced-tools');
-      if (inlineImportOpen) adv.open = true;
       const advSum = el('summary', 'Advanced · Sync / Export / Import Full Scorecard');
       adv.append(advSum);
       const advBody = el('div', null, 'cb-advanced-body');
@@ -2037,16 +2143,7 @@ export function installCricbuzzHub({
       const scrapeBtn = el('button', scrapingFullMatch ? 'Syncing…' : '↻ Sync Full Scorecard', 'cb-tool-btn primary-tool');
       scrapeBtn.type = 'button';
       scrapeBtn.disabled = scrapingFullMatch;
-      scrapeBtn.addEventListener('click', async () => {
-        if (typeof scrapeFullMatch !== 'function') { ui?.panel('score'); return; }
-        scrapingFullMatch = true; lastCenterSig = ''; renderMatchCenter();
-        try {
-          const res = await scrapeFullMatch(s);
-          if (res?.blocked) inlineImportOpen = true;
-        } finally {
-          scrapingFullMatch = false; lastCenterSig = ''; renderMatchCenter();
-        }
-      });
+      scrapeBtn.addEventListener('click', triggerCloudSync);
       const openLink = el('a', 'Open on CricClubs ↗', 'cb-tool-btn');
       openLink.href = ccScoreUrl; openLink.target = '_blank'; openLink.rel = 'noopener noreferrer';
       toolsBar.append(scrapeBtn, openLink);

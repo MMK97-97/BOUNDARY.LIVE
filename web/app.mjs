@@ -2411,7 +2411,8 @@ ui = installStudio({ state, api, notice, sendControl, openCamera, updateControls
     else stopAudioMeter();
   },
   onClosePanel: () => { stopAudioMeter(); interfaceUI?.closed(); },
-  onBackPanel: () => interfaceUI?.back() });
+  onBackPanel: () => interfaceUI?.back(),
+  onScoreUpdate: next => renderScore({ score: next, transport: state.session ? 'relay' : 'direct' }) });
 async function refreshInfo() {
   const owner = state.session, next = await api('/api/info');
   if (owner === state.session) { state.info = next; renderRelay(); }
@@ -2500,8 +2501,23 @@ cricbuzzUI = installCricbuzzHub({
   scrapeFullMatch: async scoreObj => {
     const s = scoreObj || state.score;
     if (!s) { notice('Load a match first.', 'error'); return { blocked: false }; }
+    // 1. Always check MK97 Cloud Store first (public endpoint — works even without studio sign-in)
+    const serverRec = await fetchServerAccumulated(s.clubId, s.matchId).catch(() => null);
+    if (serverRec) {
+      const merged = matchAccumulator.mergeServerRecord(s, serverRec);
+      if (merged) {
+        renderScore({ score: merged, transport: state.scoreTransport || 'direct' });
+        const batCount = (merged.inningsCards || []).reduce((n, c) => n + (c.batting?.length || 0), 0);
+        const bowlCount = (merged.inningsCards || []).reduce((n, c) => n + (c.bowlers?.length || 0), 0);
+        const allComplete = (merged.inningsCards || []).length > 0 && merged.inningsCards.every(c => c.complete || c.bowlingReconciled);
+        if (allComplete) {
+          notice(`Complete scorecard synced from MK97 Cloud (${merged.inningsCards.length} innings · ${batCount} batters · ${bowlCount} bowlers).`, 'success');
+          return { blocked: false, synced: true };
+        }
+      }
+    }
     if (!state.session) {
-      notice('Cloud studio offline — open CricClubs ↗ and paste/import HTML, or sign in to scrape from the relay.', 'info');
+      notice('CricClubs gates historical 11-player HTML behind Cloudflare. Open CricClubs ↗, copy the scorecard, and tap "📋 Paste Full Card" below to load & save all 11 players.', 'info');
       return { blocked: true };
     }
     try {
@@ -2515,13 +2531,13 @@ cricbuzzUI = installCricbuzzHub({
         return { blocked: false, match: res.match };
       }
       if (htmlStatus === 'blocked') {
-        notice('Live overlay data updated, but CricClubs returned HTTP 403 for HTML pages. Paste/import the browser HTML below for complete innings tables.', 'warning');
+        notice('CricClubs blocked automated cloud HTML scraping (Cloudflare HTTP 403). Open CricClubs ↗, copy the scorecard, and tap "📋 Paste Full Card" — it saves permanently for everyone!', 'warning');
         return { blocked: true, match: res.match };
       }
       notice('Match data refreshed from CricClubs.', 'info');
       return { blocked: false, match: res?.match };
     } catch (err) {
-      notice(err?.message || 'Could not scrape full match from cloud studio.', 'error');
+      notice(err?.message || 'Could not sync full scorecard from cloud studio.', 'error');
       return { blocked: true };
     }
   },

@@ -42,7 +42,9 @@ export class ScoreService {
       this.ids = ids; this.score = null; this.error = null; this.lastAttempt = 0; this.inflight = null; this.generation++;
       this.league = path;
       this.scorecardDocument = null; this.scorecardTask = null;
-      this.retryAt = 0; this.notify();
+      this.retryAt = 0;
+      this.liveAccumulator?.getAccumulatedViewAsync?.(ids.clubId, ids.matchId).catch(() => {});
+      this.notify();
     } else if (prevAllow !== this.allowScheduled && (!this.score || this.score.status === 'scheduled')) {
       this.lastAttempt = 0; this.retryAt = 0;
     }
@@ -169,6 +171,7 @@ export class ScoreService {
         };
         try { this.score = enrichCricClubsScore(this.score, doc); } catch {}
         this.scorecardDocument = doc;
+        try { this.liveAccumulator?.recordImportedScorecard?.(this.score, doc, { league, flushNow: true }); } catch {}
         this.notify();
       } else if (scraped.sources?.scorecardHtml?.status === 'blocked') {
         this.score = {
@@ -231,6 +234,7 @@ export class ScoreService {
     }
     this.score = enrichCricClubsScore(this.score, document);
     this.scorecardDocument = document;
+    try { this.liveAccumulator?.recordImportedScorecard?.(this.score, document, { league, flushNow: true }); } catch {}
     this.notify();
     return this.snapshot();
   }
@@ -251,6 +255,7 @@ export class ScoreService {
         const document = await this.scorecardScraper.scrape({ ...ids, league });
         if (generation !== this.generation || !this.score) return;
         this.score = enrichCricClubsScore(this.score, document); this.scorecardDocument = document;
+        try { this.liveAccumulator?.recordImportedScorecard?.(this.score, document, { league, flushNow: true }); } catch {}
         this.notify();
       } catch (error) {
         if (generation !== this.generation || !this.score) return;

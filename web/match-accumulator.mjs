@@ -10,6 +10,18 @@ const MAX_STORED_MATCHES = 18;
 
 const normKey = v => clean(v, 120).toLowerCase().replace(/[^a-z0-9]/g, '');
 const playerKey = p => (p?.id ? `id:${String(p.id)}` : p?.name ? `n:${normKey(p.name)}` : '');
+function resolvePlayerKey(map, p) {
+  const pk = playerKey(p);
+  if (!pk) return '';
+  if (map[pk]) return pk;
+  const nk = normKey(p?.name);
+  if (nk) {
+    for (const [k, existing] of Object.entries(map)) {
+      if (normKey(existing?.name) === nk) return k;
+    }
+  }
+  return pk;
+}
 
 function calcStrikeRate(runs, balls) {
   const r = Number(runs), b = Number(balls);
@@ -68,14 +80,19 @@ export function createMatchAccumulator({ storage = null } = {}) {
         const raw = store.getItem(STORAGE_PREFIX + matchKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && parsed.matchKey === matchKey && parsed.v === 2) data = parsed;
+          if (parsed && typeof parsed === 'object' && parsed.matchKey === matchKey && (parsed.v === 2 || parsed.v === 3)) {
+            parsed.v = 3;
+            data = parsed;
+          }
         }
       } catch {}
     }
     if (!data) {
-      data = { v: 2, matchKey, updatedAt: 0, innings: {}, squads: {}, ballByBall: [], serverAccumulator: null };
+      data = { v: 3, matchKey, updatedAt: 0, innings: {}, squads: {}, ballByBall: [], commentary: [], scorecard: null, metadata: {}, serverAccumulator: null };
     }
     if (!Array.isArray(data.ballByBall)) data.ballByBall = [];
+    if (!Array.isArray(data.commentary)) data.commentary = [];
+    if (!data.metadata || typeof data.metadata !== 'object') data.metadata = {};
     memory.set(matchKey, data);
     return data;
   }
@@ -114,14 +131,21 @@ export function createMatchAccumulator({ storage = null } = {}) {
         batters: {},
         bowlers: {},
         fow: [],
+        fallOfWickets: [],
         partnerships: [],
         overs: {},
+        extras: null,
+        didNotBat: [],
+        complete: false,
+        imported: false,
         serverAccumulated: false,
         bowlingReconciled: false
       };
     } else {
       if (team && !log.innings[key].team) log.innings[key].team = clean(team, 100);
       if (bowling && !log.innings[key].bowling) log.innings[key].bowling = clean(bowling, 100);
+      if (!Array.isArray(log.innings[key].didNotBat)) log.innings[key].didNotBat = [];
+      if (!Array.isArray(log.innings[key].fallOfWickets)) log.innings[key].fallOfWickets = [];
     }
     return log.innings[key];
   }
@@ -159,13 +183,27 @@ export function createMatchAccumulator({ storage = null } = {}) {
     const batTeamName = activeTeamObj?.name || score.batting || 'Team A';
     const bowlTeamName = oppTeamObj?.name || score.bowling || 'Team B';
 
-    // 1. Seed / record any existing innings cards
+    // 1. Seed / record any existing innings cards (preserving imported/complete scorecards!)
     for (const card of score.inningsCards || []) {
       const inn = ensureInnings(log, card.id, card.team, card.bowling);
       if (card.serverAccumulated) inn.serverAccumulated = true;
       if (card.bowlingReconciled) inn.bowlingReconciled = true;
+      if (card.complete) inn.complete = true;
+      if (card.imported || score.source === 'CricClubs ticker + scorecard') inn.imported = true;
+      if (card.extras && (card.extras.total !== '' || card.extras.text) && card.extras.text !== 'unitemized') {
+        inn.extras = card.extras;
+      }
+      if (Array.isArray(card.didNotBat) && card.didNotBat.length >= (inn.didNotBat?.length || 0)) {
+        inn.didNotBat = card.didNotBat;
+      }
+      if (Array.isArray(card.fallOfWickets) && card.fallOfWickets.length >= (inn.fallOfWickets?.length || 0)) {
+        inn.fallOfWickets = card.fallOfWickets;
+      }
+      if (card.complete && Array.isArray(card.batting) && card.batting.length) {
+        inn.batters = {};
+      }
       for (const [idx, b] of (card.batting || []).entries()) {
-        const pk = playerKey(b);
+        const pk = resolvePlayerKey(inn.batters, b);
         if (pk) {
           const order = inn.batters[pk]?._order ?? Object.keys(inn.batters).length ?? idx;
           inn.batters[pk] = mergePlayer(inn.batters[pk], { ...b, strikeRate: b.strikeRate || calcStrikeRate(b.runs, b.balls), _order: order });
@@ -175,8 +213,11 @@ export function createMatchAccumulator({ storage = null } = {}) {
       for (const dnb of card.didNotBat || []) {
         addSquadPlayer(log, card.team, { name: dnb });
       }
+      if (card.complete && Array.isArray(card.bowlers) && card.bowlers.length) {
+        inn.bowlers = {};
+      }
       for (const [idx, bw] of (card.bowlers || []).entries()) {
-        const pk = playerKey(bw);
+        const pk = resolvePlayerKey(inn.bowlers, bw);
         if (pk) {
           const order = inn.bowlers[pk]?._order ?? Object.keys(inn.bowlers).length ?? idx;
           inn.bowlers[pk] = mergePlayer(inn.bowlers[pk], { ...bw, economy: bw.economy || calcEconomy(bw.runs, bw.overs), _order: order });
@@ -197,17 +238,39 @@ export function createMatchAccumulator({ storage = null } = {}) {
     if (Array.isArray(score.ballByBall) && score.ballByBall.length >= (log.ballByBall?.length || 0)) {
       log.ballByBall = score.ballByBall.slice(-360);
     }
+    if (Array.isArray(score.commentary) && score.commentary.length >= (log.commentary?.length || 0)) {
+      log.commentary = score.commentary.slice(-120);
+    }
+    if (score.scorecard && ['complete', 'partial'].includes(score.scorecard.state)) {
+      if (!log.scorecard || log.scorecard.state !== 'complete' || score.scorecard.state === 'complete') {
+        log.scorecard = score.scorecard;
+      }
+    }
+    for (const [mk, mv] of Object.entries({
+      toss: score.stats?.toss,
+      playerOfMatch: score.stats?.playerOfMatch,
+      date: score.stats?.date,
+      umpires: score.stats?.umpires,
+      scorer: score.stats?.scorer,
+      matchType: score.stats?.matchType,
+      ground: score.ground,
+      series: score.series,
+      result: score.result
+    })) {
+      if (mv) log.metadata[mk] = mv;
+    }
 
-    // 2. Record active innings batters, lastOut, bowler, partnership, and over balls
+    // 2. Record active innings batters, lastOut, bowler, partnership, and over balls (unless already complete for a finished match)
     const activeInn = ensureInnings(log, activeId, batTeamName, bowlTeamName);
-    if (Number(score.wickets) === 0) {
+    const lockCompleted = Boolean(activeInn.complete && score.status === 'complete');
+    if (!lockCompleted && Number(score.wickets) === 0) {
       for (const [pk, b] of Object.entries(activeInn.batters)) {
         if (b?.status && !/^not\s+out$/i.test(b.status)) delete activeInn.batters[pk];
       }
       activeInn.fow = [];
     }
-    for (const b of score.batters || []) {
-      const pk = playerKey(b);
+    if (!lockCompleted) for (const b of score.batters || []) {
+      const pk = resolvePlayerKey(activeInn.batters, b);
       if (!pk) continue;
       const order = activeInn.batters[pk]?._order ?? Object.keys(activeInn.batters).length;
       activeInn.batters[pk] = mergePlayer(activeInn.batters[pk], {
@@ -218,9 +281,9 @@ export function createMatchAccumulator({ storage = null } = {}) {
       addSquadPlayer(log, batTeamName, { ...b, teamId: activeTeamObj?.id });
     }
 
-    if (score.lastOut?.name && Number(score.wickets) > 0) {
+    if (!lockCompleted && score.lastOut?.name && Number(score.wickets) > 0) {
       const lo = score.lastOut;
-      const pk = playerKey(lo);
+      const pk = resolvePlayerKey(activeInn.batters, lo);
       if (pk) {
         const order = activeInn.batters[pk]?._order ?? Object.keys(activeInn.batters).length;
         activeInn.batters[pk] = mergePlayer(activeInn.batters[pk], {
@@ -256,9 +319,9 @@ export function createMatchAccumulator({ storage = null } = {}) {
       }
     }
 
-    if (score.bowler?.name) {
+    if (!lockCompleted && score.bowler?.name) {
       const bw = score.bowler;
-      const pk = playerKey(bw);
+      const pk = resolvePlayerKey(activeInn.bowlers, bw);
       if (pk) {
         const order = activeInn.bowlers[pk]?._order ?? Object.keys(activeInn.bowlers).length;
         activeInn.bowlers[pk] = mergePlayer(activeInn.bowlers[pk], {
@@ -344,6 +407,7 @@ export function createMatchAccumulator({ storage = null } = {}) {
       const obsBowlers = Object.values(obs.bowlers)
         .sort((a, b) => (a._order ?? 999) - (b._order ?? 999))
         .map(({ _order, ...rest }) => rest);
+      const persistedComplete = Boolean(card.complete || obs.complete);
       const batting = card.complete || (card.batting?.length >= obsBatters.length && card.batting?.length > 0)
         ? card.batting
         : obsBatters;
@@ -352,6 +416,8 @@ export function createMatchAccumulator({ storage = null } = {}) {
         : obsBowlers;
       const partnerships = card.partnerships?.length >= (obs.partnerships?.length || 0) && card.partnerships?.length > 0 ? card.partnerships : obs.partnerships;
       const fowList = card.fallOfWicketsList?.length >= (obs.fow?.length || 0) && card.fallOfWicketsList?.length > 0 ? card.fallOfWicketsList : obs.fow;
+      const fowText = card.fallOfWickets?.length >= (obs.fallOfWickets?.length || 0) && card.fallOfWickets?.length > 0 ? card.fallOfWickets : (obs.fallOfWickets || []);
+      const didNotBat = card.didNotBat?.length >= (obs.didNotBat?.length || 0) && card.didNotBat?.length > 0 ? card.didNotBat : (obs.didNotBat || []);
       const obsOvers = Object.values(obs.overs).sort((a, b) => Number(a.over) - Number(b.over));
       const overSummary = card.overSummary?.length >= obsOvers.length && card.overSummary?.length > 0
         ? card.overSummary
@@ -362,10 +428,11 @@ export function createMatchAccumulator({ storage = null } = {}) {
       const totalRuns = Number(card.runs) || 0;
       const wktCount = Number(card.wickets);
       const batterRunsSum = batting.reduce((n, b) => n + (Number(b.runs) || 0), 0);
-      const inferredExtras = !card.extras && Number.isFinite(wktCount) && wktCount === 0 && batting.length >= 2 && totalRuns > batterRunsSum
+      const realExtras = (card.extras && card.extras.text !== 'unitemized') ? card.extras : (obs.extras || null);
+      const inferredExtras = !realExtras && Number.isFinite(wktCount) && wktCount === 0 && batting.length >= 2 && totalRuns > batterRunsSum
         ? { total: String(totalRuns - batterRunsSum), text: 'unitemized' }
-        : card.extras || null;
-      const analytics = card.analytics && card.complete
+        : (realExtras || card.extras || null);
+      const analytics = card.analytics && persistedComplete
         ? card.analytics
         : {
             totalFours,
@@ -376,16 +443,20 @@ export function createMatchAccumulator({ storage = null } = {}) {
           };
       return {
         ...card,
+        complete: persistedComplete,
         batting,
         bowlers,
         ...(inferredExtras ? { extras: inferredExtras } : {}),
+        ...(didNotBat.length ? { didNotBat } : {}),
+        ...(fowText.length ? { fallOfWickets: fowText } : {}),
         ...(partnerships.length ? { partnerships } : {}),
         ...(fowList.length ? { fallOfWicketsList: fowList } : {}),
         ...(overSummary.length ? { overSummary } : {}),
         analytics,
+        ...(card.imported || obs.imported ? { imported: true } : {}),
         ...(card.serverAccumulated || obs.serverAccumulated ? { serverAccumulated: true } : {}),
         ...(card.bowlingReconciled || obs.bowlingReconciled ? { bowlingReconciled: true } : {}),
-        partialObserved: !card.complete && (batting.length > 0 || bowlers.length > 0)
+        partialObserved: !persistedComplete && (batting.length > 0 || bowlers.length > 0)
       };
     });
 
@@ -395,18 +466,50 @@ export function createMatchAccumulator({ storage = null } = {}) {
           .map(s => ({ team: s.team, ...(s.teamId ? { teamId: s.teamId } : {}), players: Object.values(s.players).slice(0, 25) }))
           .filter(s => s.players.length > 0);
     const ballByBall = score.ballByBall?.length ? score.ballByBall : (log.ballByBall || []);
+    const commentary = score.commentary?.length ? score.commentary : (log.commentary || []);
     const serverAccumulator = score.serverAccumulator || log.serverAccumulator || null;
+    const activeEnriched = enrichedInnings.find(c => String(c.id) === activeId) || enrichedInnings.at(-1);
+    const allComplete = enrichedInnings.length > 0 && enrichedInnings.every(c => c.complete);
+    const mergedCards = score.cards?.complete
+      ? score.cards
+      : activeEnriched
+        ? {
+            batting: activeEnriched.batting?.length ? activeEnriched.batting : (score.cards?.batting || []),
+            bowling: activeEnriched.bowlers?.length ? activeEnriched.bowlers : (score.cards?.bowling || []),
+            complete: Boolean(activeEnriched.complete)
+          }
+        : score.cards;
+    const mergedScorecard = allComplete
+      ? { state: 'complete', fetchedAt: log.scorecard?.fetchedAt || score.scorecard?.fetchedAt || Date.now(), message: log.scorecard?.message || 'Full scorecard loaded and reconciled.' }
+      : (score.scorecard || log.scorecard || undefined);
+    const mergedStats = {
+      ...score.stats,
+      toss: score.stats?.toss || log.metadata?.toss || '',
+      playerOfMatch: score.stats?.playerOfMatch || log.metadata?.playerOfMatch || '',
+      date: score.stats?.date || log.metadata?.date || '',
+      umpires: score.stats?.umpires || log.metadata?.umpires || '',
+      scorer: score.stats?.scorer || log.metadata?.scorer || '',
+      matchType: score.stats?.matchType || log.metadata?.matchType || ''
+    };
 
     return {
       ...score,
+      source: allComplete || enrichedInnings.some(c => c.imported) ? 'CricClubs ticker + scorecard' : score.source,
+      series: score.series || log.metadata?.series || '',
+      ground: score.ground || log.metadata?.ground || '',
+      result: score.result || log.metadata?.result || '',
+      stats: mergedStats,
       inningsCards: enrichedInnings,
+      ...(mergedCards ? { cards: mergedCards } : {}),
+      ...(mergedScorecard ? { scorecard: mergedScorecard } : {}),
+      ...(commentary.length ? { commentary } : {}),
       ...(squads.length ? { squads } : {}),
       ...(ballByBall.length ? { ballByBall } : {}),
       ...(serverAccumulator ? { serverAccumulator } : {})
     };
   }
 
-  /** Merge a Render server-side accumulated scorecard (mk97.accumulated.view.v1) into local state & score. */
+  /** Merge a Render server-side accumulated or imported scorecard (mk97.accumulated.view.v1) into local state & score. */
   function mergeServerRecord(score, serverRecord) {
     if (!score?.clubId || !score?.matchId || !serverRecord || serverRecord.schema !== 'mk97.accumulated.view.v1') return score;
     if (String(serverRecord.clubId) !== String(score.clubId) || String(serverRecord.matchId) !== String(score.matchId)) return score;
@@ -415,8 +518,14 @@ export function createMatchAccumulator({ storage = null } = {}) {
 
     for (const card of serverRecord.inningsCards || []) {
       const inn = ensureInnings(log, card.id, card.team, card.bowling);
-      inn.serverAccumulated = true;
+      if (card.serverAccumulated !== false) inn.serverAccumulated = true;
       if (card.bowlingReconciled) inn.bowlingReconciled = true;
+      if (card.complete) inn.complete = true;
+      if (card.imported) inn.imported = true;
+      if (card.extras && (card.extras.total !== '' || card.extras.text)) inn.extras = card.extras;
+      if (Array.isArray(card.didNotBat) && card.didNotBat.length) inn.didNotBat = card.didNotBat;
+      if (Array.isArray(card.fallOfWickets) && card.fallOfWickets.length) inn.fallOfWickets = card.fallOfWickets;
+      if (card.complete && Array.isArray(card.batting) && card.batting.length) inn.batters = {};
       for (const [idx, b] of (card.batting || []).entries()) {
         const pk = playerKey(b);
         if (pk) {
@@ -428,6 +537,7 @@ export function createMatchAccumulator({ storage = null } = {}) {
         }
         addSquadPlayer(log, card.team, b);
       }
+      if (card.complete && Array.isArray(card.bowlers) && card.bowlers.length) inn.bowlers = {};
       for (const [idx, bw] of (card.bowlers || []).entries()) {
         const pk = playerKey(bw);
         if (pk) {
@@ -454,6 +564,9 @@ export function createMatchAccumulator({ storage = null } = {}) {
     }
     if (Array.isArray(serverRecord.ballByBall) && serverRecord.ballByBall.length >= (log.ballByBall?.length || 0)) {
       log.ballByBall = serverRecord.ballByBall.slice(-360);
+    }
+    if (Array.isArray(serverRecord.commentary) && serverRecord.commentary.length >= (log.commentary?.length || 0)) {
+      log.commentary = serverRecord.commentary.slice(-120);
     }
     if (serverRecord.meta) log.serverAccumulator = serverRecord.meta;
     persistLog(log);

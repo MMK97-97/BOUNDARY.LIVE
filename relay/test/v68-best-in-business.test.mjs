@@ -112,12 +112,16 @@ test('v68 formatWhatsAppReport produces rich structured summary and v68 stamps &
   const server = fs.readFileSync(path.join(ROOT, 'relay', 'server.mjs'), 'utf8');
   const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');
 
-  assert.match(html, /Build v68/);
-  assert.match(sw, /mk97-studio-v68/);
+  const htmlV = Number(html.match(/Build v(\d+)/)?.[1] || 0);
+  const swV = Number(sw.match(/mk97-studio-v(\d+)/)?.[1] || 0);
+  const srvV = Number(server.match(/build:\s*'v(\d+)'/)?.[1] || 0);
+  const pagesV = Number(pages.match(/build:"v(\d+)"/)?.[1] || 0);
+  assert.ok(htmlV >= 68, `Expected Build >= v68 in index.html, got ${htmlV}`);
+  assert.equal(swV, htmlV);
+  assert.equal(srvV, htmlV);
+  assert.equal(pagesV, htmlV);
   assert.match(sw, /league-analytics\.mjs/);
   assert.match(sw, /match-voice\.mjs/);
-  assert.match(server, /build:\s*'v68'/);
-  assert.match(pages, /build:"v68"/);
   assert.match(html, /id="cbStandingsToggle"/);
   assert.match(html, /id="cbShareSheetOverlay"/);
   assert.match(html, /id="cbShareStoryBtn"/);

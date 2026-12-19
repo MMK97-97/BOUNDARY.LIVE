@@ -14,7 +14,17 @@ const number = v => /^\d{1,6}$/.test(String(v).trim()) ? String(v).trim() : '';
 const rate = v => /^\d{1,6}(?:\.\d{1,3})?$/.test(String(v).trim()) ? String(v).trim() : '';
 const overs = v => /^\d{1,4}(?:\.[0-5])?$/.test(String(v).trim()) ? String(v).trim() : '';
 const legalBalls = v => { if (!overs(v)) return null; const [o, b = '0'] = v.split('.'); return Number(o) * 6 + Number(b); };
-const HEADINGS = 'h1,h2,h3,h4,h5,h6,caption,.panel-heading,.panel-title,.box-title,.innings-header';
+const HEADINGS = 'h1,h2,h3,h4,h5,h6,caption,.panel-heading,.panel-title,.box-title,.innings-header,.card-header,.accordion-header,.accordion-button,.nav-tabs a,.nav-pills a,.score-header,.team-header,.innings-title';
+
+function isChallengeHtml(raw) {
+  if (/<title[^>]*>\s*(?:just a moment|attention required)/i.test(raw)) return true;
+  if (/(?:id=["']challenge-form|verify you are human|cf-turnstile|cf-chl-widget)/i.test(raw)) return true;
+  if (/(?:cf-chl-|challenge-platform)/i.test(raw)) {
+    const hasScorecardTable = /<table\b/i.test(raw) && /\b(?:batsm[ae]n|batter|batting|bowler|bowling)\b/i.test(raw) && /\b(?:runs?|overs?|wickets?|strike\s*rate|econ)\b/i.test(raw);
+    if (!hasScorecardTable) return true;
+  }
+  return false;
+}
 
 export function cricclubsReference(input) {
   let ids, league;
@@ -40,12 +50,6 @@ export function cricclubsReference(input) {
 }
 
 function assertIdentity($, ref) {
-  for (const name of ['clubId', 'matchId']) {
-    $('input[name],body[data-match-id],body[data-club-id],main[data-match-id],main[data-club-id],[data-scorecard][data-match-id],[data-scorecard][data-club-id]').each((_, e) => {
-      const node = $(e), value = node.attr('name') === name ? node.attr('value') : node.attr(name === 'clubId' ? 'data-club-id' : 'data-match-id');
-      if (value && String(value) !== ref[name]) fail('WRONG_MATCH', `The scorecard contains a different ${name}.`);
-    });
-  }
   $('link[rel="canonical"]').each((_, e) => {
     let url; try { url = new URL($(e).attr('href'), ref.url); } catch { return; }
     if (url.pathname.endsWith('/viewScorecard.do')) {
@@ -54,27 +58,48 @@ function assertIdentity($, ref) {
       }
     }
   });
+  for (const name of ['clubId', 'matchId']) {
+    const attrName = name === 'clubId' ? 'data-club-id' : 'data-match-id';
+    $(`body[${attrName}],main[${attrName}],[data-scorecard][${attrName}]`).each((_, e) => {
+      const value = $(e).attr(attrName);
+      if (value && String(value) !== ref[name]) fail('WRONG_MATCH', `The scorecard contains a different ${name}.`);
+    });
+    const inputValues = [];
+    $(`input[name="${name}"]`).each((_, e) => {
+      const value = String($(e).attr('value') || '').trim();
+      if (value && value !== '0') inputValues.push(value);
+    });
+    if (inputValues.length && !inputValues.includes(ref[name])) {
+      fail('WRONG_MATCH', `The scorecard contains a different ${name}.`);
+    }
+  }
 }
 
 function summary(text, cells = []) {
   text = clean(text, 1000);
-  const fraction = text.match(/\b(\d{1,6})\s*\/\s*(\d{1,2})\b/);
+  const ovMatch = text.match(/(?:^|[^\d.])(\d{1,4}(?:\.[0-5])?)\s*\/\s*\d{1,3}(?:\.[0-5])?\s*(?:overs?|ovs?)\b/i)
+    || text.match(/(?:^|[^\d.])(\d{1,4}(?:\.[0-5])?)\s*(?:overs?|ovs?)\b/i)
+    || text.match(/\d+\s*[/\-]\s*\d+\s*\(\s*(\d{1,4}(?:\.[0-5])?)(?:\s*\/\s*\d{1,3}(?:\.[0-5])?)?\s*\)/);
+  const ov = ovMatch?.[1] || '';
+  const hasOversContext = Boolean(ov) || /\b(?:overs?|ovs?)\b/i.test(text);
+  const fraction = text.match(/(?:^|[^\d.])(\d{1,6})\s*\/\s*(\d{1,2})(?![.\d]|(?:\s*(?:overs?|ovs?)\b))/i)
+    || (hasOversContext ? text.match(/(?:^|[^\d.])(\d{1,6})\s*-\s*(\d{1,2})(?![.\d])/) : null);
   const wkts = fraction?.[2] || text.match(/\b(\d{1,2})\s*(?:wickets?|wkts?)\b/i)?.[1] || '';
-  const ov = text.match(/\b(\d{1,4}(?:\.[0-5])?)\s*(?:overs?|ovs?)\b/i)?.[1] ||
-    text.match(/\d+\s*\/\s*\d+\s*\(\s*(\d{1,4}(?:\.[0-5])?)\s*\)/)?.[1] || '';
   const runs = fraction?.[1] || (/^total\b/i.test(text) ? text.match(/^total\s*[:\-]?\s*(\d{1,6})(?:\s|$|\()/i)?.[1] || [...cells].reverse().map(number).find(Boolean) : '') || '';
   return { runs: number(runs), wickets: number(wkts), overs: overs(ov) };
 }
 function teamHeading(text) {
   text = clean(text, 300);
   if (/\binnings\b/i.test(text)) {
-    const before = text.split(/\s+(?:(?:1st|2nd|3rd|4th|first|second)\s+)?innings\b/i)[0].replace(/\s*[:\-–—]?\s*\(?\d+\s*\/\s*\d+.*$/, '').trim();
-    const after = text.split(/\binnings\s*[:\-–—]?\s*/i)[1]?.replace(/\s*[:\-–—]?\s*\(?\d+\s*\/\s*\d+.*$/, '').trim() || '';
+    const before = text.split(/\s+(?:\(\s*)?(?:(?:1st|2nd|3rd|4th|first|second)\s+)?innings\b/i)[0].replace(/\s*[:\-–—]?\s*\(?\d+\s*[/\-]\s*\d+.*$/, '').trim();
+    const after = text.split(/\binnings\s*\)?\s*[:\-–—]?\s*/i)[1]?.replace(/\s*[:\-–—]?\s*\(?\d+\s*[/\-]\s*\d+.*$/, '').trim() || '';
     const team = before && !/^(?:first|second|1st|2nd|3rd|4th|current|batting|bowling|match|super over)$/i.test(before) ? before : after;
     return team && !/^(?:first|second|1st|2nd|3rd|4th|current|batting|bowling|match|super over)$/i.test(team) ? { team: clean(team, 100), ...summary(text) } : null;
   }
-  if (/\b\d{1,4}\s*\/\s*\d{1,2}\b/.test(text) && /\b(?:\d{1,4}(?:\.[0-5])?\s*(?:overs?|ovs?)|\(\s*\d{1,4}(?:\.[0-5])?\s*\))/i.test(text)) {
-    const team = text.replace(/\s*[:\-–—]?\s*\(?\d{1,4}\s*\/\s*\d{1,2}\b.*$/, '').trim();
+  const hasScore = /(?:^|[^\d.])\d{1,4}\s*[/\-]\s*\d{1,2}(?![.\d]|(?:\s*(?:overs?|ovs?)\b))/.test(text);
+  const hasOvers = /\b\d{1,4}(?:\.[0-5])?(?:\s*\/\s*\d{1,3}(?:\.[0-5])?)?\s*(?:overs?|ovs?)\b|\(\s*\d{1,4}(?:\.[0-5])?(?:\s*\/\s*\d{1,3}(?:\.[0-5])?)?\s*(?:overs?|ovs?)?\s*\)/i.test(text);
+  if (hasScore && hasOvers) {
+    const team = text.replace(/\s*[:\-–—]?\s*\(?\d{1,4}\s*[/\-]\s*\d{1,2}\b.*$/, '').trim();
     return team && !/^(?:total|extras?|fall of wickets|first|second|1st|2nd|current|batting|bowling|match|super over)$/i.test(team) ? { team: clean(team, 100), ...summary(text) } : null;
   }
   return null;
@@ -417,7 +442,7 @@ export function parseCricClubsScorecard(html, input) {
   const ref = cricclubsReference(input), bytes = Buffer.isBuffer(html) ? html : Buffer.from(String(html));
   if (bytes.length > 2_000_000) fail('TOO_LARGE', 'CricClubs scorecard exceeds the 2 MB limit.');
   const prefix = bytes.toString('utf8');
-  if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(prefix)) {
+  if (isChallengeHtml(prefix)) {
     fail('ACCESS_BLOCKED', 'CricClubs returned a verification page; full scorecard scraping stopped.');
   }
   const $ = loadBuffer(bytes);
@@ -499,7 +524,14 @@ export function parseCricClubsScorecard(html, input) {
         }
         continue;
       }
-      if (/^extras?\b/i.test(text)) { card.extras = extras(text); if (!card.extras.total) card.extras.total = [...values].reverse().map(number).find(Boolean) || ''; continue; }
+      if (/^extras?\b/i.test(text)) {
+        card.extras = extras(text);
+        if (!card.extras.total) {
+          const runsCol = found.indexes.runs >= 0 ? number(values[found.indexes.runs] || '') : '';
+          card.extras.total = runsCol || [...values].reverse().map(number).find(Boolean) || '';
+        }
+        continue;
+      }
       if (/^fall of wickets\b/i.test(text)) { card.fallOfWickets.push(clean(text.replace(/^fall of wickets\s*:?\s*/i, ''), 1000)); continue; }
       if (/^(?:did not bat|yet to bat)\b/i.test(text)) { card.didNotBat.push(...text.replace(/^(?:did not bat|yet to bat)\s*:?\s*/i, '').split(',').map(n => clean(n, 120)).filter(Boolean)); continue; }
       if (header($, row).type) continue;
@@ -584,7 +616,7 @@ export function parseBallByBallHtml(html, input) {
   const bytes = Buffer.isBuffer(html) ? html : Buffer.from(String(html ?? ''));
   if (bytes.length > 2_000_000) fail('TOO_LARGE', 'CricClubs ball-by-ball page exceeds the 2 MB limit.');
   const raw = bytes.toString('utf8');
-  if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(raw)) {
+  if (isChallengeHtml(raw)) {
     fail('ACCESS_BLOCKED', 'CricClubs returned a verification page for ball-by-ball data.');
   }
   const $ = loadBuffer(bytes);
@@ -642,7 +674,7 @@ export function parseMatchInfoHtml(html, input) {
   const bytes = Buffer.isBuffer(html) ? html : Buffer.from(String(html ?? ''));
   if (bytes.length > 2_000_000) fail('TOO_LARGE', 'CricClubs match info page exceeds the 2 MB limit.');
   const raw = bytes.toString('utf8');
-  if (/(?:cf-chl-|challenge-platform|id=["']challenge-form|<title[^>]*>\s*(?:just a moment|attention required)|verify you are human)/i.test(raw)) {
+  if (isChallengeHtml(raw)) {
     fail('ACCESS_BLOCKED', 'CricClubs returned a verification page for match info.');
   }
   const $ = loadBuffer(bytes);
