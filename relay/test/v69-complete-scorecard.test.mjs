@@ -286,7 +286,7 @@ test('v69 Studio 0-wicket lastOut guard, completed feed stop-poll, Match Center 
   assert.match(studio, /s\.lastOut\s*&&\s*Number\(s\.wickets\)\s*>\s*0/);
   assert.match(studio, /onScoreUpdate/);
   assert.match(feed, /last\?\.score\?\.status === 'complete' && !last\?\.error/);
-  assert.match(hub, /Import Full Scorecard/);
+  assert.match(hub, /Import Full.*Scorecard/);
   assert.match(hub, /Official CricClubs/);
 
   const htmlV = Number(html.match(/Build v(\d+)/)?.[1] || 0);

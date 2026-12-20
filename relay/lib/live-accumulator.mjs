@@ -337,7 +337,10 @@ export class ServerLiveAccumulator {
 
   _addSquadPlayer(rec, teamName, player, teamId = '') {
     const tName = clean(teamName, 100);
-    const pName = clean(player?.name, 120);
+    const decoded = clean(player?.name, 140);
+    const isCaptain = Boolean(player?.isCaptain || /\(\s*c(?:\s*&\s*wk)?\s*\)/i.test(decoded));
+    const isWicketKeeper = Boolean(player?.isWicketKeeper || /\(\s*(?:c\s*&\s*)?wk\s*\)|†/i.test(decoded));
+    const pName = decoded.replace(/^\s*[†*]+\s*/, '').replace(/\s*(?:\((?:c|wk|c\s*&\s*wk)\)|[*†])+\s*$/i, '').trim();
     if (!tName || !pName) return;
     const tk = normKey(tName);
     if (!tk) return;
@@ -349,8 +352,8 @@ export class ServerLiveAccumulator {
     rec.squads[tk].players[pk] = {
       id: clean(player?.id || prev.id, 30),
       name: pName,
-      ...(player?.isCaptain || prev.isCaptain ? { isCaptain: true } : {}),
-      ...(player?.isWicketKeeper || prev.isWicketKeeper ? { isWicketKeeper: true } : {}),
+      ...(isCaptain || prev.isCaptain ? { isCaptain: true } : {}),
+      ...(isWicketKeeper || prev.isWicketKeeper ? { isWicketKeeper: true } : {}),
       played: true
     };
   }
@@ -460,7 +463,7 @@ export class ServerLiveAccumulator {
       }
       this._addSquadPlayer(rec, batTeamName, lo, activeTeamObj?.id);
       if (dis.bowler) this._addSquadPlayer(rec, bowlTeamName, { name: dis.bowler }, oppTeamObj?.id);
-      if (dis.fielder && dis.fielder !== dis.bowler) this._addSquadPlayer(rec, bowlTeamName, { name: dis.fielder }, oppTeamObj?.id);
+      if (dis.fielder && dis.fielder !== dis.bowler) this._addSquadPlayer(rec, bowlTeamName, { name: dis.fielder, isWicketKeeper: /†|^st\s+/i.test(clean(lo.status, 200)) }, oppTeamObj?.id);
 
       // Compute accurate FOW runs using partnership offset (or exact score on wicket-fall tick)
       const totalRunsNum = Number(score.runs);
@@ -718,6 +721,13 @@ export class ServerLiveAccumulator {
 
     const inningsCards = Object.values(rec.innings)
       .sort((a, b) => Number(a.id) - Number(b.id))
+      .filter(inn => {
+        if (rec.status === 'live' && String(inn.id) === '2') {
+          const started = Object.keys(inn.batters || {}).length > 0 || Object.keys(inn.bowlers || {}).length > 0 || Number(inn.runs) > 0 || (oversToBalls(inn.overs) || 0) > 0;
+          if (!started) return false;
+        }
+        return true;
+      })
       .map(inn => {
         const batting = Object.values(inn.batters)
           .sort((a, b) => (a._order ?? 999) - (b._order ?? 999))
@@ -736,7 +746,7 @@ export class ServerLiveAccumulator {
           runs: inn.runs,
           wickets: inn.wickets,
           overs: inn.overs,
-          runRate: inn.runRate,
+          runRate: /^\d+(?:\.\d{1,2})?$/.test(String(inn.runRate || '')) ? String(inn.runRate) : '',
           batting,
           bowlers,
           ...(inn.extras ? { extras: inn.extras } : {}),

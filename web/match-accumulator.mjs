@@ -152,7 +152,10 @@ export function createMatchAccumulator({ storage = null } = {}) {
 
   function addSquadPlayer(log, teamName, player) {
     const tName = clean(teamName, 100);
-    const pName = clean(player?.name, 120);
+    const decoded = clean(player?.name, 140);
+    const isCaptain = Boolean(player?.isCaptain || /\(\s*c(?:\s*&\s*wk)?\s*\)/i.test(decoded));
+    const isWicketKeeper = Boolean(player?.isWicketKeeper || /\(\s*(?:c\s*&\s*)?wk\s*\)|†/i.test(decoded));
+    const pName = decoded.replace(/^\s*[†*]+\s*/, '').replace(/\s*(?:\((?:c|wk|c\s*&\s*wk)\)|[*†])+\s*$/i, '').trim();
     if (!tName || !pName) return;
     const tk = normKey(tName);
     if (!tk) return;
@@ -164,8 +167,8 @@ export function createMatchAccumulator({ storage = null } = {}) {
     log.squads[tk].players[pk] = {
       id: clean(player?.id || prev.id, 30),
       name: pName,
-      ...(player?.isCaptain || prev.isCaptain ? { isCaptain: true } : {}),
-      ...(player?.isWicketKeeper || prev.isWicketKeeper ? { isWicketKeeper: true } : {}),
+      ...(isCaptain || prev.isCaptain ? { isCaptain: true } : {}),
+      ...(isWicketKeeper || prev.isWicketKeeper ? { isWicketKeeper: true } : {}),
       played: true
     };
   }
@@ -517,17 +520,30 @@ export function createMatchAccumulator({ storage = null } = {}) {
     const log = loadLog(matchKey);
 
     for (const card of serverRecord.inningsCards || []) {
+      const isUnstartedSecond = score.status === 'live' && String(score.innings || '1') === '1' && String(card.id) === '2' &&
+        !(card.batting?.length > 0) && !(card.bowlers?.length > 0) && !(Number(card.runs) > 0) && !(parseFloat(card.overs || 0) > 0);
+      if (isUnstartedSecond) continue;
       const inn = ensureInnings(log, card.id, card.team, card.bowling);
       if (card.serverAccumulated !== false) inn.serverAccumulated = true;
       if (card.bowlingReconciled) inn.bowlingReconciled = true;
       if (card.complete) inn.complete = true;
       if (card.imported) inn.imported = true;
       if (card.extras && (card.extras.total !== '' || card.extras.text)) inn.extras = card.extras;
-      if (Array.isArray(card.didNotBat) && card.didNotBat.length) inn.didNotBat = card.didNotBat;
-      if (Array.isArray(card.fallOfWickets) && card.fallOfWickets.length) inn.fallOfWickets = card.fallOfWickets;
+      if (Array.isArray(card.didNotBat) && card.didNotBat.length) {
+        inn.didNotBat = card.didNotBat.map(d => clean(d, 120)).filter(Boolean);
+        for (const d of inn.didNotBat) addSquadPlayer(log, card.team, { name: d });
+      }
+      if (Array.isArray(card.fallOfWickets) && card.fallOfWickets.length) inn.fallOfWickets = card.fallOfWickets.map(f => clean(f, 1000));
       if (card.complete && Array.isArray(card.batting) && card.batting.length) inn.batters = {};
-      for (const [idx, b] of (card.batting || []).entries()) {
-        const pk = playerKey(b);
+      for (const [idx, rawB] of (card.batting || []).entries()) {
+        const b = {
+          ...rawB,
+          name: clean(rawB?.name, 120),
+          status: clean(rawB?.status, 200),
+          ...(rawB?.bowlerName ? { bowlerName: clean(rawB.bowlerName, 80) } : {}),
+          ...(rawB?.fielderName ? { fielderName: clean(rawB.fielderName, 80) } : {})
+        };
+        const pk = resolvePlayerKey(inn.batters, b);
         if (pk) {
           inn.batters[pk] = mergePlayer(inn.batters[pk], {
             ...b,
@@ -536,10 +552,16 @@ export function createMatchAccumulator({ storage = null } = {}) {
           });
         }
         addSquadPlayer(log, card.team, b);
+        if (b.status) {
+          const dp = extractDismissalPeople(b.status);
+          if (dp.bowler) addSquadPlayer(log, card.bowling, { name: dp.bowler });
+          if (dp.fielder) addSquadPlayer(log, card.bowling, { name: dp.fielder, isWicketKeeper: /†|^st\s+/i.test(b.status) });
+        }
       }
       if (card.complete && Array.isArray(card.bowlers) && card.bowlers.length) inn.bowlers = {};
-      for (const [idx, bw] of (card.bowlers || []).entries()) {
-        const pk = playerKey(bw);
+      for (const [idx, rawBw] of (card.bowlers || []).entries()) {
+        const bw = { ...rawBw, name: clean(rawBw?.name, 120) };
+        const pk = resolvePlayerKey(inn.bowlers, bw);
         if (pk) {
           inn.bowlers[pk] = mergePlayer(inn.bowlers[pk], {
             ...bw,

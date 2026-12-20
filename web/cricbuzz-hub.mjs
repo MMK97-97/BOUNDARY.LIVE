@@ -1991,9 +1991,14 @@ export function installCricbuzzHub({
           sumBox.append(
             el('div', `${inn.team || `Innings ${idx + 1}`}: ${inn.runs ?? '—'}/${inn.wickets ?? '—'} (${inn.overs ?? '—'} ov${inn.runRate ? ` · RR ${inn.runRate}` : ''})`, 'cb-inn-sum-main')
           );
-          const ccInline = el('a', 'View full 11-player scorecard on CricClubs ↗', 'cb-text-link');
+          const sumLinks = el('div', null, 'cb-inn-sum-actions');
+          const ccInline = el('a', 'Open CricClubs Scorecard ↗', 'cb-text-link');
           ccInline.href = ccScoreUrl; ccInline.target = '_blank'; ccInline.rel = 'noopener noreferrer';
-          sumBox.append(ccInline);
+          const pasteInline = el('button', '📋 Paste Full Scorecard', 'cb-inline-paste-btn');
+          pasteInline.type = 'button';
+          pasteInline.addEventListener('click', () => triggerQuickPaste());
+          sumLinks.append(ccInline, pasteInline);
+          sumBox.append(sumLinks);
           det.append(sumBox);
         }
 
@@ -2086,13 +2091,14 @@ export function installCricbuzzHub({
       scActions.append(copyCardBtn, ccActionLink);
       frag.append(scActions);
 
-      // Quiet, optional import tool collapsed by default
+      // Quiet, optional import tool (auto-opens when user clicks Paste Full Scorecard)
       const adv = el('details', null, 'cb-advanced-tools');
       if (inlineImportOpen) adv.open = true;
-      adv.append(el('summary', 'Import Full Scorecard'));
+      adv.append(el('summary', isFullyComplete ? 'Update Imported Scorecard' : 'Import Full 11-Player Scorecard & Squads'));
       const advBody = el('div', null, 'cb-advanced-body');
       const importBox = el('div', null, 'cb-import-inline');
-      const area = el('textarea'); area.rows = 3; area.placeholder = 'Paste copied CricClubs scorecard text or HTML…';
+      importBox.append(el('p', 'Live matches record automatically on MK97 Cloud. For past matches gated by CricClubs Cloudflare, copy the Scorecard or Playing XI from CricClubs and tap Paste — it saves permanently.', 'cb-import-hint'));
+      const area = el('textarea'); area.rows = 3; area.placeholder = 'Paste copied CricClubs Scorecard or Playing XI text / HTML…';
       const actionsRow = el('div', null, 'cb-import-actions');
       const advUpload = makeStyledFileUpload(async text => {
         const ok = await importMatchData?.(text, s);
@@ -2184,11 +2190,14 @@ export function installCricbuzzHub({
       }
     } else if (activeTab === 'info') {
       const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
+      const ccInfoUrl = `https://cricclubs.com/${encodeURIComponent(leaguePath)}/info.do?matchId=${encodeURIComponent(s.matchId)}&clubId=${encodeURIComponent(s.clubId)}`;
       const dl = el('dl', null, 'cb-info-list');
       const schedFallback = (state.scheduleMatches || []).find(m => String(m.clubId) === String(s.clubId) && String(m.matchId) === String(s.matchId));
       const dateDisplay = [s.stats?.date || schedFallback?.date, s.stats?.startTime].filter(Boolean).join(' · ') || '—';
+      const infoTeam1 = s.teams?.[0]?.name || s.batting || 'Team A';
+      const infoTeam2 = s.teams?.[1]?.name || s.bowling || 'Team B';
       const rows = [
-        ['Match', `${s.batting || 'Team A'} vs ${s.bowling || 'Team B'}`],
+        ['Match', `${infoTeam1} vs ${infoTeam2}`],
         ['Series', [s.series || 'CricClubs League', s.stats?.division].filter(Boolean).join(' · ')],
         ['Match ID', `#${s.matchId} (${leaguePath})`],
         ['Format', [s.stats?.matchType, s.totalOvers ? `${s.totalOvers} Overs` : '', s.stats?.ballType].filter(Boolean).join(' · ') || '—'],
@@ -2217,12 +2226,35 @@ export function installCricbuzzHub({
       }
       frag.append(dl);
 
-      if (Array.isArray(s.squads) && s.squads.length) {
-        const hasFullSquad = s.squads.some(sq => (sq.players?.length || 0) >= 6);
-        const sqWrap = el('div', null, 'cb-squads-box');
-        sqWrap.append(el('span', hasFullSquad ? 'PLAYING XI & SQUADS' : 'PLAYERS', 'cb-sub-kicker'));
+      const squadsList = Array.isArray(s.squads) ? s.squads : [];
+      const hasFullSquad = squadsList.length >= 2 && squadsList.every(sq => (sq.players?.length || 0) >= 6);
+      const sqWrap = el('div', null, 'cb-squads-box');
+      const sqHead = el('div', null, 'cb-squads-head');
+      sqHead.append(el('span', hasFullSquad ? 'PLAYING XI & SQUADS' : 'PLAYERS & SQUADS', 'cb-sub-kicker'));
+      if (!hasFullSquad) {
+        const sqActions = el('div', null, 'cb-inn-sum-actions');
+        const openInfo = el('a', 'Playing XI on CricClubs ↗', 'cb-text-link');
+        openInfo.href = ccInfoUrl; openInfo.target = '_blank'; openInfo.rel = 'noopener noreferrer';
+        const pasteSq = el('button', '📋 Paste Playing XI', 'cb-inline-paste-btn');
+        pasteSq.type = 'button';
+        pasteSq.addEventListener('click', async () => {
+          try {
+            const clip = await navigator.clipboard?.readText?.();
+            if (clip && clip.trim().length > 15) {
+              const ok = await importMatchData?.(clip.trim(), s);
+              if (ok) { lastCenterSig = ''; renderMatchCenter(); return; }
+            }
+          } catch {}
+          inlineImportOpen = true;
+          setTab('scorecard');
+        });
+        sqActions.append(openInfo, pasteSq);
+        sqHead.append(sqActions);
+      }
+      sqWrap.append(sqHead);
+      if (squadsList.length) {
         const grid = el('div', null, 'cb-squads-grid');
-        for (const sq of s.squads) {
+        for (const sq of squadsList) {
           const card = el('div', null, 'cb-squad-card');
           card.append(el('strong', `${sq.team} (${sq.players?.length || 0})`));
           const ul = el('ul');
@@ -2237,8 +2269,8 @@ export function installCricbuzzHub({
           grid.append(card);
         }
         sqWrap.append(grid);
-        frag.append(sqWrap);
       }
+      frag.append(sqWrap);
     }
 
     bodyBox.replaceChildren(frag);

@@ -1154,6 +1154,18 @@ async function tickLiveScheduleCards() {
 }
 if (typeof setInterval === 'function') {
   setInterval(() => { tickLiveScheduleCards().catch(() => {}); }, 20_000);
+  // Continuously sync Render's accumulated bowlers, dismissed batters, ball-by-ball & squads while watching a live match
+  setInterval(() => {
+    if (state.live || state.starting || (typeof document !== 'undefined' && document.hidden)) return;
+    const s = state.score;
+    if (!s?.clubId || !s?.matchId || s.status !== 'live' || s.cards?.complete) return;
+    fetchServerAccumulated(s.clubId, s.matchId, { watch: true }).then(serverRec => {
+      if (serverRec && state.score?.matchId === s.matchId && state.score?.clubId === s.clubId) {
+        const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
+        if (merged) renderScore({ score: merged, transport: state.scoreTransport || 'direct' });
+      }
+    }).catch(() => {});
+  }, 25_000);
 }
 
 async function importLeagueScheduleText(rawText) {
@@ -1290,6 +1302,14 @@ async function loadSelectedMatch(input, club, opts = {}) {
     try {
       feed.stop?.();
       renderScore({ score: cachedComplete, transport: state.scoreTransport || 'direct' });
+      if (!cachedComplete.cards?.complete) {
+        fetchServerAccumulated(ids.clubId, ids.matchId, { watch: false }).then(serverRec => {
+          if (serverRec && state.score?.matchId === ids.matchId && state.score?.clubId === ids.clubId) {
+            const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
+            if (merged) renderScore({ score: merged, transport: state.scoreTransport || 'direct' });
+          }
+        }).catch(() => {});
+      }
       notice('');
       return { score: cachedComplete, transport: state.scoreTransport || 'direct', cached: true };
     } finally {
@@ -1323,8 +1343,8 @@ async function loadSelectedMatch(input, club, opts = {}) {
       }
     }
     if (!result?.score) throw new Error(result?.error || 'No score data was returned.');
-    // Pull any server-side Render accumulated scorecard automatically (works even without studio sign-in!)
-    if (!result.score.serverAccumulator && !result.score.cards?.complete) {
+    // Always sync Render's accumulated scorecard, ball-by-ball & squads (works even without studio sign-in!)
+    if (!result.score.cards?.complete) {
       fetchServerAccumulated(ids.clubId, ids.matchId, { watch: result.score.status !== 'complete' }).then(serverRec => {
         if (serverRec && state.score?.matchId === ids.matchId && state.score?.clubId === ids.clubId) {
           const merged = matchAccumulator.mergeServerRecord(state.score, serverRec);
@@ -2707,10 +2727,12 @@ cricbuzzUI = installCricbuzzHub({
           if (res?.score) nextScore = res.score;
         } catch {}
       }
+      completedMatchCache.delete(`${s.clubId}:${s.matchId}`);
       renderScore({ score: nextScore, transport: state.session ? 'relay' : 'direct' });
       const batters = (doc.inningsCards || []).reduce((n, c) => n + (c.batting?.length || 0), 0);
       const bowlers = (doc.inningsCards || []).reduce((n, c) => n + (c.bowlers?.length || 0), 0);
-      notice(`Full match data loaded (${doc.inningsCards.length} innings · ${batters} batters · ${bowlers} bowlers).`, 'success');
+      const squadCount = (doc.squads || []).reduce((n, sq) => n + (sq.players?.length || 0), 0);
+      notice(`Loaded complete data (${doc.inningsCards.length} innings · ${batters} batters · ${bowlers} bowlers · ${squadCount} squad players).`, 'success');
       return true;
     } catch (err) {
       notice(err?.message || 'Could not parse match HTML/JSON.', 'error');
