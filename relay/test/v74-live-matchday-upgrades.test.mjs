@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { clean, normalizeScore } from '../../web/score-data.mjs';
+import { calculateEquation } from '../../web/score-graphic.mjs';
 import { KNOWN_FRONTIERS, refreshLiveScheduleItems } from '../../web/cricclubs-schedule.mjs';
 import { formatWhatsAppReport } from '../../web/match-visuals.mjs';
 
@@ -59,6 +60,12 @@ test('v74 normalizeScore strips placeholder --.-- runRate and omits unstarted 2n
   assert.equal(s.teams[1].runRate, '');
   assert.equal(s.inningsCards.length, 1, 'Unstarted 2nd innings card must be omitted during 1st innings');
   assert.equal(s.inningsCards[0].team, 'Mystics');
+
+  // Even when CricClubs pre-populates requiredRate in 1st innings, calculateEquation must stay in 1st innings (PROJ, no REQ)
+  const eq1 = calculateEquation({ ...s, requiredRate: '3.94' });
+  assert.equal(eq1.isChasing, false);
+  assert.equal(eq1.rrr, null);
+  assert.ok(eq1.projected >= 42);
 
   const report = formatWhatsAppReport(s, { league: 'TPL' });
   assert.match(report, /\*Men In Blue\*: Yet to bat/);

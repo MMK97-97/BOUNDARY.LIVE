@@ -76,10 +76,7 @@ export function calculateEquation(score) {
 
   const isChasing = Boolean(
     explicitInnings2 ||
-    explicitTarget !== null ||
-    rawRrr !== null ||
-    (oppHasBatted && !explicitInnings1) ||
-    (detailNeedMatch && !explicitInnings1)
+    (!explicitInnings1 && (explicitTarget !== null || rawRrr !== null || oppHasBatted || detailNeedMatch))
   );
 
   const currentRuns = parseInt(score.runs, 10) || 0;
