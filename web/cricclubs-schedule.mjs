@@ -454,3 +454,25 @@ export function filterScheduleMatches(matches = [], { filter = 'all', query = ''
     return hay.includes(q);
   });
 }
+
+/**
+ * Lightweight live ticker: refreshes ONLY active live match items (at most 6) via
+ * liveScoreOverlayData.do without running a full 30-match frontier rescan.
+ */
+export async function refreshLiveScheduleItems(items = [], { fetchFn = fetch, now = Date.now, limit = 6 } = {}) {
+  const targets = (Array.isArray(items) ? items : [])
+    .filter(m => m && m.status === 'live' && /^[1-9]\d{0,11}$/.test(String(m.clubId || '')) && /^[1-9]\d{0,11}$/.test(String(m.matchId || '')))
+    .slice(0, Math.max(1, Math.min(8, Number(limit) || 6)));
+  if (!targets.length) return [];
+  const updated = [];
+  await Promise.all(targets.map(async m => {
+    try {
+      const res = await fetchOverlayRaw(m.clubId, m.matchId, fetchFn, 5000);
+      if (res.kind === 'data') {
+        const next = normalizeOverlayItem(res.raw, { clubId: m.clubId, matchId: m.matchId, league: m.league }, now());
+        if (next) updated.push(next);
+      }
+    } catch {}
+  }));
+  return updated;
+}

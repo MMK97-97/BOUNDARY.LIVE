@@ -1,9 +1,13 @@
 // Shared source normalization. Safe in both Node and the browser; no credentials or generated match data.
 const truth = v => v === true || v === 'true' || v === '1' || v === 1;
-export const clean = (value, length = 80) => String(value ?? '')
-  .replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'")
-  .replace(/&quot;/g, '"').replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ')
+const decodeEntities = s => s
+  .replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ')
+  .replace(/&#(\d{1,6});/g, (_, dec) => { const cp = Number(dec); return cp >= 32 && cp <= 0x10ffff && cp !== 60 && cp !== 62 ? String.fromCodePoint(cp) : ''; })
+  .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex) => { const cp = parseInt(hex, 16); return cp >= 32 && cp <= 0x10ffff && cp !== 60 && cp !== 62 ? String.fromCodePoint(cp) : ''; });
+export const clean = (value, length = 80) => decodeEntities(String(value ?? '').replace(/<[^>]*>/g, ''))
+  .replace(/[\r\n\t\x00-\x1f\x7f]/g, ' ')
   .replace(/\s+/g, ' ').trim().slice(0, length);
+const cleanRate = value => { const r = clean(value, 10); return /^\d+(?:\.\d{1,2})?$/.test(r) ? r : ''; };
 const decimal = (value, label) => {
   const s = String(value ?? '').trim();
   if (!/^\d{1,6}(?:\.\d{1,2})?$/.test(s)) throw new Error(`Score feed is missing or has invalid ${label}.`);
@@ -124,7 +128,7 @@ function inningsCard(p) {
   const partnerships = (Array.isArray(p.partnerships) ? p.partnerships : []).slice(0, 20).map(partnershipEntry).filter(Boolean);
   const overSummary = (Array.isArray(p.overSummary) ? p.overSummary : []).slice(0, 120).map(overSummaryEntry).filter(Boolean);
   return { id: clean(p.id, 8), team: clean(p.team, 100), bowling: clean(p.bowling, 100),
-    runs: clean(p.runs, 6), wickets: clean(p.wickets, 3), overs: clean(p.overs, 6), runRate: clean(p.runRate, 10),
+    runs: clean(p.runs, 6), wickets: clean(p.wickets, 3), overs: clean(p.overs, 6), runRate: cleanRate(p.runRate),
     batting: rows(p.batting).map(normalPlayer), bowlers: rows(p.bowlers).map(normalBowler), complete: p.complete === true,
     extras: p.extras && typeof p.extras === 'object' ? Object.fromEntries(['total', 'byes', 'legByes', 'wides', 'noBalls', 'penalty', 'text'].map(k => [k, clean(p.extras[k], k === 'text' ? 300 : 6)])) : null,
     fallOfWickets: (Array.isArray(p.fallOfWickets) ? p.fallOfWickets : []).slice(0, 20).map(v => clean(v, 1000)),
@@ -203,14 +207,14 @@ export function normalizeScore(raw, ids, now = Date.now()) {
     s = {
       batting: clean(raw.batting, 28), bowling: clean(raw.bowling, 28),
       runs: decimal(raw.runs, 'runs'), wickets: decimal(raw.wickets, 'wickets'),
-      overs: decimal(raw.overs, 'overs'), runRate: clean(raw.runRate, 10),
+      overs: decimal(raw.overs, 'overs'), runRate: cleanRate(raw.runRate),
       target: clean(raw.target, 8), result: clean(raw.result, 100),
       status: ['live', 'complete', 'break', 'scheduled'].includes(raw.status) ? raw.status : 'live',
       balls: Array.isArray(raw.balls) ? raw.balls.slice(-32).map(v => clean(v, 8)) : [],
       detail: clean(raw.detail, 110), source: 'Approved score feed',
       batters: (Array.isArray(raw.batters) ? raw.batters : []).slice(0, 2).map(normalPlayer), bowler: raw.bowler ? normalBowler(raw.bowler) : null,
       series: clean(raw.series, 120), ground: clean(raw.ground, 100),
-      teams: rows(raw.teams).slice(0, 2).map(t => ({ ...(t.id ? { id: clean(t.id, 20) } : {}), name: clean(t.name, 100), code: clean(t.code || t.name, 12), logo: sourceLogo(t.logo), runs: clean(t.runs, 6), wickets: clean(t.wickets, 3), overs: clean(t.overs, 6), runRate: clean(t.runRate, 10) })),
+      teams: rows(raw.teams).slice(0, 2).map(t => ({ ...(t.id ? { id: clean(t.id, 20) } : {}), name: clean(t.name, 100), code: clean(t.code || t.name, 12), logo: sourceLogo(t.logo), runs: clean(t.runs, 6), wickets: clean(t.wickets, 3), overs: clean(t.overs, 6), runRate: cleanRate(t.runRate) })),
       innings: clean(raw.innings || raw.batting, 40), requiredRate: clean(raw.requiredRate, 10), totalOvers: clean(raw.totalOvers, 6), superOver: truth(raw.superOver),
       cards: { batting: (Array.isArray(raw.cards?.batting) ? raw.cards.batting : []).slice(0, 15).map(normalPlayer), bowling: (Array.isArray(raw.cards?.bowling) ? raw.cards.bowling : []).slice(0, 15).map(normalBowler), complete: raw.cards?.complete === true && Array.isArray(raw.cards?.batting) && Array.isArray(raw.cards?.bowling) },
       deliveries: (Array.isArray(raw.deliveries) ? raw.deliveries : []).slice(-12).filter(d => d && typeof d === 'object').map(d => ({ id: clean(d.id, 80), batRuns: Number(d.batRuns), occurredAt: Date.parse(d.occurredAt), batterName: clean(d.batterName, 32) })).filter(d => d.id && Number.isFinite(d.occurredAt))
@@ -279,7 +283,7 @@ export function normalizeScore(raw, ids, now = Date.now()) {
       batting: clean(v[`${bat}Code`] || v[`${bat}Name`], 28),
       bowling: clean(v[`${bowl}Code`] || v[`${bowl}Name`] || 'Opposition', 28),
       runs: runsVal, wickets: wicketsVal,
-      overs: oversVal, runRate: clean(v[`${bat}RR`], 10),
+      overs: oversVal, runRate: cleanRate(v[`${bat}RR`]),
       target: clean(v.revisedTarget, 8), result: clean(v.shortResult || v.result, 100),
       status: truth(v.isMatchEnded) ? 'complete' : preMatch ? 'scheduled' : 'live',
       waitingForLive: preMatch,
@@ -297,7 +301,7 @@ export function normalizeScore(raw, ids, now = Date.now()) {
       teams: ['t1', 't2'].filter(t => v[`${t}Name`] && /^\d+$/.test(String(v[`${t}Total`]))).map(t => ({
         ...(v[`${t}ID`] ? { id: clean(v[`${t}ID`], 20) } : {}),
         name: clean(v[`${t}Name`], 100), code: clean(v[`${t}Code`] || v[`${t}Name`], 12), logo: sourceLogo(t === 't1' ? v.firstLogo : v.secondLogo),
-        runs: clean(v[`${t}Total`], 6), wickets: clean(v[`${t}Wickets`], 3), overs: clean(v[`${t}Overs`], 6), runRate: clean(v[`${t}RR`], 10)
+        runs: clean(v[`${t}Total`], 6), wickets: clean(v[`${t}Wickets`], 3), overs: clean(v[`${t}Overs`], 6), runRate: cleanRate(v[`${t}RR`])
       })),
       partialView: ![1, 42, 45, 54].includes(Number(raw.view))
     };
@@ -346,10 +350,17 @@ export function normalizeScore(raw, ids, now = Date.now()) {
         }))
       }) : null
     };
-    s.inningsCards = ['t1', 't2'].filter(t => v[`${t}Name`] && /^\d+$/.test(String(v[`${t}Total`]))).map((t, i) => {
+    s.inningsCards = ['t1', 't2'].filter(t => {
+      if (!v[`${t}Name`] || !/^\d+$/.test(String(v[`${t}Total`]))) return false;
+      if (t === 't2' && !second && !truth(v.isMatchEnded)) {
+        const started = Number(v.t2Total) > 0 || Number(v.t2Wickets) > 0 || parseFloat(String(v.t2Overs || 0)) > 0 || rows(v.t2Batting).length > 0;
+        if (!started) return false;
+      }
+      return true;
+    }).map((t, i) => {
       const other = t === 't1' ? 't2' : 't1';
       return { id: superOver ? `SO${i + 1}` : String(i + 1), team: clean(v[`${t}Name`], 100), bowling: clean(v[`${other}Name`], 100),
-        runs: clean(v[`${t}Total`], 6), wickets: clean(v[`${t}Wickets`], 3), overs: clean(v[`${t}Overs`], 6), runRate: clean(v[`${t}RR`], 10),
+        runs: clean(v[`${t}Total`], 6), wickets: clean(v[`${t}Wickets`], 3), overs: clean(v[`${t}Overs`], 6), runRate: cleanRate(v[`${t}RR`]),
         batting: rows(v[`${t}Batting`]).map(sourceBatter), bowlers: rows(v[`${other}Bowling`]).map(sourceBowler), complete: false };
     });
   }

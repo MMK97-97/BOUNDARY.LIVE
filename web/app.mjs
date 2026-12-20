@@ -4,7 +4,7 @@ import { PROFILES, effectiveBitrate, cloudIngestBitrate, thermalAdaptiveBitrate,
 import { installStudio } from './studio.mjs';
 import { installYouTube } from './youtube.mjs';
 import { createFeed, fetchPublicSchedule } from './feed.mjs';
-import { parseLeagueScheduleInput, sortScheduleMatches, filterScheduleMatches, leagueFixturesUrl } from './cricclubs-schedule.mjs';
+import { parseLeagueScheduleInput, sortScheduleMatches, filterScheduleMatches, leagueFixturesUrl, refreshLiveScheduleItems } from './cricclubs-schedule.mjs';
 import { subscribeRelayScores } from './score-live.mjs';
 import { installHome } from './home.mjs';
 import { installCricbuzzHub } from './cricbuzz-hub.mjs';
@@ -1049,6 +1049,7 @@ async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '
       renderScheduleLists();
       matchUI?.update();
     }).catch(() => {});
+    prewarmOtherLeagues(club);
     return;
   }
   try {
@@ -1084,8 +1085,75 @@ async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '
       state.scheduleLoading = false;
       renderScheduleLists();
       matchUI?.update();
+      prewarmOtherLeagues(club);
     }
   }
+}
+
+let lastPrewarmAt = 0;
+let prewarmRunning = false;
+async function prewarmOtherLeagues(activeClubId) {
+  if (prewarmRunning || state.live || state.starting) return;
+  if (Date.now() - lastPrewarmAt < 180_000) return;
+  prewarmRunning = true;
+  lastPrewarmAt = Date.now();
+  try {
+    for (const lg of CRICCLUBS_LEAGUES) {
+      const cid = String(lg.clubId);
+      if (cid === String(activeClubId)) continue;
+      const warm = readCachedSchedule(cid);
+      if (warm && (Date.now() - Number(warm.at || 0)) < 120_000) {
+        state.cachedLeagueMatches[cid] = warm.matches;
+        state.leagueLiveCounts[cid] = warm.matches.filter(m => m?.status === 'live').length;
+        cricbuzzUI?.update?.();
+        continue;
+      }
+      try {
+        const res = await fetchPublicSchedule({ clubId: cid, league: lg.league, limit: 12, force: false });
+        if (Array.isArray(res?.matches) && res.matches.length) {
+          const merged = mergeLeagueMatches(res.matches, readSavedCustomSchedule(cid));
+          writeCachedSchedule(cid, res.league || lg.league, merged);
+          cricbuzzUI?.update?.();
+        }
+      } catch {}
+    }
+  } finally {
+    prewarmRunning = false;
+  }
+}
+
+let liveTickerBusy = false;
+async function tickLiveScheduleCards() {
+  if (liveTickerBusy || state.live || state.starting || state.scheduleLoading) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  const activeClub = String(state.scheduleClubId || '');
+  const liveItems = (state.scheduleMatches || []).filter(m => m?.status === 'live');
+  if (!activeClub || !liveItems.length) return;
+  liveTickerBusy = true;
+  try {
+    const fresh = await refreshLiveScheduleItems(liveItems);
+    if (!fresh.length || String(state.scheduleClubId) !== activeClub) return;
+    const byKey = new Map((state.scheduleMatches || []).map(m => [`${m.clubId}:${m.matchId}`, m]));
+    let changed = false;
+    for (const item of fresh) {
+      const k = `${item.clubId}:${item.matchId}`;
+      const prev = byKey.get(k);
+      if (!prev || prev.status !== item.status || prev.t1Score !== item.t1Score || prev.t2Score !== item.t2Score || prev.result !== item.result) {
+        byKey.set(k, prev ? { ...prev, ...item, date: item.date || prev.date || '', ground: item.ground || prev.ground || '' } : item);
+        changed = true;
+      }
+    }
+    if (changed) {
+      state.scheduleMatches = sortScheduleMatches([...byKey.values()]);
+      writeCachedSchedule(activeClub, state.scheduleLeague, state.scheduleMatches);
+      renderScheduleLists();
+    }
+  } catch {} finally {
+    liveTickerBusy = false;
+  }
+}
+if (typeof setInterval === 'function') {
+  setInterval(() => { tickLiveScheduleCards().catch(() => {}); }, 20_000);
 }
 
 async function importLeagueScheduleText(rawText) {
@@ -1193,7 +1261,7 @@ async function fetchServerAccumulated(clubId, matchId, { watch = false } = {}) {
     const base = accumulatorOrigin();
     if (!base) return null;
     const url = `${base}/api/score/accumulated?clubId=${encodeURIComponent(clubId)}&matchId=${encodeURIComponent(matchId)}${watch ? '&watch=1' : ''}`;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), watch ? 9000 : 4500) : null;
     try {
       const res = await fetch(url, { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) });
       if (!res.ok) return null;

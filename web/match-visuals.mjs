@@ -270,10 +270,13 @@ export function formatWhatsAppReport(score, { league = 'FWCWL', formatToss = s =
   lines.push('');
 
   if (Array.isArray(score.teams) && score.teams.length >= 2) {
-    for (const t of score.teams.slice(0, 2)) {
-      const hasScore = t.runs !== '' && t.runs != null && score.status !== 'scheduled';
-      lines.push(`🏏 *${t.name}*: ${hasScore ? `*${t.runs}/${t.wickets ?? 0}* (${t.overs ?? '—'} ov${t.runRate ? ` · RR ${t.runRate}` : ''})` : 'Yet to bat'}`);
-    }
+    score.teams.slice(0, 2).forEach((t, idx) => {
+      const batted = idx === 0
+        ? (t.runs !== '' && t.runs != null && score.status !== 'scheduled')
+        : (score.status !== 'scheduled' && (Number(t.runs) > 0 || Number(t.wickets) > 0 || parseOversToBalls(t.overs) > 0));
+      const cleanRr = t.runRate && /^\d+(?:\.\d{1,2})?$/.test(String(t.runRate)) ? t.runRate : '';
+      lines.push(`🏏 *${t.name}*: ${batted ? `*${t.runs}/${t.wickets ?? 0}* (${t.overs ?? '—'} ov${cleanRr ? ` · RR ${cleanRr}` : ''})` : 'Yet to bat'}`);
+    });
   } else {
     lines.push(`🏏 *${score.batting || 'Team A'}*: *${score.runs}/${score.wickets}* (${score.overs} ov)`);
   }
@@ -439,15 +442,18 @@ export async function renderMatchShareCardPng(score, { league = 'FWCWL', formatT
     }
 
     // Score & Overs
-    const hasScore = t.runs !== '' && t.runs != null && score.status !== 'scheduled';
+    const hasScore = idx === 0
+      ? (t.runs !== '' && t.runs != null && score.status !== 'scheduled')
+      : (score.status !== 'scheduled' && (Number(t.runs) > 0 || Number(t.wickets) > 0 || parseOversToBalls(t.overs) > 0));
+    const cleanRr = t.runRate && /^\d+(?:\.\d{1,2})?$/.test(String(t.runRate)) ? t.runRate : '';
     ctx.textAlign = 'right';
     ctx.fillStyle = isWinner ? '#fae08a' : '#ffffff';
-    ctx.font = '900 52px system-ui, -apple-system, sans-serif';
+    ctx.font = hasScore ? '900 52px system-ui, -apple-system, sans-serif' : '700 32px system-ui, -apple-system, sans-serif';
     ctx.fillText(hasScore ? `${t.runs}/${t.wickets ?? 0}` : (score.status === 'scheduled' ? 'TBA' : 'Yet to bat'), W - 118, cy + 84);
     if (hasScore) {
       ctx.fillStyle = '#9bc0de';
       ctx.font = '700 23px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`(${t.overs ?? '—'} ov${t.runRate ? ` · RR ${t.runRate}` : ''})`, W - 118, cy + 124);
+      ctx.fillText(`(${t.overs ?? '—'} ov${cleanRr ? ` · RR ${cleanRr}` : ''})`, W - 118, cy + 124);
     }
     ctx.textAlign = 'left';
   });

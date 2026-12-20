@@ -5410,3 +5410,25 @@ html,body{max-width:100%;overflow-x:clip}
   background:rgba(66,197,255,.16)!important;border-color:rgba(110,206,255,.52)!important;
   box-shadow:0 0 0 1px rgba(110,206,255,.28)
 }
+
+/* ==========================================================================
+   v74: Match-Day Live Jump Chip & Broadcast Score Tick Pulse
+   ========================================================================== */
+.design-v19 .cb-live-quiet-line{flex-wrap:wrap}
+.design-v19 .cb-quiet-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.design-v19 .cb-live-quiet-line .cb-quiet-actions .cb-quiet-chip{margin-left:0}
+.design-v19 .cb-quiet-chip.is-live-jump{
+  background:linear-gradient(135deg,rgba(230,22,64,.92),rgba(176,12,46,.92));
+  border-color:rgba(255,148,170,.65);color:#fff;
+  box-shadow:0 4px 14px rgba(224,20,62,.32)
+}
+.design-v19 .cb-quiet-chip.is-live-jump:hover{
+  background:linear-gradient(135deg,#ff2d58,#c90f36);color:#fff
+}
+@keyframes mk97ScoreTick{
+  0%{color:#fae08a;text-shadow:0 0 18px rgba(242,201,93,.65);transform:scale(1.04)}
+  100%{color:#fff;text-shadow:none;transform:scale(1)}
+}
+.design-v19 .cb-live-runs.is-tick{
+  display:inline-block;animation:mk97ScoreTick .55s var(--ease)
+}
