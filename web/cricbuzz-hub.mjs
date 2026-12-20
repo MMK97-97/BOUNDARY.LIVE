@@ -10,6 +10,7 @@ import { buildScoringBreakdown, computeTopPerformers, computeWinProbability, man
 import { createFavoritesStore } from './favorites.mjs';
 import { computeLeagueStandings, computeHeadToHead, computeTeamForm } from './league-analytics.mjs';
 import { createMatchAnnouncer } from './match-voice.mjs';
+import { parseAppRoute, buildMatchShareUrl, buildAppHash } from './match-router.mjs';
 
 const $ = id => document.getElementById(id);
 
@@ -282,8 +283,32 @@ export function installCricbuzzHub({
   let lastStandingsSig = '';
   let favRevision = 0;
   let sharingCard = false;
+  let qsearchSelectedIdx = -1;
+  let lastHistoryHash = '';
   const favorites = createFavoritesStore();
   const announcer = createMatchAnnouncer();
+
+  function currentMatchUrl(scoreObj = state.score) {
+    if (!scoreObj?.clubId || !scoreObj?.matchId) return '';
+    const base = typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)
+      ? location.href
+      : 'https://mmk97-97.github.io/BOUNDARY.LIVE/';
+    return buildMatchShareUrl(scoreObj.clubId, scoreObj.matchId, base);
+  }
+
+  function syncBrowserHistory(nextPage, { replace = false } = {}) {
+    if (typeof window === 'undefined' || typeof window.history?.pushState !== 'function') return;
+    const clubId = openingCard?.clubId || state.score?.clubId || '';
+    const matchId = openingCard?.matchId || state.score?.matchId || '';
+    const hash = buildAppHash({ page: nextPage, clubId, matchId, tab: activeTab });
+    if (!replace && hash === lastHistoryHash) return;
+    lastHistoryHash = hash;
+    try {
+      const payload = { mk97Page: nextPage, clubId, matchId, tab: activeTab };
+      if (replace) window.history.replaceState(payload, '', hash);
+      else window.history.pushState(payload, '', hash);
+    } catch {}
+  }
 
   function refreshVoicePill() {
     const btn = $('cbMatchVoiceBtn');
@@ -344,7 +369,7 @@ export function installCricbuzzHub({
         await navigator.share({
           files: [file],
           title: `${s.batting} vs ${s.bowling} · MK97`,
-          text: formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText })
+          text: formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText, matchUrl: currentMatchUrl(s) })
         });
         notice(`${dimLabel} broadcast card shared!`, 'success');
       } else {
@@ -375,11 +400,29 @@ export function installCricbuzzHub({
     const list = $('cbQuickSearchResults');
     const hint = $('cbQuickSearchHint');
     if (!list) return;
+    qsearchSelectedIdx = -1;
     const q = String(rawQuery || '').trim();
     const activeClub = String(state.scheduleClubId || $('clubInput')?.value || '300');
     const clubLabel = leagueShortName(activeClub, state.scheduleLeague);
-    const allCards = buildCarouselCards({ score: state.score, scheduleMatches: state.scheduleMatches, filter: 'all', clubId: activeClub });
-    const matched = q ? filterScheduleMatches(allCards, { filter: 'all', query: q }).slice(0, 12) : allCards.slice(0, 8);
+    const activeCards = buildCarouselCards({ score: state.score, scheduleMatches: state.scheduleMatches, filter: 'all', clubId: activeClub });
+    const otherCards = [];
+    if (q && state.cachedLeagueMatches && typeof state.cachedLeagueMatches === 'object') {
+      const seenKeys = new Set(activeCards.map(c => `${c.clubId}:${c.matchId}`));
+      for (const [cid, matches] of Object.entries(state.cachedLeagueMatches)) {
+        if (String(cid) === activeClub || !Array.isArray(matches)) continue;
+        const leagueCards = buildCarouselCards({ score: null, scheduleMatches: matches, filter: 'all', clubId: String(cid) });
+        for (const c of leagueCards) {
+          const k = `${c.clubId}:${c.matchId}`;
+          if (!seenKeys.has(k)) {
+            seenKeys.add(k);
+            otherCards.push({ ...c, _crossLeague: leagueShortName(cid) });
+          }
+        }
+      }
+    }
+    const matchedActive = q ? filterScheduleMatches(activeCards, { filter: 'all', query: q }) : activeCards.slice(0, 8);
+    const matchedOther = q ? filterScheduleMatches(otherCards, { filter: 'all', query: q }) : [];
+    const matched = [...matchedActive, ...matchedOther].slice(0, 12);
     const frag = document.createDocumentFragment();
 
     // Direct Match ID jump if query is numeric
@@ -406,17 +449,19 @@ export function installCricbuzzHub({
     }
 
     if (hint) {
+      const otherNote = matchedOther.length ? ' across all leagues' : ` in ${clubLabel}`;
       hint.textContent = q
-        ? `${matched.length} match${matched.length === 1 ? '' : 'es'} in ${clubLabel}${idMatch ? ' · or jump directly by Match ID' : ''}`
-        : `Recent ${clubLabel} matches · Type a team, ground, or Match ID`;
+        ? `${matched.length} match${matched.length === 1 ? '' : 'es'}${otherNote}${idMatch ? ' · or jump directly by Match ID' : ''} · ↑↓ & Enter`
+        : `Recent ${clubLabel} matches · Type a team, venue, or Match ID`;
     }
 
     for (const card of matched) {
       const btn = el('button', null, 'cb-qsearch-item');
       btn.type = 'button';
       const top = el('div', null, 'cb-qsearch-item-top');
+      const leagueTag = card._crossLeague ? `[${card._crossLeague}] ` : '';
       top.append(
-        el('strong', `${favorites.isCardFollowed(card) ? '★ ' : ''}${card.team1} vs ${card.team2}`),
+        el('strong', `${favorites.isCardFollowed(card) ? '★ ' : ''}${leagueTag}${card.team1} vs ${card.team2}`),
         el('span', card.status === 'live' ? '● LIVE' : card.status === 'complete' ? 'FINAL' : 'SCHEDULED', `cb-pill ${card.status}`)
       );
       const subBits = [
@@ -440,6 +485,17 @@ export function installCricbuzzHub({
     list.replaceChildren(frag);
   }
 
+  function highlightQuickSearchItem(nextIdx) {
+    const items = [...($('cbQuickSearchResults')?.querySelectorAll?.('button.cb-qsearch-item') || [])];
+    if (!items.length) { qsearchSelectedIdx = -1; return; }
+    qsearchSelectedIdx = ((nextIdx % items.length) + items.length) % items.length;
+    items.forEach((btn, idx) => {
+      const active = idx === qsearchSelectedIdx;
+      btn.classList.toggle('is-selected', active);
+      if (active) btn.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
+
   function openQuickSearch() {
     const ov = $('cbQuickSearchOverlay');
     if (!ov) return;
@@ -452,7 +508,7 @@ export function installCricbuzzHub({
     }
   }
 
-  function setPage(nextPage, { scrollTop = true } = {}) {
+  function setPage(nextPage, { scrollTop = true, skipHistory = false, replaceHistory = false } = {}) {
     if (!['home', 'matches', 'studio', 'match'].includes(nextPage)) return;
     activePage = nextPage;
     const homeEl = $('home');
@@ -478,6 +534,7 @@ export function installCricbuzzHub({
     if ($('cbBackToMatches')) {
       $('cbBackToMatches').textContent = matchReturnPage === 'matches' ? '← Back to All Matches' : '← Back to Home';
     }
+    if (!skipHistory) syncBrowserHistory(activePage, { replace: replaceHistory });
     if (scrollTop) {
       homeEl?.scrollTo?.({ top: 0, behavior: 'auto' });
       if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0);
@@ -617,9 +674,23 @@ export function installCricbuzzHub({
     if (!s) return;
     const leaguePath = knownLeague(s.clubId)?.league || 'FWCWL';
     try {
-      await navigator.clipboard.writeText(formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText }));
+      await navigator.clipboard.writeText(formatWhatsAppReport(s, { league: leaguePath, formatToss: formatTossText, matchUrl: currentMatchUrl(s) }));
       const titleEl = $('cbShareWhatsAppBtn')?.querySelector?.('strong');
       if (titleEl) flashButtonLabel(titleEl, '✓ Report Copied', 1300);
+      setTimeout(() => closeShareSheet(), 650);
+    } catch {
+      closeShareSheet();
+      notice('Clipboard unavailable in this browser.', 'error');
+    }
+  });
+  $('cbShareLinkBtn')?.addEventListener('click', async () => {
+    const s = state.score;
+    const shareUrl = currentMatchUrl(s);
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      const titleEl = $('cbShareLinkBtn')?.querySelector?.('strong');
+      if (titleEl) flashButtonLabel(titleEl, '✓ Link Copied', 1300);
       setTimeout(() => closeShareSheet(), 650);
     } catch {
       closeShareSheet();
@@ -651,6 +722,22 @@ export function installCricbuzzHub({
     if (e.target === $('cbQuickSearchOverlay')) closeQuickSearch();
   });
   $('cbQuickSearchInput')?.addEventListener('input', e => renderQuickSearch(e.target.value));
+  $('cbQuickSearchInput')?.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      highlightQuickSearchItem(qsearchSelectedIdx + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      highlightQuickSearchItem(qsearchSelectedIdx <= 0 ? -1 : qsearchSelectedIdx - 1);
+    } else if (e.key === 'Enter') {
+      const items = [...($('cbQuickSearchResults')?.querySelectorAll?.('button.cb-qsearch-item') || [])];
+      const chosen = qsearchSelectedIdx >= 0 ? items[qsearchSelectedIdx] : items[0];
+      if (chosen) {
+        e.preventDefault();
+        chosen.click();
+      }
+    }
+  });
   if (typeof document !== 'undefined') {
     document.addEventListener('keydown', e => {
       if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') {
@@ -673,6 +760,119 @@ export function installCricbuzzHub({
     });
   }
 
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('popstate', () => {
+      if ($('cbShareSheetOverlay') && !$('cbShareSheetOverlay').hidden) { closeShareSheet(); return; }
+      if ($('cbQuickSearchOverlay') && !$('cbQuickSearchOverlay').hidden) { closeQuickSearch(); return; }
+      const route = parseAppRoute(typeof location !== 'undefined' ? location : '');
+      lastHistoryHash = buildAppHash(route);
+      if (route.page === 'match' && route.clubId && route.matchId) {
+        if (state.score && String(state.score.clubId) === route.clubId && String(state.score.matchId) === route.matchId) {
+          setPage('match', { skipHistory: true });
+          if (route.tab) setTab(route.tab);
+        } else {
+          openDeepLinkMatch(route.clubId, route.matchId, route.tab, { skipHistory: true });
+        }
+      } else {
+        setPage(route.page || 'home', { skipHistory: true });
+      }
+    });
+  }
+
+  // Native Mobile Pull-to-Refresh on Home, Matches, and Match Center
+  const pullScrollRoot = document.querySelector('.home-content.cb-content');
+  const pullBox = $('cbPullRefresh');
+  const pullText = $('cbPullRefreshText');
+  if (pullScrollRoot && pullBox) {
+    let pullStartY = 0, pullStartX = 0, pullDist = 0, pullTracking = false, pullBusy = false;
+    const isAtTop = () => {
+      const homeEl = $('home');
+      const winY = typeof window !== 'undefined' ? (window.scrollY || document.documentElement?.scrollTop || 0) : 0;
+      return (homeEl?.scrollTop || 0) <= 2 && (pullScrollRoot.scrollTop || 0) <= 2 && winY <= 2;
+    };
+    const resetPull = () => {
+      pullTracking = false;
+      pullDist = 0;
+      pullBox.hidden = true;
+      pullBox.classList.remove('is-ready', 'is-refreshing');
+      pullBox.style.height = '';
+    };
+    pullScrollRoot.addEventListener('touchstart', e => {
+      if (pullBusy || e.touches.length !== 1 || !isAtTop()) { pullTracking = false; return; }
+      if (e.target.closest('input, textarea, select, .cb-table-wrap, .cb-over-strip')) { pullTracking = false; return; }
+      pullStartY = e.touches[0].clientY;
+      pullStartX = e.touches[0].clientX;
+      pullDist = 0;
+      pullTracking = true;
+    }, { passive: true });
+    pullScrollRoot.addEventListener('touchmove', e => {
+      if (!pullTracking || pullBusy || !e.touches.length) return;
+      const dy = e.touches[0].clientY - pullStartY;
+      const dx = Math.abs(e.touches[0].clientX - pullStartX);
+      if (dy < 12 || dx > dy * 0.9 || !isAtTop()) {
+        if (pullDist > 0) resetPull();
+        return;
+      }
+      pullDist = Math.min(72, Math.round(dy * 0.45));
+      pullBox.hidden = false;
+      pullBox.style.height = `${Math.max(28, pullDist)}px`;
+      const ready = pullDist >= 52;
+      if (ready && !pullBox.classList.contains('is-ready')) hapticTap(12);
+      pullBox.classList.toggle('is-ready', ready);
+      if (pullText) pullText.textContent = ready ? '↻ Release to refresh' : '↓ Pull to refresh';
+    }, { passive: true });
+    pullScrollRoot.addEventListener('touchend', async () => {
+      if (!pullTracking) return;
+      const shouldRefresh = pullDist >= 52 && !pullBusy;
+      pullTracking = false;
+      if (!shouldRefresh) { resetPull(); return; }
+      pullBusy = true;
+      pullBox.classList.remove('is-ready');
+      pullBox.classList.add('is-refreshing');
+      pullBox.style.height = '40px';
+      if (pullText) pullText.textContent = '↻ Updating…';
+      try {
+        if (activePage === 'match' && state.score) {
+          await refreshScore?.();
+          lastCenterSig = '';
+          renderMatchCenter();
+        } else {
+          await refreshSchedule?.({ force: true });
+        }
+      } finally {
+        pullBusy = false;
+        setTimeout(resetPull, 260);
+      }
+    }, { passive: true });
+    pullScrollRoot.addEventListener('touchcancel', resetPull, { passive: true });
+  }
+
+  async function openDeepLinkMatch(clubId, matchId, preferredTab = '', { skipHistory = false } = {}) {
+    const cid = String(clubId || '').trim();
+    const mid = String(matchId || '').trim();
+    if (!/^[1-9]\d{0,11}$/.test(cid) || !/^[1-9]\d{0,11}$/.test(mid)) return false;
+    matchReturnPage = 'home';
+    openingCard = { clubId: cid, matchId: mid, team1: 'Loading Match', team2: `#${mid}`, status: 'live' };
+    activeTab = preferredTab || 'scorecard';
+    setPage('match', { skipHistory, replaceHistory: !skipHistory });
+    setTab(activeTab);
+    try {
+      await loadMatch(mid, cid, { allowScheduled: true, fromSchedule: true });
+      const resolvedTab = preferredTab || (state.score?.status === 'complete' ? 'scorecard' : 'live');
+      setTab(resolvedTab);
+      if (!skipHistory) syncBrowserHistory('match', { replace: true });
+      return true;
+    } catch (err) {
+      openingCard = null;
+      setPage('home', { scrollTop: false, skipHistory: true });
+      notice(err?.message || `Could not load Match #${mid}.`, 'error');
+      return false;
+    } finally {
+      openingCard = null;
+      lastCenterSig = '';
+      renderMatchCenter();
+    }
+  }
   // Smooth horizontal touch swipe between Match Center tabs (Live ↔ Scorecard ↔ Commentary ↔ Info)
   let swipeStartX = 0, swipeStartY = 0, swipeEligible = false;
   const TAB_ORDER = ['live', 'scorecard', 'commentary', 'info'];
@@ -818,13 +1018,17 @@ export function installCricbuzzHub({
   function renderLeaguePills() {
     const bar = $('cbLeaguePills');
     if (!bar) return;
-    const activeClub = state.scheduleClubId || $('clubInput')?.value || '300';
+    const activeClub = String(state.scheduleClubId || $('clubInput')?.value || '300');
+    const activeLive = (state.scheduleMatches || []).filter(m => m?.status === 'live').length;
     for (const btn of bar.querySelectorAll('button[data-cb-club]')) {
       const c = btn.dataset.cbClub;
       if (/^\d+$/.test(c)) {
-        const isCurrent = c === String(activeClub);
+        const isCurrent = c === activeClub;
+        const liveCount = Math.max(isCurrent ? activeLive : 0, Number(state.leagueLiveCounts?.[c] || 0));
         btn.classList.toggle('active', isCurrent);
+        btn.classList.toggle('has-live', liveCount > 0);
         btn.setAttribute('aria-pressed', String(isCurrent));
+        btn.title = liveCount > 0 ? `${leagueShortName(c)} · ${liveCount} live now` : leagueShortName(c);
       }
     }
   }
@@ -2026,7 +2230,7 @@ export function installCricbuzzHub({
     }
   }
 
-  setPage('home', { scrollTop: false });
+  setPage('home', { scrollTop: false, skipHistory: true });
   update();
-  return { update, setTab, setPage, setHomeTab, setStatusFilter, openQuickSearch, closeQuickSearch };
+  return { update, setTab, setPage, setHomeTab, setStatusFilter, openQuickSearch, closeQuickSearch, openDeepLinkMatch };
 }

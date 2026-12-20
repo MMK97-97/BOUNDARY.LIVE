@@ -26,6 +26,7 @@ import { createNotificationStore, formatRelativeTime, buildLiveMatchAlerts } fro
 import { createOneClickOrchestrator } from './one-click-stream.mjs';
 import { parseBrowserScorecard, enrichBrowserScore, exportScoreAsMatchJson } from './scorecard-import.mjs';
 import { createMatchAccumulator } from './match-accumulator.mjs';
+import { parseAppRoute } from './match-router.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -45,7 +46,7 @@ const state = { stream: null, rawStream: null, camera: null, zoom: null, recorde
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, recQuality: 'high', thermalShield: true, thermalState: THERMAL_STATES.cool, thermalWarned: false, networkProbe: null, networkTesting: false, gimbalMode: 'hardware', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'hardware', active: false, zeroCopy: true, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleScrape: null, scheduleFilter: 'all', scheduleQuery: '' };
+  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, recQuality: 'high', thermalShield: true, thermalState: THERMAL_STATES.cool, thermalWarned: false, networkProbe: null, networkTesting: false, gimbalMode: 'hardware', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'hardware', active: false, zeroCopy: true, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleScrape: null, scheduleFilter: 'all', scheduleQuery: '', leagueLiveCounts: {}, cachedLeagueMatches: {} };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -750,10 +751,19 @@ $('clearLocalData')?.addEventListener('click', async () => {
   notice('All local browser preferences and caches cleared. MK97 collects zero tracking or personal data.', 'success');
 });
 const matchAccumulator = createMatchAccumulator();
+const completedMatchCache = new Map();
+function cacheCompletedScore(s) {
+  if (!s?.clubId || !s?.matchId || s.status !== 'complete') return;
+  const key = `${s.clubId}:${s.matchId}`;
+  if (completedMatchCache.has(key)) completedMatchCache.delete(key);
+  completedMatchCache.set(key, s);
+  while (completedMatchCache.size > 30) completedMatchCache.delete(completedMatchCache.keys().next().value);
+}
 function renderScore(result) {
   const prevStatus = state.score?.status, prevMatch = state.score ? `${state.score.clubId}:${state.score.matchId}` : '';
   const rawScore = result?.score || null;
   const s = rawScore ? matchAccumulator.record(rawScore) : null;
+  if (s?.status === 'complete') cacheCompletedScore(s);
   state.score = s; state.scoreError = result?.error || ''; state.scoreTransport = result?.transport || state.scoreTransport || '';
   $('scoreOverlay').hidden = !s || !$('overlayToggle').checked;
   if (!s) {
@@ -851,7 +861,12 @@ const feed = createFeed({
     subscribe: (ids, callbacks) => subscribeRelayScores({ relay: state.relay, session: state.session, origin: location.origin, ids, ...callbacks }) } : null,
   visible: () => document.visibilityState === 'visible' || state.live
 });
-async function pollScore() { return feed.refresh(); }
+async function pollScore() {
+  if (!feed.ids && state.score?.matchId && state.score?.clubId) {
+    return loadSelectedMatch(state.score.matchId, state.score.clubId, { force: true, fromSchedule: true });
+  }
+  return feed.refresh();
+}
 let lastScheduleRenderSig = '';
 function renderScheduleLists() {
   const all = state.scheduleMatches || [];
@@ -975,6 +990,31 @@ function mergeLeagueMatches(discovered, customItems) {
   return sortScheduleMatches([...byKey.values()]);
 }
 
+const leagueScheduleMemCache = new Map();
+const SCHED_CACHE_TTL_MS = 10 * 60 * 1000;
+function readCachedSchedule(clubId) {
+  const mem = leagueScheduleMemCache.get(String(clubId));
+  if (mem && Array.isArray(mem.matches) && mem.matches.length) return mem;
+  try {
+    const raw = sessionStorage.getItem(`mk97.schedCache.v1.${clubId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.matches) && parsed.matches.length && (Date.now() - Number(parsed.at || 0)) < 60 * 60 * 1000) {
+      leagueScheduleMemCache.set(String(clubId), parsed);
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+function writeCachedSchedule(clubId, league, matches) {
+  const cleanList = Array.isArray(matches) ? matches.slice(0, 60) : [];
+  const entry = { clubId: String(clubId), league: String(league || ''), at: Date.now(), matches: cleanList };
+  leagueScheduleMemCache.set(String(clubId), entry);
+  state.cachedLeagueMatches[String(clubId)] = cleanList;
+  state.leagueLiveCounts[String(clubId)] = cleanList.filter(m => m?.status === 'live').length;
+  try { sessionStorage.setItem(`mk97.schedCache.v1.${clubId}`, JSON.stringify(entry)); } catch {}
+}
+
 let scheduleEpoch = 0;
 async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '', force = false, scrape = false } = {}) {
   const club = String(clubId || '').trim();
@@ -982,16 +1022,35 @@ async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '
   const resolvedLeague = league || saved('league.' + club) || knownLeague(club)?.league || 'FWCWL';
   const gen = ++scheduleEpoch;
   const switchingClub = state.scheduleClubId && state.scheduleClubId !== club;
+  const cached = !scrape ? readCachedSchedule(club) : null;
+  const hasWarmCache = Boolean(cached?.matches?.length);
   state.scheduleClubId = club;
   state.scheduleLeague = resolvedLeague;
-  if (switchingClub) {
+  if (hasWarmCache) {
+    state.scheduleMatches = mergeLeagueMatches(cached.matches, readSavedCustomSchedule(club));
+    state.cachedLeagueMatches[club] = state.scheduleMatches;
+    state.leagueLiveCounts[club] = state.scheduleMatches.filter(m => m?.status === 'live').length;
+    state.scheduleScrape = null;
+  } else if (switchingClub) {
     state.scheduleMatches = readSavedCustomSchedule(club);
     state.scheduleScrape = null;
   }
-  state.scheduleLoading = true;
+  state.scheduleLoading = !hasWarmCache || force || scrape;
   state.scheduleNote = '';
   renderScheduleLists();
   matchUI?.update();
+  if (hasWarmCache && !force && !scrape && (Date.now() - Number(cached.at || 0)) < SCHED_CACHE_TTL_MS) {
+    // Warm cache is fresh — quietly verify in background without blocking or flashing skeletons
+    fetchPublicSchedule({ clubId: club, league: resolvedLeague, limit: 30, force: false }).then(res => {
+      if (gen !== scheduleEpoch || !Array.isArray(res?.matches)) return;
+      const merged = mergeLeagueMatches(res.matches, readSavedCustomSchedule(club));
+      writeCachedSchedule(club, res.league || resolvedLeague, merged);
+      state.scheduleMatches = merged;
+      renderScheduleLists();
+      matchUI?.update();
+    }).catch(() => {});
+    return;
+  }
   try {
     const res = state.session
       ? await api('/api/league/schedule', { method: 'POST', body: JSON.stringify({ clubId: club, league: resolvedLeague, limit: 30, force, scrape }), timeoutMs: 25000 })
@@ -1003,6 +1062,7 @@ async function refreshLeagueSchedule({ clubId = $('clubInput').value, league = '
       ? { state: 'error', message: `Connect your cloud studio in Stream Setup to run server-side ${resolvedLeague} schedule scraping, or open CricClubs in your browser and import the fixtures HTML.` }
       : null);
     state.scheduleMatches = mergeLeagueMatches(res.matches || [], readSavedCustomSchedule(state.scheduleClubId));
+    writeCachedSchedule(state.scheduleClubId, state.scheduleLeague, state.scheduleMatches);
     state.scheduleNote = state.scheduleMatches.length ? '' : 'No active matches returned for this club. Enter a Match ID manually or paste schedule text.';
     if (scrape) {
       if (state.scheduleScrape?.state === 'ok') {
@@ -1157,6 +1217,18 @@ async function loadSelectedMatch(input, club, opts = {}) {
   const hint = opts.scheduleHint || state.scheduleMatches?.find(m => m.clubId === ids.clubId && m.matchId === ids.matchId) || null;
   matchUI?.accept(ids);
   save('club', ids.clubId); save('match', ids.matchId); updateControls();
+  const cachedComplete = !opts.force ? completedMatchCache.get(`${ids.clubId}:${ids.matchId}`) : null;
+  if (cachedComplete) {
+    try {
+      feed.stop?.();
+      renderScore({ score: cachedComplete, transport: state.scoreTransport || 'direct' });
+      notice('');
+      return { score: cachedComplete, transport: state.scoreTransport || 'direct', cached: true };
+    } finally {
+      state.scoreLoading = false;
+      updateControls();
+    }
+  }
   try {
     const useScheduledDirect = Boolean(opts.fromSchedule || isUrl || hint);
     let result = await feed.select(ids, useScheduledDirect && (allowScheduled || hint) ? { allowScheduled, ...(hint ? { scheduleHint: hint } : {}) } : null);
@@ -2617,7 +2689,48 @@ renderMoments();
 renderNotifications();
 document.documentElement.dataset.ready = 'true';
 savedUI.discover();
-refreshLeagueSchedule({ clubId: $('clubInput').value || '300' });
+// Multi-league live radar: quietly detect live matches across FWCWL, TPL & TCL via cloud accumulator status
+(async () => {
+  try {
+    const base = accumulatorOrigin();
+    if (!base) return;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+    try {
+      const res = await fetch(`${base}/api/live-accumulator/status`, { method: 'GET', credentials: 'omit', headers: { Accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) });
+      if (!res.ok) return;
+      const data = await res.json();
+      const watches = Array.isArray(data?.activeLiveWatches) ? data.activeLiveWatches : [];
+      if (watches.length) {
+        const counts = {};
+        for (const w of watches) {
+          const cid = String(w?.clubId || '').trim();
+          if (cid) counts[cid] = (counts[cid] || 0) + 1;
+        }
+        for (const [cid, cnt] of Object.entries(counts)) {
+          state.leagueLiveCounts[cid] = Math.max(Number(state.leagueLiveCounts[cid] || 0), cnt);
+        }
+        cricbuzzUI?.update?.();
+      }
+    } finally {
+      if (t) clearTimeout(t);
+    }
+  } catch {}
+})();
+const initialRoute = typeof location !== 'undefined' ? parseAppRoute(location) : { explicit: false };
+if (initialRoute.explicit && initialRoute.page === 'match' && initialRoute.clubId && initialRoute.matchId) {
+  homeUI.home();
+  if ($('clubInput')) $('clubInput').value = initialRoute.clubId;
+  if ($('homeClubInput')) $('homeClubInput').value = initialRoute.clubId;
+  refreshLeagueSchedule({ clubId: initialRoute.clubId });
+  cricbuzzUI?.openDeepLinkMatch?.(initialRoute.clubId, initialRoute.matchId, initialRoute.tab);
+} else if (initialRoute.explicit && (initialRoute.page === 'matches' || initialRoute.page === 'studio')) {
+  homeUI.home();
+  refreshLeagueSchedule({ clubId: $('clubInput').value || '300' });
+  cricbuzzUI?.setPage?.(initialRoute.page, { skipHistory: true });
+} else {
+  refreshLeagueSchedule({ clubId: $('clubInput').value || '300' });
+}
 
 if (typeof navigator !== 'undefined' && navigator.getBattery) {
   navigator.getBattery().then(b => {

@@ -255,7 +255,7 @@ function teamInitials(name) {
 /**
  * Build a crisp, ready-to-paste WhatsApp / Group Chat match report from real match data.
  */
-export function formatWhatsAppReport(score, { league = 'FWCWL', formatToss = s => s } = {}) {
+export function formatWhatsAppReport(score, { league = 'FWCWL', formatToss = s => s, matchUrl = '' } = {}) {
   if (!score) return '';
   const eq = calculateEquation(score);
   const { topBatter, topBowler } = computeTopPerformers(score);
@@ -285,6 +285,7 @@ export function formatWhatsAppReport(score, { league = 'FWCWL', formatToss = s =
   if (topBowler) lines.push(`🎯 Best Bowler: ${topBowler.name} — ${topBowler.wickets}/${topBowler.runs} (${topBowler.overs} ov, ECO ${topBowler.econ})`);
   if (score.stats?.toss) lines.push(`🪙 Toss: ${formatToss(score.stats.toss)}`);
   if (score.stats?.liveYouTubeLink) lines.push(`▶ Watch: ${score.stats.liveYouTubeLink}`);
+  if (matchUrl) lines.push(`🔗 Scorecard: ${matchUrl}`);
   lines.push(`\n— MK97 Cricket Live Studio · Match #${score.matchId}`);
   return lines.join('\n');
 }

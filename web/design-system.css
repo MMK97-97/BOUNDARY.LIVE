@@ -5388,3 +5388,25 @@ html,body{max-width:100%;overflow-x:clip}
 .design-v19 .cb-card:not(:has(.cb-card-foot)) .cb-card-body{padding-bottom:14px}
 .design-v19 .cb-feed-row:not(:has(.cb-feed-actions)) .cb-feed-main{padding-bottom:14px}
 .design-v19 .home-footnote{opacity:.62;font-size:11px;margin-top:16px}
+
+/* ==========================================================================
+   v73: Native Speed, Multi-League Live Radar, Pull-to-Refresh & Search Polish
+   ========================================================================== */
+.design-v19 .cb-league-pills button.has-live{position:relative;padding-right:22px}
+.design-v19 .cb-league-pills button.has-live::after{
+  content:'';position:absolute;right:9px;top:50%;width:7px;height:7px;border-radius:50%;
+  transform:translateY(-50%);background:#ff345c;box-shadow:0 0 8px rgba(255,52,92,.9);
+  animation:mk97Pulse 1.6s ease-in-out infinite
+}
+.design-v19 .cb-pull-refresh{
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+  height:0;margin:0 auto 4px;border-radius:999px;font-size:12px;font-weight:750;
+  color:#8ec8ff;letter-spacing:.02em;transition:height .16s ease,color .16s ease
+}
+.design-v19 .cb-pull-refresh[hidden]{display:none!important}
+.design-v19 .cb-pull-refresh.is-ready{color:#f6d97e}
+.design-v19 .cb-pull-refresh.is-refreshing{color:#66d6ff}
+.design-v19 .cb-qsearch-item.is-selected{
+  background:rgba(66,197,255,.16)!important;border-color:rgba(110,206,255,.52)!important;
+  box-shadow:0 0 0 1px rgba(110,206,255,.28)
+}

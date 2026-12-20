@@ -967,7 +967,7 @@ export class ServerLiveAccumulator {
     return polled;
   }
 
-  start({ initialDelayMs = 15_000 } = {}) {
+  start({ initialDelayMs = 3_000 } = {}) {
     if (this.running) return;
     this.running = true;
     this.ready().catch(() => {});
