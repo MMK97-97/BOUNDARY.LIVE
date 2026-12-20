@@ -28,6 +28,15 @@ test('v73 match-router parses query and hash deep links safely and rejects malfo
     parseAppRoute({ search: '', hash: '#studio' }),
     { page: 'studio', clubId: '', matchId: '', tab: '', explicit: true }
   );
+  // Explicit hash route (#home / #matches) takes precedence over leftover deep-link query params on Back nav
+  assert.deepEqual(
+    parseAppRoute('https://mmk97-97.github.io/BOUNDARY.LIVE/?club=300&match=1013#home'),
+    { page: 'home', clubId: '', matchId: '', tab: '', explicit: false }
+  );
+  assert.deepEqual(
+    parseAppRoute('https://mmk97-97.github.io/BOUNDARY.LIVE/?club=300&match=1013#matches'),
+    { page: 'matches', clubId: '', matchId: '', tab: '', explicit: true }
+  );
   assert.deepEqual(
     parseAppRoute('https://mmk97-97.github.io/BOUNDARY.LIVE/?club=../etc&match=1013'),
     { page: 'home', clubId: '', matchId: '', tab: '', explicit: false }

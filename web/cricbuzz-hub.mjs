@@ -305,8 +305,10 @@ export function installCricbuzzHub({
     lastHistoryHash = hash;
     try {
       const payload = { mk97Page: nextPage, clubId, matchId, tab: activeTab };
-      if (replace) window.history.replaceState(payload, '', hash);
-      else window.history.pushState(payload, '', hash);
+      const basePath = typeof location !== 'undefined' && location.pathname ? location.pathname : '';
+      const targetUrl = nextPage === 'match' ? hash : (basePath ? `${basePath}${hash}` : hash);
+      if (replace) window.history.replaceState(payload, '', targetUrl);
+      else window.history.pushState(payload, '', targetUrl);
     } catch {}
   }
 
@@ -761,10 +763,13 @@ export function installCricbuzzHub({
   }
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('popstate', () => {
+    window.addEventListener('popstate', event => {
       if ($('cbShareSheetOverlay') && !$('cbShareSheetOverlay').hidden) { closeShareSheet(); return; }
       if ($('cbQuickSearchOverlay') && !$('cbQuickSearchOverlay').hidden) { closeQuickSearch(); return; }
-      const route = parseAppRoute(typeof location !== 'undefined' ? location : '');
+      const st = event?.state;
+      const route = st?.mk97Page
+        ? { page: st.mk97Page, clubId: st.clubId || '', matchId: st.matchId || '', tab: st.tab || '' }
+        : parseAppRoute(typeof location !== 'undefined' ? location : '');
       lastHistoryHash = buildAppHash(route);
       if (route.page === 'match' && route.clubId && route.matchId) {
         if (state.score && String(state.score.clubId) === route.clubId && String(state.score.matchId) === route.matchId) {

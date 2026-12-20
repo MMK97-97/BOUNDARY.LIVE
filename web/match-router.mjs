@@ -30,6 +30,30 @@ export function parseAppRoute(input = '') {
       hash = String(input.hash || '');
     }
 
+    const cleanHash = String(hash || '').replace(/^#\/?/, '').trim();
+    if (cleanHash) {
+      const parts = cleanHash.split('/').filter(Boolean);
+      const head = (parts[0] || '').toLowerCase();
+
+      if (head === 'match' && VALID_ID.test(parts[1] || '') && VALID_ID.test(parts[2] || '')) {
+        const hTab = String(parts[3] || '').toLowerCase();
+        return {
+          page: 'match',
+          clubId: parts[1],
+          matchId: parts[2],
+          tab: VALID_TABS.has(hTab) ? hTab : '',
+          explicit: true
+        };
+      }
+
+      if (head === 'matches' || head === 'studio') {
+        return { page: head, clubId: '', matchId: '', tab: '', explicit: true };
+      }
+      if (head === 'home') {
+        return { page: 'home', clubId: '', matchId: '', tab: '', explicit: false };
+      }
+    }
+
     const params = new URLSearchParams(search);
     const qClub = String(params.get('club') || params.get('clubId') || '').trim();
     const qMatch = String(params.get('match') || params.get('matchId') || '').trim();
@@ -44,28 +68,6 @@ export function parseAppRoute(input = '') {
       };
     }
 
-    const cleanHash = String(hash || '').replace(/^#\/?/, '').trim();
-    if (!cleanHash) return empty;
-    const parts = cleanHash.split('/').filter(Boolean);
-    const head = (parts[0] || '').toLowerCase();
-
-    if (head === 'match' && VALID_ID.test(parts[1] || '') && VALID_ID.test(parts[2] || '')) {
-      const hTab = String(parts[3] || '').toLowerCase();
-      return {
-        page: 'match',
-        clubId: parts[1],
-        matchId: parts[2],
-        tab: VALID_TABS.has(hTab) ? hTab : '',
-        explicit: true
-      };
-    }
-
-    if (head === 'matches' || head === 'studio') {
-      return { page: head, clubId: '', matchId: '', tab: '', explicit: true };
-    }
-    if (head === 'home') {
-      return { page: 'home', clubId: '', matchId: '', tab: '', explicit: false };
-    }
     return empty;
   } catch {
     return empty;
