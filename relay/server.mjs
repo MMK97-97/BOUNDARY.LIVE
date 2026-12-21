@@ -85,7 +85,7 @@ let active = null;
 const parsedAutoEndGrace = Number(process.env.MATCH_END_GRACE_MS);
 const AUTO_END_DELAY_MS = process.env.MATCH_END_GRACE_MS !== undefined && Number.isFinite(parsedAutoEndGrace) ? Math.max(0, Math.min(120000, parsedAutoEndGrace)) : 20000;
 const parsedIdleTimeout = Number(process.env.CAMERA_IDLE_TIMEOUT_MS);
-const CAMERA_IDLE_TIMEOUT_MS = process.env.CAMERA_IDLE_TIMEOUT_MS !== undefined && Number.isFinite(parsedIdleTimeout) ? Math.max(15000, Math.min(180000, parsedIdleTimeout)) : 60000;
+const CAMERA_IDLE_TIMEOUT_MS = process.env.CAMERA_IDLE_TIMEOUT_MS !== undefined && Number.isFinite(parsedIdleTimeout) ? Math.max(15000, Math.min(180000, parsedIdleTimeout)) : 90000;
 const scoreStream = new ScoreStream({ snapshot: () => scores.snapshot(), validSession: (id, origin) => {
   const session = sessions.get(id, origin); return Boolean(session && (!session.deviceId || devices?.valid(session.deviceId)));
 } });
@@ -220,7 +220,7 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
   if (url.pathname === '/health') return json(res, 200, { ok: true, name: 'MK97 relay' });
-  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v75', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v75' });
+  if (req.method === 'GET' && url.pathname === '/build.json') return json(res, 200, { name: 'MK97', version: '1.9.0', build: 'v76', commit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || 'v76' });
   if (req.method === 'GET' && url.pathname === '/api/public-config') return json(res, 200, {
     product: 'mk97', version: '1.9.0', sameOrigin: Boolean(publicOrigin), studioUrl: publicOrigin, mode: publicOrigin ? 'cloud' : 'self-hosted',
     privacy: { telemetry: false, analytics: false, tracking: false, mediaRetention: 'none' },
@@ -598,11 +598,11 @@ function run(ws, message, identity) {
   const graphicFps = Math.max(1, Math.min(30, Number(process.env.GRAPHIC_FPS) || (isCloud ? 2 : 30)));
   const preset = process.env.ENCODER_PRESET || (isCloud ? 'ultrafast' : 'veryfast');
   const threads = Math.max(1, Math.min(4, Number(process.env.ENCODER_THREADS) || (isCloud ? 2 : 4)));
-  const default1080 = Number(process.env.LANDSCAPE_VIDEO_KBPS) || (coolMode ? 3600 : 4800);
+  const default1080 = Number(process.env.LANDSCAPE_VIDEO_KBPS) || (coolMode ? (isCloud ? 3000 : 3600) : 4800);
   const bitrate1080 = chosen.includes('facebook') ? Math.min(6000, default1080) : Math.max(2500, Math.min(14000, default1080));
   let mainError = '';
   const options = automationOptions(message.automation, process.env), outputHeight = Number(captureProfile({ width, height })), canvas = programSize({ width, height });
-  const targetBitrate = outputHeight === 1080 ? bitrate1080 : outputHeight === 720 ? (coolMode ? 2800 : 3500) : (coolMode ? 1200 : 1500);
+  const targetBitrate = outputHeight === 1080 ? bitrate1080 : outputHeight === 720 ? (coolMode ? (isCloud ? 2400 : 2800) : 3500) : (coolMode ? 1200 : 1500);
   let main;
   session.program = new LiveProgram({ binary, font, dir, mimeType: message.mimeType, options,
     bitrateKbps: targetBitrate, audioBitrateKbps: coolMode ? 96 : 128,
@@ -614,42 +614,74 @@ function run(ws, message, identity) {
   main.stdin.on('error', () => {});
   const failOutput = (id, message) => {
     const out = session.outputs.get(id); if (!out || out.failed || session.ending) return;
-    out.failed = true; out.process.kill();
+    if (out.retryTimer) { clearTimeout(out.retryTimer); out.retryTimer = null; }
+    if (out.healthyTimer) { clearTimeout(out.healthyTimer); out.healthyTimer = null; }
+    out.failed = true; out.restarting = false;
+    try { out.process?.kill(); } catch {}
     send(ws, { type: 'destination', id, state: 'failed', message });
     if ([...session.outputs.values()].every(o => o.failed)) {
-      send(ws, { type: 'error', message: 'All destinations stopped. Check the platform settings and start a new session.' });
+      send(ws, { type: 'error', code: 'OUTPUT_DROPPED', recoverable: true, message: 'All destinations stopped. Reconnecting stream automatically…' });
       finish(session, false);
     }
   };
-  for (const id of chosen) {
+  const MAX_OUTPUT_RETRIES = 3;
+  const OUTPUT_RETRY_DELAYS = [2000, 4000, 6000];
+  const isPermanentPlatformError = stderr => /401|403|Unauthorized|Authentication|Invalid argument/i.test(stderr || '');
+  const spawnOutput = (id, attempt = 0) => {
+    if (session.ending) return;
+    const prev = session.outputs.get(id);
+    if (prev?.failed) return;
     const proc = spawn(binary, outputArgs(resolved[id], process.env), { cwd: dir, windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
-    const out = { process: proc, failed: false, sending: false, error: '' };
+    const out = { process: proc, failed: false, sending: false, restarting: false, retries: attempt, retryTimer: null, healthyTimer: null, error: '' };
     session.outputs.set(id, out);
     proc.stdin.on('error', () => {});
     proc.stderr.on('data', c => {
       out.error = (out.error + c.toString()).slice(-3000);
       // Stream-copy writers can omit frame=. Positive output media time also
       // confirms progress, without falsely reporting a healthy copy as idle.
-      if (!out.sending && /(?:frame=\s*[1-9]|out_time_(?:us|ms)=[1-9]\d*)/.test(out.error)) { out.sending = true; send(ws, { type: 'destination', id, state: 'sending', message: 'Packets sent; confirm publication in the platform preview.' }); }
+      if (!out.sending && /(?:frame=\s*[1-9]|out_time_(?:us|ms)=[1-9]\d*)/.test(out.error)) {
+        out.sending = true;
+        send(ws, { type: 'destination', id, state: 'sending', message: attempt > 0 ? 'Platform output reconnected and sending.' : 'Packets sent; confirm publication in the platform preview.' });
+        out.healthyTimer = setTimeout(() => { if (!session.ending && session.outputs.get(id) === out) out.retries = 0; }, 60_000);
+        out.healthyTimer.unref?.();
+      }
     });
     proc.on('error', () => failOutput(id, 'Unable to start the platform relay process.'));
     proc.on('close', code => {
-      if (!session.ending) {
-        if (out.error) console.error(`[MK97 output:${id}] exited ${code}:`, redactStreamUrls(out.error).slice(-500));
+      if (out.healthyTimer) { clearTimeout(out.healthyTimer); out.healthyTimer = null; }
+      if (session.ending || session.outputs.get(id) !== out || out.failed) return;
+      if (out.error) console.error(`[MK97 output:${id}] exited ${code}:`, redactStreamUrls(out.error).slice(-500));
+      const canRetry = out.retries < MAX_OUTPUT_RETRIES && !(out.retries === 0 && !out.sending && isPermanentPlatformError(out.error));
+      if (canRetry) {
+        const nextAttempt = out.retries + 1;
+        const delayMs = OUTPUT_RETRY_DELAYS[out.retries] || 6000;
+        out.restarting = true;
+        out.sending = false;
+        send(ws, { type: 'destination', id, state: 'connecting', message: `Platform link dipped — reconnecting output (${nextAttempt}/${MAX_OUTPUT_RETRIES})…` });
+        out.retryTimer = setTimeout(() => {
+          out.retryTimer = null;
+          if (!session.ending && session.outputs.get(id) === out && !out.failed) spawnOutput(id, nextAttempt);
+        }, delayMs);
+        out.retryTimer.unref?.();
+      } else {
         failOutput(id, friendlyFailure(out.error));
       }
     });
-    send(ws, { type: 'destination', id, state: 'connecting', message: 'Connecting to platform…' });
-  }
+    send(ws, { type: 'destination', id, state: 'connecting', message: attempt > 0 ? `Reconnecting to platform (${attempt}/${MAX_OUTPUT_RETRIES})…` : 'Connecting to platform…' });
+  };
+  for (const id of chosen) spawnOutput(id, 0);
   // Encode the live landscape camera once. Independent writers isolate output failures.
   main.stdout.on('data', data => {
     for (const [id, out] of session.outputs) {
-      if (out.failed || out.process.stdin.destroyed) continue;
-      if (out.process.stdin.writableLength > 8 * 1024 * 1024) { failOutput(id, 'Platform is too slow; its output was stopped to protect the other streams.'); continue; }
+      if (out.failed || out.restarting || !out.process || out.process.stdin.destroyed) continue;
+      if (out.process.stdin.writableLength > 16 * 1024 * 1024) {
+        try { out.process.kill(); } catch {}
+        continue;
+      }
       out.process.stdin.write(data);
     }
   });
-  main.stdout.on('end', () => { for (const out of session.outputs.values()) if (!out.process.stdin.destroyed) out.process.stdin.end(); });
+  main.stdout.on('end', () => { for (const out of session.outputs.values()) if (out.process && !out.process.stdin.destroyed) out.process.stdin.end(); });
   main.stderr.on('data', c => {
     mainError = (mainError + c.toString()).slice(-3000);
     const frames = [...c.toString().matchAll(/frame=(\d+)/g)].at(-1);
@@ -659,18 +691,18 @@ function run(ws, message, identity) {
   main.on('close', code => {
     if (!session.ending) {
       if (mainError) console.error(`[MK97 main] exited ${code}:`, redactStreamUrls(mainError).slice(-500));
-      send(ws, { type: 'error', message: code ? 'Camera media could not be processed. Try another browser or reopen the camera. See docs/TROUBLESHOOTING.md.' : 'Encoder ended unexpectedly. Start a new session.' });
+      send(ws, { type: 'error', code: 'ENCODER_RESTART', recoverable: true, message: code ? 'Cloud encoder interrupted — auto-recovering stream…' : 'Encoder ended unexpectedly — auto-recovering stream…' });
       finish(session, false);
     }
   });
   session.timer = setInterval(() => {
     if (ws.paused && session.pausedSince) {
       const pausedMs = Date.now() - session.pausedSince;
-      if (pausedMs > 75000) { send(ws, { type: 'error', code: 'BACKPRESSURE', recoverable: true, message: 'Cloud encoder momentarily saturated. Auto-recovering stream in Cool HD mode…' }); finish(session, false); return; }
+      if (pausedMs > 90000) { send(ws, { type: 'error', code: 'BACKPRESSURE', recoverable: true, message: 'Cloud encoder momentarily saturated. Auto-recovering stream in Cool HD mode…' }); finish(session, false); return; }
       if (pausedMs > 18000 && !session.pauseWarned) { session.pauseWarned = true; send(ws, { type: 'warning', message: 'Cloud encoder catching up on burst traffic — keeping broadcast live…' }); }
     } else if (session.pauseWarned) { session.pauseWarned = false; }
     const idleMs = Date.now() - session.lastInput;
-    if (!ws.paused && idleMs > CAMERA_IDLE_TIMEOUT_MS) { send(ws, { type: 'error', message: `No camera data for ${Math.round(CAMERA_IDLE_TIMEOUT_MS / 1000)} seconds. Keep Mini Preview (PiP) active or return to MK97 to resume.` }); finish(session, false); return; }
+    if (!ws.paused && idleMs > CAMERA_IDLE_TIMEOUT_MS) { send(ws, { type: 'error', code: 'CAMERA_IDLE', recoverable: true, message: `No camera data for ${Math.round(CAMERA_IDLE_TIMEOUT_MS / 1000)} seconds. Keep Mini Preview (PiP) active or return to MK97 to resume.` }); finish(session, false); return; }
     if (!ws.paused && !session.idleWarned && idleMs > 15000) { session.idleWarned = true; send(ws, { type: 'warning', message: 'Camera upload paused while minimized — waiting for video frames to resume…' }); }
     if (!sessions.sessions.has(session.sessionId) || session.deviceId && !devices?.valid(session.deviceId) || Date.now() - session.started > 8 * 3600_000) { send(ws, { type: 'error', message: 'Session expired. Reconnect the relay.' }); finish(session, false); return; }
     send(ws, { type: 'stats', bytes: session.bytes, frames: session.frames, elapsed: Math.floor((Date.now() - session.started) / 1000), graphics: session.program?.snapshot() });
@@ -686,12 +718,20 @@ function finish(session, graceful) {
   if (session.program) session.program.stop(graceful);
   else if (graceful) session.main?.stdin.end();
   else session.main?.kill();
-  if (!graceful) for (const out of session.outputs.values()) out.process.kill();
+  for (const out of session.outputs.values()) {
+    if (out.retryTimer) { clearTimeout(out.retryTimer); out.retryTimer = null; }
+    if (out.healthyTimer) { clearTimeout(out.healthyTimer); out.healthyTimer = null; }
+  }
+  if (!graceful) for (const out of session.outputs.values()) try { out.process?.kill(); } catch {}
   let done = false;
   const clean = () => {
     if (done) return; done = true;
     if (session.program) session.program.stop(false); else session.main?.kill();
-    for (const out of session.outputs.values()) out.process.kill();
+    for (const out of session.outputs.values()) {
+      if (out.retryTimer) { clearTimeout(out.retryTimer); out.retryTimer = null; }
+      if (out.healthyTimer) { clearTimeout(out.healthyTimer); out.healthyTimer = null; }
+      try { out.process?.kill(); } catch {}
+    }
     if (active === session) { active = null; scores.setLiveMode(false); }
     fs.rm(session.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }, () => {});
     send(session.ws, { type: 'stopped', ...(session.stopReason ? { reason: session.stopReason, result: session.stopResult } : {}) });
@@ -727,7 +767,7 @@ wss.on('connection', (ws, req) => {
         if (session.windowBytes > 48 * 1024 * 1024) throw new Error('Camera upload exceeded the allowed data rate.');
         session.lastInput = Date.now(); session.bytes += data.length;
         if (session.idleWarned) { session.idleWarned = false; send(ws, { type: 'warning', message: 'Camera upload resumed.' }); }
-        session.program?.startFrames();
+        session.program?.noteCameraInput();
         if (!session.main.stdin.destroyed && !session.main.stdin.write(data)) {
           if (!ws.paused) {
             ws.paused = true;
@@ -781,13 +821,13 @@ const scoreTimer = setInterval(async () => {
 }, 2000);
 scoreTimer.unref();
 const stopScorePolling = startScorePolling(scores, { enabled: () => Boolean(active || sessions.sessions.size) });
-if (liveAccumulator) liveAccumulator.start({ initialDelayMs: 15_000 });
+if (liveAccumulator) liveAccumulator.start({ initialDelayMs: 3_000, isBusy: () => Boolean(active) });
 const heartbeat = setInterval(() => {
   scoreStream.heartbeat();
   for (const ws of wss.clients) {
     if (ws.paused) continue;
     if (ws.alive === false) {
-      if (++ws.missedPongs >= 2) { ws.terminate(); continue; }
+      if (++ws.missedPongs >= 3) { ws.terminate(); continue; }
     } else {
       ws.missedPongs = 0;
     }

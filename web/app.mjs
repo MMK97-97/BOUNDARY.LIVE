@@ -27,6 +27,7 @@ import { createOneClickOrchestrator } from './one-click-stream.mjs';
 import { parseBrowserScorecard, enrichBrowserScore, exportScoreAsMatchJson } from './scorecard-import.mjs';
 import { createMatchAccumulator } from './match-accumulator.mjs';
 import { parseAppRoute } from './match-router.mjs';
+import { MAX_RECONNECT_ATTEMPTS, HEALTHY_STREAM_RESET_MS, nextReconnectDelay, classifyStreamDrop, canAutoRecover } from './stream-resilience.mjs';
 let ui = null;
 let youtubeUI = null;
 let homeUI = null;
@@ -46,7 +47,7 @@ const state = { stream: null, rawStream: null, camera: null, zoom: null, recorde
   lastStat: 0, lastServerMessage: 0, heartbeat: null, wake: null, sessionExpiry: 0, closedByUser: false,
   captureResolution: '1080', graphics: { cards: null, current: null }, overlayStyle: 'gold', overlayTicker: '',
   rttMs: null, uploadMbps: 0, batteryLevel: null, batteryCharging: false, torchSupported: false, torchOn: false,
-  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, recQuality: 'high', thermalShield: true, thermalState: THERMAL_STATES.cool, thermalWarned: false, networkProbe: null, networkTesting: false, gimbalMode: 'hardware', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, orientationLock: 'auto', gimbalTelemetry: { mode: 'hardware', active: false, zeroCopy: true, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleScrape: null, scheduleFilter: 'all', scheduleQuery: '', leagueLiveCounts: {}, cachedLeagueMatches: {} };
+  coolMode: false, autoDim: false, backgroundStream: true, pipActive: false, resumedAt: 0, facingMode: 'environment', localRecording: false, recQuality: 'high', thermalShield: true, thermalState: THERMAL_STATES.cool, thermalWarned: false, networkProbe: null, networkTesting: false, gimbalMode: 'hardware', pictureProfile: 'natural', audioPreset: 'wind', micGain: 1, exposureCap: null, exposureEv: 0, directorDockOpen: true, autoReconnect: true, reconnectAttempts: 0, reconnectTimer: null, healthyStreamTimer: null, pendingRecovery: null, waitingForOnline: false, orientationLock: 'auto', gimbalTelemetry: { mode: 'hardware', active: false, zeroCopy: true, horizonActive: false, rollDeg: 0 }, autoEndOnResult: true, relayAutoEndSupported: false, startedMatchComplete: false, autoEndCancelled: false, autoEndDeadline: 0, autoEndCountdownTimer: null, clientAutoEndTimer: null, autoEndStoppedResult: '', scheduleLoading: false, scheduleMatches: [], scheduleClubId: '', scheduleLeague: '', scheduleNote: '', scheduleScrape: null, scheduleFilter: 'all', scheduleQuery: '', leagueLiveCounts: {}, cachedLeagueMatches: {} };
 // Remove the obsolete build's browser-stored platform key; new credentials stay in relay memory.
 try { localStorage.removeItem('boundary.ytKey'); } catch {}
 const saved = key => { try { return localStorage.getItem(`mk97.${key}`) || ''; } catch { return ''; } };
@@ -1465,10 +1466,19 @@ async function openCamera(deviceId = '') {
     state.camera = track.getSettings();
     track.addEventListener('ended', () => {
       if (state.rawStream !== openedStream) return;
-      cancelAutoReconnect();
-      if (state.live || state.starting) abortStream('Camera was disconnected by the browser or device. Reopen it and start a new stream.');
-      else notice('Camera was closed by the browser or another app. Tap Open camera to resume.', 'warning');
+      const wasActive = Boolean(state.live || state.starting);
       closeCamera();
+      if (wasActive) {
+        const plan = classifyStreamDrop({ reason: 'camera_ended', message: 'Camera was disconnected by the browser or device.' });
+        cleanupStream();
+        if (shouldAutoReconnect({ allowNoCamera: true })) {
+          scheduleAutoReconnect(plan);
+        } else {
+          notice('Camera was disconnected by the browser or device. Reopen it and start a new stream.', 'error');
+        }
+      } else {
+        notice('Camera was closed by the browser or another app. Tap Open camera to resume.', 'warning');
+      }
     });
     const activeStream = await rebuildMediaPipeline();
     ui?.resetMonitor(); $('cameraVideo').removeAttribute('src'); $('cameraVideo').srcObject = activeStream; $('cameraVideo').hidden = false;
@@ -1689,19 +1699,22 @@ function runStreamHeartbeat() {
   const ws = state.socket;
   if (!state.live || !ws || ws.readyState !== WebSocket.OPEN) return;
   const hidden = typeof document !== 'undefined' && document.hidden;
-  const recentlyResumed = Date.now() - state.resumedAt < 15000;
-  const timeoutMs = hidden || recentlyResumed ? 65000 : 32000;
+  const recentlyResumed = Date.now() - state.resumedAt < 20000;
+  const timeoutMs = hidden || recentlyResumed ? 95000 : 55000;
   if (Date.now() - state.lastServerMessage > timeoutMs) {
-    return abortStream('Relay stopped responding. Check your network and start a new session.');
+    return recoverOrAbort({ reason: 'heartbeat_timeout', code: 'HEARTBEAT_TIMEOUT', message: 'Relay stopped responding. Check your network and start a new session.' });
   }
   if (rawVideoTrack()?.readyState !== 'live') {
-    return abortStream('Camera capture stopped. Reopen the camera.');
+    return recoverOrAbort({ reason: 'camera_ended', message: 'Camera capture stopped. Reopen the camera.' }, { allowNoCamera: true });
   }
   if (hidden && stabilizer.running) stabilizer.pumpFrame();
-  ws.send(JSON.stringify({ type: 'ping', at: Date.now() }));
+  if (ws.bufferedAmount < 4 * 1024 * 1024) {
+    try { ws.send(JSON.stringify({ type: 'ping', at: Date.now() })); } catch {}
+  }
 }
 function cleanupStream() {
   clearAutoEnd();
+  clearTimeout(state.healthyStreamTimer); state.healthyStreamTimer = null;
   bgKeeper.stop({ closePiP: true });
   state.startedMatchComplete = false; state.relayAutoEndSupported = false; state.autoEndCancelled = false; state.autoEndStoppedResult = ''; state.resumedAt = 0;
   ui?.graphic(null); state.graphics = { cards: null, current: null }; ui?.graphics(state.graphics);
@@ -1717,6 +1730,17 @@ function cleanupStream() {
   exitBattery(); $('stopConfirm').hidden = true; health('upload', 'Upload idle'); updateControls();
 }
 function abortStream(message) { cleanupStream(); notice(message, 'error'); }
+function recoverOrAbort(dropInfo, { allowNoCamera = false } = {}) {
+  const wasActive = Boolean(state.live || state.starting);
+  const plan = classifyStreamDrop(dropInfo);
+  cleanupStream();
+  if (wasActive && plan.canRecover && shouldAutoReconnect({ allowNoCamera: allowNoCamera || plan.reopenCamera, allowOffline: plan.waitForOnline })) {
+    scheduleAutoReconnect(plan);
+    return true;
+  }
+  notice(dropInfo?.message || plan.userMessage || 'Stream ended unexpectedly.', 'error');
+  return false;
+}
 function createLiveRecorder(stream, bitrate, coolMode, highClarityAudio = false) {
   const mimes = supportedMimes(window.MediaRecorder);
   const audioBits = coolMode ? 96_000 : highClarityAudio ? 160_000 : 128_000;
@@ -1830,7 +1854,11 @@ async function startStream() {
     const address = new URL('/ingest', state.relay); address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:';
     ws = new WebSocket(address); state.socket = ws; ws.binaryType = 'arraybuffer';
     let ready = false;
-    const readyTimer = setTimeout(() => { if (state.socket === ws && !ready) abortStream('Relay did not become ready within 25 seconds. Check your cloud studio status and try again.'); }, 25000);
+    const readyTimer = setTimeout(() => {
+      if (state.socket === ws && !ready) {
+        recoverOrAbort({ reason: 'ready_timeout', message: 'Relay did not become ready within 30 seconds. Check your cloud studio status and try again.' });
+      }
+    }, 30000);
     ws.onopen = () => {
       if (state.socket !== ws) return;
       ws.send(JSON.stringify({ type: 'start', ticket, destinations: currentDestinations(), mimeType: recorder.mimeType || mimeType,
@@ -1842,33 +1870,29 @@ async function startStream() {
     recorder.ondataavailable = event => {
       if (!event.data.size || state.socket !== ws) return;
       if (ws.readyState !== WebSocket.OPEN) {
-        const wasLive = state.live;
-        cleanupStream();
-        if (wasLive && shouldAutoReconnect()) scheduleAutoReconnect();
-        else notice('Upload connection was lost. Start a new stream after reconnecting.', 'error');
+        recoverOrAbort({ reason: 'ws_not_open', message: 'Upload connection was lost. Start a new stream after reconnecting.' });
         return;
       }
       const queued = ws.bufferedAmount + event.data.size;
-      if (queued > 32 * 1024 * 1024) {
-        const wasLive = state.live;
-        cleanupStream();
-        if (wasLive && shouldAutoReconnect()) {
-          scheduleAutoReconnect({ adaptCool: true, reason: 'Upload congested — auto-switching to Cool HD & reconnecting…' });
-        } else {
-          notice('Upload cannot keep up with the selected quality. Improve your connection or choose 720p Cool Mode, then restart.', 'error');
-        }
+      if (queued > 24 * 1024 * 1024) {
+        recoverOrAbort({
+          reason: 'upload_congested',
+          code: 'BACKPRESSURE',
+          recoverable: true,
+          message: 'Upload cannot keep up with the selected quality. Improve your connection or choose 720p Cool Mode, then restart.'
+        });
         return;
       }
-      if (queued > 12 * 1024 * 1024 && Date.now() - bufferWarnedAt > 15000) {
+      if (queued > 8 * 1024 * 1024 && Date.now() - bufferWarnedAt > 15000) {
         bufferWarnedAt = Date.now();
         notice('Mobile signal dipped briefly — buffering live HD frames…', 'warning');
       }
       ws.send(event.data); state.uploaded += event.data.size;
     };
-    recorder.onerror = e => abortStream(`Camera encoding failed${e?.error?.message ? ': ' + e.error.message : ''}. Reopen the camera or try another browser.`);
+    recorder.onerror = e => recoverOrAbort({ reason: 'recorder_error', message: `Camera encoding failed${e?.error?.message ? ': ' + e.error.message : ''}. Reopen the camera or try another browser.` });
     recorder.onstop = () => {
       if (state.stopping && state.socket === ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop' }));
-      else if (state.live && state.socket === ws) abortStream('Camera encoding ended unexpectedly. Reopen the camera and start again.');
+      else if (state.live && state.socket === ws) recoverOrAbort({ reason: 'recorder_stopped', message: 'Camera encoding ended unexpectedly. Reopen the camera and start again.' });
     };
     ws.onmessage = event => {
       if (state.socket !== ws) return;
@@ -1880,7 +1904,11 @@ async function startStream() {
         if (ready) return; ready = true; clearTimeout(readyTimer);
         try { recorder.start(1000); } catch (e) { return abortStream(`This browser could not start live encoding${e?.message ? ' (' + e.message + ')' : ''}. Reopen the camera and try again.`); }
         state.startedAt = Date.now(); state.uploaded = 0; state.lastBytes = 0; state.lastStat = Date.now(); state.live = true; state.starting = false;
-        state.reconnectAttempts = 0;
+        state.waitingForOnline = false; state.pendingRecovery = null;
+        clearTimeout(state.healthyStreamTimer);
+        state.healthyStreamTimer = setTimeout(() => {
+          if (state.live && state.socket === ws) state.reconnectAttempts = 0;
+        }, HEALTHY_STREAM_RESET_MS);
         if (!moments.startedAt) {
           const startLabel = state.score ? `${state.score.batting} vs ${state.score.bowling} · Stream Start` : 'Broadcast Start';
           moments.start(state.startedAt, startLabel);
@@ -1888,14 +1916,7 @@ async function startStream() {
         }
         wakeLock(true); bgKeeper.start({ intervalMs: 4000 }); updateControls(); resetAutoDimTimer(); ui?.closeDrawer(); notice('Camera upload started. Background keep-alive is active — confirm Go Live in your platform’s preview.', 'success');
       } else if (message.type === 'error') {
-        const wasLive = state.live;
-        const isBackpressure = Boolean(message.recoverable || message.code === 'BACKPRESSURE' || /fell behind|saturated|timed out/i.test(message.message || ''));
-        cleanupStream();
-        if (wasLive && isBackpressure && shouldAutoReconnect()) {
-          scheduleAutoReconnect({ adaptCool: true, reason: 'Cloud encoder briefly saturated — auto-recovering in Cool HD mode…' });
-        } else {
-          notice(message.message, 'error');
-        }
+        recoverOrAbort({ code: message.code, message: message.message, recoverable: message.recoverable });
       }
       else if (message.type === 'warning') notice(message.message);
       else if (message.type === 'graphic') {
@@ -1943,10 +1964,7 @@ async function startStream() {
     };
     ws.onerror = () => {
       if (state.socket !== ws) return;
-      const wasLive = state.live;
-      cleanupStream();
-      if (wasLive && shouldAutoReconnect()) scheduleAutoReconnect();
-      else notice('Secure upload connection failed. Check the relay address and allowed origin.', 'error');
+      recoverOrAbort({ reason: 'ws_error', message: 'Secure upload connection failed. Check the relay address and allowed origin.' });
     };
     ws.onclose = () => {
       clearTimeout(readyTimer);
@@ -1961,55 +1979,130 @@ async function startStream() {
         } else if (expected || state.closedByUser) {
           cancelAutoReconnect();
           notice('Camera upload stopped. Confirm the broadcast ended on each platform.', 'info');
-        } else if (shouldAutoReconnect()) {
-          scheduleAutoReconnect();
+        } else if (shouldAutoReconnect({ allowOffline: true })) {
+          scheduleAutoReconnect(classifyStreamDrop({ reason: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'ws_close' }));
         } else {
           notice('Upload disconnected. Check the network and start a new stream.', 'error');
         }
       }
     };
-  } catch (error) { if (!ws || state.socket === ws) abortStream(error.message); }
+  } catch (error) {
+    if (!ws || state.socket === ws) {
+      recoverOrAbort({ reason: 'ws_error', message: error?.message || 'Could not start stream.' });
+    }
+  }
 }
 function cancelAutoReconnect() {
   clearTimeout(state.reconnectTimer);
   state.reconnectTimer = null;
+  clearTimeout(state.healthyStreamTimer);
+  state.healthyStreamTimer = null;
   state.reconnectAttempts = 0;
+  state.waitingForOnline = false;
+  state.pendingRecovery = null;
   if ($('reconnectBanner')) $('reconnectBanner').hidden = true;
 }
-function shouldAutoReconnect() {
+function shouldAutoReconnect({ allowNoCamera = false, allowOffline = false } = {}) {
+  const cameraOk = allowNoCamera || Boolean(state.rawStream && rawVideoTrack()?.readyState === 'live');
+  const onlineOk = allowOffline || typeof navigator === 'undefined' || navigator.onLine !== false;
   return Boolean(
-    state.autoReconnect &&
-    !state.closedByUser &&
-    state.session &&
-    state.rawStream &&
-    rawVideoTrack()?.readyState === 'live' &&
-    state.reconnectAttempts < 3 &&
-    (typeof navigator === 'undefined' || navigator.onLine !== false)
+    cameraOk &&
+    onlineOk &&
+    canAutoRecover({
+      autoReconnect: state.autoReconnect,
+      closedByUser: state.closedByUser,
+      autoEndStopped: Boolean(state.autoEndStoppedResult),
+      hasSession: Boolean(state.session),
+      hasSavedStudio: Boolean(saved('relay') || state.relay),
+      attempts: state.reconnectAttempts,
+      maxAttempts: MAX_RECONNECT_ATTEMPTS
+    })
   );
 }
-function scheduleAutoReconnect({ adaptCool = false, reason = '' } = {}) {
-  const delays = [2500, 5000, 9000];
-  const attempt = state.reconnectAttempts + 1;
-  const delayMs = delays[state.reconnectAttempts] || 9000;
-  state.reconnectAttempts = attempt;
+async function executeAutoRecovery(plan = {}) {
+  state.reconnectTimer = null;
+  if (state.live || state.starting || state.closedByUser) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    state.waitingForOnline = true;
+    state.pendingRecovery = plan;
+    if ($('reconnectTitle')) $('reconnectTitle').textContent = 'Waiting for internet connection…';
+    if ($('reconnectText')) $('reconnectText').textContent = 'Broadcast will resume automatically as soon as mobile data or Wi-Fi returns.';
+    if ($('reconnectBanner')) $('reconnectBanner').hidden = false;
+    return;
+  }
+  const needsCamReopen = Boolean(plan.reopenCamera || plan.stepDownResolution || !state.rawStream || rawVideoTrack()?.readyState !== 'live');
+  if (needsCamReopen && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    state.pendingRecovery = { ...plan, reopenCamera: true };
+    if ($('reconnectTitle')) $('reconnectTitle').textContent = 'Paused in background — return to resume';
+    if ($('reconnectText')) $('reconnectText').textContent = 'Tap back into MK97 and live broadcast will resume automatically.';
+    if ($('reconnectBanner')) $('reconnectBanner').hidden = false;
+    return;
+  }
+  if ($('reconnectBanner')) $('reconnectBanner').hidden = true;
+  state.pendingRecovery = null;
+  state.waitingForOnline = false;
+  if (plan.refreshSession) state.session = '';
+  if (!state.session) {
+    try { await savedUI?.restore?.(); } catch {}
+  }
+  if (!state.session) {
+    if (shouldAutoReconnect({ allowNoCamera: true, allowOffline: true })) {
+      scheduleAutoReconnect({ ...plan, userMessage: 'Restoring cloud studio session — retrying…' });
+    } else {
+      notice('Cloud session expired. Sign in to resume streaming.', 'error');
+    }
+    return;
+  }
+  if (plan.stepDownResolution && state.captureResolution === '1080') {
+    state.captureResolution = '720';
+    for (const b of document.querySelectorAll('#resolutionOptions [data-resolution]')) {
+      b.classList.toggle('active', b.dataset.resolution === '720');
+      b.setAttribute('aria-pressed', String(b.dataset.resolution === '720'));
+    }
+    try { await openCamera(state.camera?.deviceId || ''); } catch {}
+  } else if (needsCamReopen) {
+    try { await openCamera(state.camera?.deviceId || ''); } catch {}
+  }
+  if (!state.live && !state.starting && !state.closedByUser) {
+    if (state.rawStream && rawVideoTrack()?.readyState === 'live') {
+      startStream();
+    } else if (shouldAutoReconnect({ allowNoCamera: true, allowOffline: true })) {
+      scheduleAutoReconnect({ ...plan, reopenCamera: true, userMessage: 'Waiting for camera to become available — retrying…' });
+    } else {
+      notice('Camera could not reopen automatically. Tap Start camera and Go live to resume.', 'error');
+    }
+  }
+}
+function scheduleAutoReconnect({ adaptCool = false, stepDownResolution = false, reopenCamera = false, waitForOnline = false, refreshSession = false, reason = '', userMessage = '' } = {}) {
+  const plan = { adaptCool, stepDownResolution, reopenCamera, waitForOnline, refreshSession };
   if (adaptCool && !state.coolMode) {
     state.coolMode = true;
     save('coolMode', '1');
     if ($('coolModeToggle')) $('coolModeToggle').checked = true;
     syncThermalConfig();
   }
-  if ($('reconnectTitle')) $('reconnectTitle').textContent = `Auto-recovering broadcast (${attempt}/3)…`;
-  if ($('reconnectText')) $('reconnectText').textContent = reason || `Signal dipped briefly. Resuming live HD in ${Math.round(delayMs / 1000)}s…`;
-  if ($('reconnectBanner')) $('reconnectBanner').hidden = false;
-  notice(reason || `Connection dipped — auto-reconnecting (attempt ${attempt}/3)…`, 'warning');
-  clearTimeout(state.reconnectTimer);
-  state.reconnectTimer = setTimeout(() => {
+  if (waitForOnline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    state.waitingForOnline = true;
+    state.pendingRecovery = plan;
+    clearTimeout(state.reconnectTimer);
     state.reconnectTimer = null;
-    if ($('reconnectBanner')) $('reconnectBanner').hidden = true;
-    if (!state.live && !state.starting && !state.closedByUser && state.rawStream && rawVideoTrack()?.readyState === 'live') {
-      startStream();
-    }
-  }, delayMs);
+    if ($('reconnectTitle')) $('reconnectTitle').textContent = 'Waiting for internet connection…';
+    if ($('reconnectText')) $('reconnectText').textContent = userMessage || reason || 'Signal lost — resuming automatically when internet returns…';
+    if ($('reconnectBanner')) $('reconnectBanner').hidden = false;
+    notice(userMessage || reason || 'Signal lost — will resume automatically when internet returns.', 'warning');
+    return;
+  }
+  const delayMs = nextReconnectDelay(state.reconnectAttempts);
+  const attempt = state.reconnectAttempts + 1;
+  state.reconnectAttempts = attempt;
+  state.pendingRecovery = plan;
+  const label = userMessage || reason || `Signal dipped briefly. Resuming live HD in ${Math.round(delayMs / 1000)}s…`;
+  if ($('reconnectTitle')) $('reconnectTitle').textContent = `Auto-recovering broadcast (${attempt}/${MAX_RECONNECT_ATTEMPTS})…`;
+  if ($('reconnectText')) $('reconnectText').textContent = label;
+  if ($('reconnectBanner')) $('reconnectBanner').hidden = false;
+  notice(label, 'warning');
+  clearTimeout(state.reconnectTimer);
+  state.reconnectTimer = setTimeout(() => { executeAutoRecovery(plan); }, delayMs);
 }
 function stopStream() {
   cancelAutoReconnect();
@@ -2541,6 +2634,11 @@ document.addEventListener('visibilitychange', () => {
   syncAudioMeterState();
   if (stabilizer.running) stabilizer.scheduleNextFrame();
   if (document.visibilityState === 'visible') {
+    if (state.pendingRecovery && !state.live && !state.starting && !state.closedByUser && !state.waitingForOnline) {
+      const pendingPlan = state.pendingRecovery;
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = setTimeout(() => { executeAutoRecovery(pendingPlan); }, 600);
+    }
     if (state.live) {
       state.resumedAt = Date.now();
       wakeLock(true);
@@ -2563,7 +2661,21 @@ document.addEventListener('visibilitychange', () => {
     }
   }
 });
-window.addEventListener('offline', () => { if (state.live || state.starting) abortStream('Internet connection lost. Reconnect and start a new stream.'); });
+window.addEventListener('offline', () => {
+  if (state.live || state.starting) {
+    recoverOrAbort({ reason: 'offline', code: 'OFFLINE', message: 'Internet connection lost.' }, { allowNoCamera: true });
+  }
+});
+window.addEventListener('online', () => {
+  if (state.waitingForOnline && !state.live && !state.starting && !state.closedByUser) {
+    const plan = state.pendingRecovery || {};
+    state.waitingForOnline = false;
+    clearTimeout(state.reconnectTimer);
+    if ($('reconnectTitle')) $('reconnectTitle').textContent = 'Internet restored — resuming live…';
+    if ($('reconnectText')) $('reconnectText').textContent = 'Reconnecting broadcast automatically…';
+    state.reconnectTimer = setTimeout(() => { executeAutoRecovery(plan); }, 1200);
+  }
+});
 window.addEventListener('beforeunload', event => { if (state.live || state.starting || state.stopping) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('pagehide', event => {
   if (event.persisted) {

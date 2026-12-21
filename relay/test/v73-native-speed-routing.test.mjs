@@ -124,7 +124,7 @@ test('v73 deep links, history back nav, instant league/match cache, live radar, 
   assert.match(css, /\.cb-qsearch-item\.is-selected/);
 
   // Faster Render cold-start live accumulator discovery (3s)
-  assert.match(acc, /start\(\{ initialDelayMs = 3_000 \} = \{\}\)/);
+  assert.match(acc, /start\(\{ initialDelayMs = 3_000\b/);
 
   // Service worker precaches match-router.mjs & all 4 build stamps synced at >= v73
   assert.match(sw, /'\.\/match-router\.mjs'/);

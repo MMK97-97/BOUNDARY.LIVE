@@ -50,10 +50,10 @@ export function liveProgramArgs({ mimeType = 'video/mp4', bitrateKbps = 6000, wi
     ? `scale=${width}:${height}:force_original_aspect_ratio=increase:force_divisible_by=2:flags=${scaleFlags},crop=${width}:${height}`
     : `scale=w=min(iw\\,${width}):h=min(ih\\,${height}):force_original_aspect_ratio=decrease:force_divisible_by=2:flags=${scaleFlags},pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`;
   return ['-hide_banner', '-loglevel', 'warning', '-nostats', '-progress', 'pipe:2',
-    '-protocol_whitelist', 'pipe', '-probesize', '1000000', '-analyzeduration', '500000',
+    '-protocol_whitelist', 'pipe', '-fflags', '+genpts+discardcorrupt', '-thread_queue_size', '256', '-probesize', '1000000', '-analyzeduration', '500000',
     '-f', mimeType.toLowerCase().startsWith('video/webm') ? 'matroska' : 'mov', '-i', 'pipe:0',
-    '-thread_queue_size', '16', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
-    '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[cam][1:v]overlay=shortest=1:format=auto,format=yuv420p[out]`,
+    '-thread_queue_size', '64', '-probesize', '32', '-analyzeduration', '1', '-f', 'image2pipe', '-framerate', String(gFps), '-c:v', 'png', '-i', 'pipe:3',
+    '-filter_complex', `[0:v]setpts=PTS-STARTPTS,${cameraFilter},setsar=1,fps=${outFps}[cam];[cam][1:v]overlay=shortest=1:format=auto:eof_action=repeat,format=yuv420p[out]`,
     '-map', '[out]', '-map', '0:a:0?', '-c:v', 'libx264', '-threads', String(encThreads), '-filter_complex_threads', String(fltThreads), '-preset', preset, '-tune', 'zerolatency',
     ...(preset === 'ultrafast' ? [] : ['-profile:v', 'high']), '-level:v', '4.1', '-pix_fmt', 'yuv420p',
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
@@ -70,7 +70,7 @@ export class LiveProgram extends EventEmitter {
     this.eventFrames = Math.max(1, Math.round(2 * this.graphicFps));
     this.stingerFrames = Math.max(this.eventFrames, Math.round(3 * this.graphicFps));
     this.overCardFrames = Math.max(this.eventFrames, Math.round(5 * this.graphicFps));
-    this.startedAt = null; this.realtime = realtime; this.blocked = false; this.closing = false; this.dead = false;
+    this.startedAt = null; this.lastCameraAt = 0; this.stalledAt = 0; this.realtime = realtime; this.blocked = false; this.closing = false; this.dead = false;
     if (score) this.detector.update(score);
     this.encoder = spawn(binary, liveProgramArgs({ mimeType, bitrateKbps, width, height, preset, framing, fps, graphicFps: this.graphicFps, threads, filterThreads, audioBitrateKbps }), { cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
     this.encoder.on('error', () => this.fail('The live encoder could not start.'));
@@ -78,7 +78,19 @@ export class LiveProgram extends EventEmitter {
     this.encoder.on('close', () => this.dispose());
     this.timer = setInterval(() => { try { this.pump(); } catch { this.fail('Live graphics could not be processed. Reconnect and try again.'); } }, 16);
   }
-  startFrames() { if (this.startedAt === null) this.startedAt = Date.now(); }
+  startFrames() {
+    const now = Date.now();
+    if (this.startedAt === null) this.startedAt = now;
+    if (!this.lastCameraAt) this.lastCameraAt = now;
+  }
+  noteCameraInput(now = Date.now()) {
+    if (this.startedAt === null) this.startedAt = now;
+    if (this.stalledAt > 0) {
+      this.startedAt += Math.max(0, now - this.stalledAt);
+      this.stalledAt = 0;
+    }
+    this.lastCameraAt = now;
+  }
   fail(message) { if (this.dead) return; this.emit('failure', message); this.stop(false); }
   dismissOverBreak() {
     this.overBreak = null;
@@ -178,7 +190,13 @@ export class LiveProgram extends EventEmitter {
   snapshot() { return { cards: this.score ? this.detector.cards(this.score) : null, overBreak: Boolean(this.overBreak), current: this.current ? { type: this.current.type, overBreak: Boolean(this.current.overBreak), remaining: Math.max(0, ((this.current.frames || this.eventFrames) - this.current.position) / this.graphicFps) } : null }; }
   pump() {
     if (this.dead || this.startedAt === null || this.blocked || this.encoder.stdio[3].destroyed) return;
-    const target = this.realtime ? Math.floor((Date.now() - this.startedAt) * this.graphicFps / 1000) : this.outputFrames + 3;
+    const now = Date.now();
+    // Prevent overlay PTS drift & RAM OOM if camera upload pauses briefly during a cellular dip
+    if (this.realtime && this.lastCameraAt > 0 && now - this.lastCameraAt > 3000) {
+      if (!this.stalledAt) this.stalledAt = now;
+      return;
+    }
+    const target = this.realtime ? Math.floor((now - this.startedAt) * this.graphicFps / 1000) : this.outputFrames + 3;
     for (let i = 0; i < 4 && this.outputFrames <= target && !this.blocked; i++) {
       if (this.overBreak && Date.now() >= this.overBreak.expiresAt) {
         this.dismissOverBreak();

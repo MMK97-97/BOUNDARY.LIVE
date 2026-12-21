@@ -977,15 +977,16 @@ export class ServerLiveAccumulator {
     return polled;
   }
 
-  start({ initialDelayMs = 3_000 } = {}) {
+  start({ initialDelayMs = 3_000, isBusy = null } = {}) {
     if (this.running) return;
     this.running = true;
+    this.isBusy = typeof isBusy === 'function' ? isBusy : null;
     this.ready().catch(() => {});
 
     const runDiscovery = () => {
-      if (!this.running) return;
+      if (!this.running || this.isBusy?.()) return;
       this.discoverLiveMatches().then(() => {
-        if (this.running && this.watched.size) this.pollWatchedOnce().catch(() => {});
+        if (this.running && !this.isBusy?.() && this.watched.size) this.pollWatchedOnce().catch(() => {});
       }).catch(() => {});
     };
 

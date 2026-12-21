@@ -79,6 +79,9 @@ export function outputArgs(destination, env = {}) {
     base.push('-tls_verify', '1');
     if (env.TLS_CA_FILE) base.push('-ca_file', env.TLS_CA_FILE);
   }
+  if (destination.url.startsWith('rtmp')) {
+    base.push('-rtmp_live', 'live');
+  }
   base.push('-rw_timeout', '25000000', '-flvflags', 'no_duration_filesize', '-flush_packets', '1', '-f', 'flv', destination.url);
   return base;
 }
